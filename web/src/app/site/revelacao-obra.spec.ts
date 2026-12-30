@@ -1,0 +1,92 @@
+import { TestBed } from '@angular/core/testing';
+import { RevelacaoObra } from './revelacao-obra';
+
+type Consultas = Record<string, boolean>;
+
+function simularMidia(consultas: Consultas): void {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: consultas[query] ?? false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  );
+}
+
+async function render(consultas: Consultas = {}): Promise<HTMLElement> {
+  simularMidia(consultas);
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  TestBed.configureTestingModule({ imports: [RevelacaoObra] });
+  const fixture = TestBed.createComponent(RevelacaoObra);
+  await fixture.whenStable();
+  return fixture.nativeElement as HTMLElement;
+}
+
+function botao(el: HTMLElement, nome: string): HTMLButtonElement {
+  const achado = [...el.querySelectorAll('button')].find((b) => b.textContent.trim() === nome);
+  if (!achado) throw new Error(`botão "${nome}" não encontrado`);
+  return achado;
+}
+
+const MOUSE = { '(hover: hover) and (pointer: fine)': true };
+
+describe('RevelacaoObra (obra do dia na galeria)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('descreve a obra para leitores de tela e esconde a capa decorativa', async () => {
+    const el = await render(MOUSE);
+
+    expect(el.querySelector('[role="img"]')?.getAttribute('aria-label')).toContain('Pintura');
+    expect(el.querySelector('canvas')?.getAttribute('aria-hidden')).toBe('true');
+    expect(el.querySelector('output[role="status"][aria-live="polite"]')).not.toBeNull();
+  });
+
+  it('com mouse, convida a passar o mouse; em tela de toque, a rolar a página', async () => {
+    expect((await render(MOUSE)).textContent).toContain('Passe o mouse para revelar.');
+    TestBed.resetTestingModule();
+    expect((await render({})).textContent).toContain('Deslize a página para a pintura aparecer.');
+  });
+
+  it('o botão revela a pintura e anuncia o resultado', async () => {
+    const el = await render(MOUSE);
+
+    botao(el, 'Revelar a pintura').click();
+    TestBed.tick();
+
+    expect(el.querySelector('canvas')?.classList).toContain('opacity-0');
+    expect(el.querySelector('output')?.textContent.trim()).toBe('Pintura revelada.');
+  });
+
+  it('recomeçar cobre a pintura de novo e limpa o anúncio', async () => {
+    const el = await render(MOUSE);
+
+    botao(el, 'Revelar a pintura').click();
+    TestBed.tick();
+    botao(el, 'Recomeçar').click();
+    TestBed.tick();
+
+    expect(el.querySelector('canvas')?.classList).not.toContain('opacity-0');
+    expect(el.querySelector('output')?.textContent.trim()).toBe('');
+  });
+
+  it('mostra a pintura já revelada para quem prefere menos movimento', async () => {
+    const el = await render({ ...MOUSE, '(prefers-reduced-motion: reduce)': true });
+    TestBed.tick();
+
+    expect(el.querySelector('canvas')?.classList).toContain('opacity-0');
+  });
+
+  it('os botões são acessíveis por teclado (button nativo, type="button")', async () => {
+    const el = await render(MOUSE);
+
+    el.querySelectorAll('button').forEach((b) => {
+      expect(b.getAttribute('type')).toBe('button');
+    });
+    expect(el.querySelectorAll('button')).toHaveLength(2);
+  });
+});

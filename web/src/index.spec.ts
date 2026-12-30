@@ -12,4 +12,11 @@ describe('index.html', () => {
     expect(html).toContain('<title>Voir Arteterapia</title>');
     expect(html).toContain('name="viewport" content="width=device-width, initial-scale=1"');
   });
+
+  it('descreve o site institucional (não mais em construção)', () => {
+    const descricao = /name="description" content="([^"]+)"/.exec(html)?.[1] ?? '';
+
+    expect(descricao).toContain('Arteterapia');
+    expect(descricao).not.toContain('em construção');
+  });
 });

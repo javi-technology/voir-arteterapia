@@ -181,6 +181,12 @@ describe('site institucional: conteúdo das seções', () => {
     expect(rodape.querySelector('a[aria-label="Voir arteterapia, voltar ao topo"]')).not.toBeNull();
   });
 
+  it('a galeria convida a revelar a obra do dia', async () => {
+    const el = await render();
+
+    expect(el.querySelector('#galeria app-revelacao-obra')).not.toBeNull();
+  });
+
   it('não tem formulário de contato (o contato é pelo WhatsApp)', async () => {
     const el = await render();
 
