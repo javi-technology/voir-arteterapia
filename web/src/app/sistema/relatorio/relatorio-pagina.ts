@@ -274,24 +274,24 @@ function dataHora(iso: string): string {
 
                 <section aria-labelledby="titulo-resumo" class="mt-6">
                   <h2 id="titulo-resumo" class="sr-only">Resumo por faixa</h2>
-                  <ul class="grid grid-cols-3 gap-2.5 tablet:gap-4">
+                  <ul class="grid gap-2.5 tablet:grid-cols-3 tablet:gap-4">
                     @for (faixa of ordemResumo; track faixa) {
                       <li
                         [attr.data-resumo]="faixa"
-                        class="relative overflow-hidden rounded-folha bg-branco px-3 py-4 shadow-tela tablet:flex tablet:items-center tablet:gap-5 tablet:px-6 tablet:py-5"
+                        class="relative flex items-center gap-4 overflow-hidden rounded-folha bg-branco px-5 py-3 shadow-tela tablet:gap-5 tablet:px-6 tablet:py-5"
                       >
                         <span
-                          class="absolute top-4 bottom-4 left-0 w-1 rounded-r-full"
+                          class="absolute top-3 bottom-3 left-0 w-1 rounded-r-full tablet:top-5 tablet:bottom-5"
                           [class]="faixas[faixa].barra"
                           aria-hidden="true"
                         ></span>
                         <span
-                          class="block text-[2.25rem] leading-none font-light tablet:text-[3rem]"
+                          class="block w-9 text-center text-[2.25rem] leading-none font-light tablet:w-auto tablet:text-[3rem]"
                           [class]="faixas[faixa].texto"
                           >{{ r.resultado.resumo[faixa] }}</span>{{ ' ' }}
-                        <span class="mt-1 block tablet:mt-0">
+                        <span class="block">
                           <span
-                            class="block text-[0.9rem] font-bold tablet:text-lg"
+                            class="block font-bold tablet:text-lg"
                             [class]="faixas[faixa].texto"
                             >{{ faixas[faixa].rotulo }}</span>{{ ' ' }}
                           <span class="block text-sm text-suave">{{
@@ -314,13 +314,13 @@ function dataHora(iso: string): string {
                       Resultados por dimensão
                     </h2>
                     <div
-                      class="inline-flex self-start rounded-full bg-creme p-1"
+                      class="flex w-full rounded-full bg-creme p-1 tablet:inline-flex tablet:w-auto tablet:self-start"
                       role="group"
                       aria-label="Ordenar dimensões"
                     >
                       <button
                         type="button"
-                        class="min-h-10 rounded-full px-4 text-[0.95rem]"
+                        class="min-h-10 flex-1 rounded-full px-4 text-[0.95rem] whitespace-nowrap"
                         [class]="
                           ordem() === 'questionario'
                             ? 'bg-verde-profundo font-bold text-creme-claro'
@@ -329,11 +329,11 @@ function dataHora(iso: string): string {
                         [attr.aria-pressed]="ordem() === 'questionario'"
                         (click)="ordem.set('questionario')"
                       >
-                        Ordem do questionário
+                        Ordem original
                       </button>
                       <button
                         type="button"
-                        class="min-h-10 rounded-full px-4 text-[0.95rem]"
+                        class="min-h-10 flex-1 rounded-full px-4 text-[0.95rem] whitespace-nowrap"
                         [class]="
                           ordem() === 'atencao'
                             ? 'bg-verde-profundo font-bold text-creme-claro'
@@ -368,9 +368,11 @@ function dataHora(iso: string): string {
                     @for (d of dimensoesOrdenadas(); track d.id) {
                       <li
                         [attr.data-dimensao]="d.id"
-                        class="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 border-b border-veu py-4 last:border-b-0 desktop:grid-cols-[minmax(0,17rem)_1fr_8.5rem] desktop:gap-6"
+                        class="grid grid-cols-[1fr_3.5rem] gap-x-4 gap-y-2.5 border-b border-veu py-4 last:border-b-0 desktop:grid-cols-[minmax(0,17rem)_1fr_8.5rem] desktop:gap-x-6 desktop:gap-y-1"
                       >
-                        <div class="col-span-2 desktop:col-span-1">
+                        <div
+                          class="col-start-1 row-start-1 min-w-0 desktop:row-span-2 desktop:self-center"
+                        >
                           <p class="font-bold">{{ d.nome }}</p>
                           <p class="text-sm text-suave">
                             {{
@@ -380,12 +382,32 @@ function dataHora(iso: string): string {
                             }}
                             · {{ d.respondentes }} resp.
                           </p>
+                          @if (d.faixa) {
+                            <p
+                              class="mt-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-bold desktop:hidden"
+                              [class]="faixas[d.faixa].selo"
+                            >
+                              <span aria-hidden="true" class="text-[0.7em]">{{
+                                faixas[d.faixa].icone
+                              }}</span>
+                              {{ faixas[d.faixa].rotulo }}
+                            </p>
+                          }
                         </div>
                         @if (d.pontuacao !== null && d.faixa !== null) {
+                          <p
+                            class="col-start-3 row-start-2 hidden items-center gap-1 self-start justify-self-start rounded-full px-2.5 py-0.5 text-sm font-bold desktop:inline-flex"
+                            [class]="faixas[d.faixa].selo"
+                          >
+                            <span aria-hidden="true" class="text-[0.7em]">{{
+                              faixas[d.faixa].icone
+                            }}</span>
+                            {{ faixas[d.faixa].rotulo }}
+                          </p>
                           <div
                             role="img"
                             [attr.aria-label]="rotuloBarra(d)"
-                            class="relative h-3.5 rounded-full bg-creme-claro ring-1 ring-veu"
+                            class="relative col-start-1 row-start-2 h-3.5 self-center rounded-full bg-creme-claro ring-1 ring-veu desktop:col-start-2 desktop:row-span-2 desktop:row-start-1"
                           >
                             <div
                               class="h-full rounded-full"
@@ -399,21 +421,14 @@ function dataHora(iso: string): string {
                               ></span>
                             }
                           </div>
-                          <div class="flex items-baseline gap-2 desktop:block">
-                            <p class="text-xl leading-tight font-bold">{{ numero(d.pontuacao) }}</p>
-                            <p
-                              class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-bold"
-                              [class]="faixas[d.faixa].selo"
-                            >
-                              <span aria-hidden="true" class="text-[0.7em]">{{
-                                faixas[d.faixa].icone
-                              }}</span>
-                              {{ faixas[d.faixa].rotulo }}
-                            </p>
-                          </div>
+                          <p
+                            class="col-start-2 row-start-2 self-center text-right text-xl leading-tight font-bold desktop:col-start-3 desktop:row-start-1 desktop:w-auto desktop:text-left"
+                          >
+                            {{ numero(d.pontuacao) }}
+                          </p>
                         } @else {
                           <p
-                            class="col-span-2 rounded-gota bg-creme-claro px-4 py-2.5 text-[0.95rem] text-suave"
+                            class="col-span-2 col-start-1 row-start-2 rounded-gota bg-creme-claro desktop:col-span-2 desktop:col-start-2 desktop:row-span-2 desktop:row-start-1 px-4 py-2.5 text-[0.95rem] text-suave"
                           >
                             Dados insuficientes para preservar o anonimato (menos de
                             {{ r.configuracao.limiarMinimoRespondentes }} respondentes).
