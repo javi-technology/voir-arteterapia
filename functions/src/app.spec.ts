@@ -30,4 +30,14 @@ describe('api (Express)', () => {
 
     expect(res.headers['x-powered-by']).toBeUndefined();
   });
+
+  it('JSON malformado responde 400 em JSON, sem detalhes do erro', async () => {
+    const res = await request(app)
+      .post('/api/admin/contas')
+      .set('Content-Type', 'application/json')
+      .send('{"email":');
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ erro: 'requisicao_invalida' });
+  });
 });
