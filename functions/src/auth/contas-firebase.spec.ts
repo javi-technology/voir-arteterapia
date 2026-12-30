@@ -166,11 +166,12 @@ describe('criarContaEmpresa: falha fechada', () => {
   });
 
   it.each([
-    ['as claims', 'setCustomUserClaims' as const],
-    ['o link', 'generatePasswordResetLink' as const],
-  ])('%s falhando: apaga o usuário e relança o erro original', async (_nome, metodo) => {
+    ['as claims', 'setCustomUserClaims' as const, () => true],
+    ['o link', 'generatePasswordResetLink' as const, () => true],
+    ['a ativação', 'updateUser' as const, ativando],
+  ])('%s falhando: apaga o usuário e relança o erro original', async (_nome, metodo, quando) => {
     const { falso, servico } = comEstado();
-    falso.falhar(metodo);
+    falso.falhar(metodo, quando);
 
     await expect(servico.criarContaEmpresa(NOVA)).rejects.toThrow(`${metodo} falhou`);
     expect(falso.usuarios.has('novo')).toBe(false);
@@ -192,6 +193,7 @@ describe('criarContaEmpresa: falha fechada', () => {
       expect(erro).toBeInstanceOf(Error);
       expect(erro).not.toBeInstanceOf(ErroContas);
       expect((erro as Error).message).not.toContain(`${metodo} falhou`);
+      expect((erro as Error).message).toContain('novo');
       expect(falso.usuarios.get('novo')).toEqual({ disabled: true, claims: null });
       expect(falso.exposta).toBe(false);
     },
@@ -204,36 +206,58 @@ describe('criarContaEmpresa: falha fechada', () => {
 
     const erro: unknown = await servico.criarContaEmpresa(NOVA).catch((e: unknown) => e);
 
+    expect(erro).toBeInstanceOf(Error);
     expect(erro).not.toBeInstanceOf(ErroContas);
     expect(falso.usuarios.get('novo')).toEqual({ disabled: true, claims: null });
     expect(falso.exposta).toBe(false);
   });
 
-  it('se até a neutralização falhar, ainda é erro interno e a conta nunca ficou ativa', async () => {
-    const { falso, servico } = comEstado();
-    falso.falhar('deleteUser');
-    falso.falhar('updateUser');
+  // Dois gatilhos: recusa na revalidação (antes das claims, claimsAplicadas === false) e link
+  // falhando (depois das claims, claimsAplicadas === true, como na issue-2).
+  const gatilhos = [
+    ['recusa na revalidação', () => ({ revalidarAntesDoLink: recusar })],
+    [
+      'link falhando',
+      (f: ReturnType<typeof criarAuthContasFalso>) => {
+        f.falhar('generatePasswordResetLink');
+        return {};
+      },
+    ],
+  ] as const;
 
-    const erro: unknown = await servico
-      .criarContaEmpresa(NOVA, { revalidarAntesDoLink: recusar })
-      .catch((e: unknown) => e);
+  it.each(gatilhos)(
+    'se até a neutralização falhar (%s), ainda é erro interno e a conta nunca ficou ativa',
+    async (_nome, preparar) => {
+      const { falso, servico } = comEstado();
+      const opcoes = preparar(falso);
+      falso.falhar('deleteUser');
+      falso.falhar('updateUser');
 
-    expect(erro).toBeInstanceOf(Error);
-    expect(erro).not.toBeInstanceOf(ErroContas);
-    expect(falso.usuarios.get('novo')?.disabled).toBe(true);
-    expect(falso.exposta).toBe(false);
-  });
+      const erro: unknown = await servico.criarContaEmpresa(NOVA, opcoes).catch((e: unknown) => e);
 
-  it('o erro interno não leva o e-mail na mensagem (log sem dado pessoal)', async () => {
-    const { falso, servico } = comEstado();
-    falso.falhar('deleteUser');
+      expect(erro).toBeInstanceOf(Error);
+      expect(erro).not.toBeInstanceOf(ErroContas);
+      expect(falso.usuarios.get('novo')?.disabled).toBe(true);
+      // As claims (se aplicadas) foram limpas mesmo com o updateUser falhando.
+      expect(falso.usuarios.get('novo')).toEqual({ disabled: true, claims: null });
+      expect(falso.exposta).toBe(false);
+    },
+  );
 
-    const erro = (await servico
-      .criarContaEmpresa(NOVA, { revalidarAntesDoLink: recusar })
-      .catch((e: unknown) => e)) as Error;
+  it.each(gatilhos)(
+    'o erro interno não leva o e-mail na mensagem (log sem dado pessoal; %s)',
+    async (_nome, preparar) => {
+      const { falso, servico } = comEstado();
+      const opcoes = preparar(falso);
+      falso.falhar('deleteUser');
 
-    expect(erro.message).not.toContain('rh@a.test');
-  });
+      const erro = (await servico
+        .criarContaEmpresa(NOVA, opcoes)
+        .catch((e: unknown) => e)) as Error;
+
+      expect(erro.message).not.toContain('rh@a.test');
+    },
+  );
 });
 
 describe('listarContasEmpresa: claims defensivas', () => {
