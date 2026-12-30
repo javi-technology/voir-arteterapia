@@ -9,7 +9,8 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false && playwright test",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit && tsc -p tsconfig.e2e.json --noEmit",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:sessao": "playwright test e2e/empresas-sessao.e2e.ts"
   },
   "devDependencies": {
     "@angular/build": "^22.3.2",

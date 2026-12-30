@@ -10,6 +10,12 @@ export class RepositorioEmpresasEmMemoria implements RepositorioEmpresas {
 
   constructor(private readonly relogio: () => Date = () => new Date()) {}
 
+  /** Só para testes: grava uma empresa com id fixo (ex.: `emp-a` dos TOKENS_TESTE). */
+  semear(empresa: Empresa): void {
+    this.empresas.set(empresa.id, { ...empresa });
+    if (!this.projetos.has(empresa.id)) this.projetos.set(empresa.id, new Map());
+  }
+
   criarEmpresa(dados: DadosEmpresa): Promise<Empresa> {
     const empresa: Empresa = {
       ...dados,

@@ -63,6 +63,11 @@ export function rotasAdminContas(deps: DependenciasApp): Router {
         res.status(400).json({ erro: 'dados_invalidos', campos });
         return;
       }
+      // Issue #3: só cria conta para empresa cadastrada.
+      if (!(await deps.repositorioEmpresas.obterEmpresa(empresaId))) {
+        res.status(404).json({ erro: 'empresa_inexistente' });
+        return;
+      }
       const criada = await deps.contas.criarContaEmpresa({ email: emailNormalizado, empresaId });
       res.status(201).json(criada);
     }),

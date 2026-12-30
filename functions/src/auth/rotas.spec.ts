@@ -2,6 +2,7 @@ import type { Mock } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../app';
 import { type ContaEmpresa, ErroContas, type ServicoContas } from './contas';
+import { RepositorioEmpresasEmMemoria } from '../dominio/repositorio-memoria';
 import { criarVerificadorFalso, TOKENS_TESTE } from './verificador-falso';
 
 const CONTA_A: ContaEmpresa = { uid: 'c-a', email: 'rh@a.test', empresaId: 'emp-a', ativa: true };
@@ -20,8 +21,31 @@ function contasFalsas(): ContasFalsas {
   };
 }
 
+/** Empresas emp-a e emp-b existem (issue #3: a conta só é criada para empresa cadastrada). */
+function empresasFalsas(): RepositorioEmpresasEmMemoria {
+  const repo = new RepositorioEmpresasEmMemoria();
+  for (const id of ['emp-a', 'emp-b']) {
+    repo.semear({
+      id,
+      nomeFantasia: id,
+      razaoSocial: id,
+      cnpj: null,
+      contatoNome: 'Contato',
+      contatoEmail: 'contato@empresa.test',
+      ativa: true,
+      criadaEm: '2027-01-01T00:00:00.000Z',
+    });
+  }
+  return repo;
+}
+
 function montar(contas = contasFalsas()) {
-  return { app: createApp({ verificador: criarVerificadorFalso(), contas }), contas };
+  const app = createApp({
+    verificador: criarVerificadorFalso(),
+    contas,
+    repositorioEmpresas: empresasFalsas(),
+  });
+  return { app, contas };
 }
 
 const bearer = (token: string) => `Bearer ${token}`;
@@ -120,6 +144,19 @@ describe('POST /api/admin/contas', () => {
       email: 'rh@a.test',
       empresaId: 'emp-a',
     });
+  });
+
+  it('responde 404 quando a empresa não está cadastrada, sem criar conta (issue #3)', async () => {
+    const { app, contas } = montar();
+
+    const res = await request(app)
+      .post('/api/admin/contas')
+      .set('Authorization', bearer(TOKENS_TESTE.admin))
+      .send({ email: 'rh@x.test', empresaId: 'emp-x' });
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ erro: 'empresa_inexistente' });
+    expect(contas.criarContaEmpresa).not.toHaveBeenCalled();
   });
 
   it('nunca cria admin: ignora papel enviado no corpo', async () => {

@@ -24,15 +24,16 @@ import { AvisoCarga, SeloStatus } from './ui';
   selector: 'app-projeto-detalhe',
   imports: [RouterLink, SeloStatus, AvisoCarga, PainelLinkColeta],
   template: `
-    <div class="conteiner max-w-4xl py-8 tablet:py-12">
+    <div class="max-w-4xl">
       <a class="inline-flex min-h-11 items-center text-verde-texto underline" [routerLink]="voltar">
         {{ ehAdmin ? '← Voltar para a empresa' : '← Seus projetos' }}
       </a>
       <p role="status" class="sr-only">{{ aviso() }}</p>
 
       @if (projeto(); as p) {
-        <div class="mt-2 flex flex-wrap items-center gap-3">
-          <h1 class="m-0 text-4xl text-verde-profundo">{{ p.nome }}</h1>
+        <span class="rotulo mt-4 text-verde-texto">Projeto</span>
+        <div class="flex flex-wrap items-center gap-3">
+          <h1 class="titulo-secao m-0 text-tinta">{{ p.nome }}</h1>
           <app-selo-status
             [ativo]="p.status === 'ativo'"
             rotuloAtivo="Ativo"

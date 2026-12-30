@@ -42,14 +42,15 @@ function fimDepoisDoInicio(c: AbstractControl): ValidationErrors | null {
   selector: 'app-projeto-formulario',
   imports: [ReactiveFormsModule, RouterLink, Campo, AvisoCarga],
   template: `
-    <div class="conteiner max-w-3xl py-8 tablet:py-12">
+    <div class="max-w-3xl">
       <a
         class="inline-flex min-h-11 items-center text-verde-texto underline"
         [routerLink]="voltar()"
       >
         ← {{ projetoId ? 'Voltar para o projeto' : 'Voltar para a empresa' }}
       </a>
-      <h1 class="mt-2 text-4xl text-verde-profundo">{{ titulo() }}</h1>
+      <span class="rotulo mt-4 text-verde-texto">Equipe Voir</span>
+      <h1 class="titulo-secao m-0 text-tinta">{{ titulo() }}</h1>
 
       @if (projetoId && carga.estado().tipo !== 'ok') {
         <app-aviso-carga

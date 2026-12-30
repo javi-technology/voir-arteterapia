@@ -72,8 +72,7 @@ export function erroDoControle(c: AbstractControl): string | null {
         [attr.aria-describedby]="
           erro() ? idCampo() + '-erro' : def().dica ? idCampo() + '-dica' : null
         "
-        class="min-h-12 rounded-xl border-2 bg-branco px-4 py-2 text-tinta"
-        [class]="erro() ? 'border-vinho' : 'border-suave/50'"
+        class="campo"
       />
       @if (erro(); as mensagem) {
         <p [id]="idCampo() + '-erro'" class="m-0 text-sm font-bold text-vinho">{{ mensagem }}</p>

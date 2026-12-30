@@ -1,15 +1,18 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { obrigatorio, VALIDADORES_EMAIL } from '../validacao';
 import { firstValueFrom } from 'rxjs';
+import { EmpresasApi, type Empresa } from '../empresas/empresas.api';
 import { ContasApi, type ContaEmpresa } from './contas.api';
-
-const ID_EMPRESA = /^[A-Za-z0-9_-]{1,128}$/;
 
 function mensagemDeErro(erro: unknown): string {
   if (erro instanceof HttpErrorResponse) {
+    const codigo = (erro.error as { erro?: unknown } | null)?.erro;
+    if (codigo === 'empresa_inexistente') {
+      return 'Empresa não encontrada. Atualize a página e escolha a empresa de novo.';
+    }
     if (erro.status === 409) return 'Este e-mail já tem uma conta.';
     if (erro.status === 400) return 'Confira os dados informados.';
     if (erro.status === 404) return 'Conta não encontrada.';
@@ -54,26 +57,28 @@ function mensagemDeErro(erro: unknown): string {
             }
           </div>
           <div class="flex flex-col gap-1.5">
-            <label for="conta-empresa" class="font-bold">Código da empresa</label>
-            <input
+            <label for="conta-empresa" class="font-bold">Empresa</label>
+            <select
               id="conta-empresa"
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
               formControlName="empresaId"
               class="campo"
-              aria-describedby="conta-empresa-ajuda"
               [attr.aria-invalid]="erroEmpresa() ? 'true' : null"
-            />
-            <p id="conta-empresa-ajuda" class="text-sm text-suave">
-              @if (erroEmpresa()) {
-                <span class="font-bold text-vinho"
-                  >Use só letras, números, hífen ou sublinhado.</span
-                >
-              } @else {
-                Letras, números, hífen ou sublinhado.
+              [attr.aria-describedby]="erroEmpresa() ? 'conta-empresa-erro' : 'conta-empresa-ajuda'"
+            >
+              <option value="">Selecione a empresa</option>
+              @for (e of empresasAtivas(); track e.id) {
+                <option [value]="e.id">{{ e.nomeFantasia }}</option>
               }
-            </p>
+            </select>
+            @if (erroEmpresa()) {
+              <p id="conta-empresa-erro" class="text-sm font-bold text-vinho">
+                Selecione a empresa.
+              </p>
+            } @else {
+              <p id="conta-empresa-ajuda" class="text-sm text-suave">
+                Só empresas ativas. Cadastre a empresa antes em Empresas.
+              </p>
+            }
           </div>
           <p
             role="alert"
@@ -139,7 +144,7 @@ function mensagemDeErro(erro: unknown): string {
                       </td>
                       <td class="px-4 py-3 max-tablet:block max-tablet:py-1">
                         <span class="tablet:hidden" aria-hidden="true">Empresa: </span
-                        ><code>{{ conta.empresaId }}</code>
+                        >{{ nomeDaEmpresa(conta.empresaId) }}
                       </td>
                       <td class="px-4 py-3 max-tablet:block max-tablet:py-1">
                         <span class="tablet:hidden" aria-hidden="true">Situação: </span>
@@ -189,10 +194,12 @@ function mensagemDeErro(erro: unknown): string {
 })
 export class ContasEmpresa {
   private readonly api = inject(ContasApi);
+  private readonly empresas = signal<Empresa[]>([]);
+  protected readonly empresasAtivas = computed(() => this.empresas().filter((e) => e.ativa));
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
     email: ['', VALIDADORES_EMAIL],
-    empresaId: ['', [obrigatorio, Validators.pattern(ID_EMPRESA)]],
+    empresaId: ['', [obrigatorio]],
   });
   protected readonly contas = signal<ContaEmpresa[]>([]);
   protected readonly carregando = signal(true);
@@ -212,7 +219,22 @@ export class ContasEmpresa {
     return this.tentou() && this.form.controls.empresaId.invalid;
   });
 
+  /** Nome fantasia da empresa da conta (ou o id, se a empresa não estiver na lista). */
+  protected nomeDaEmpresa(empresaId: string): string {
+    return this.empresas().find((e) => e.id === empresaId)?.nomeFantasia ?? empresaId;
+  }
+
   constructor() {
+    inject(EmpresasApi)
+      .listarEmpresas()
+      .subscribe({
+        next: (empresas) => {
+          this.empresas.set(empresas);
+        },
+        error: (erro: unknown) => {
+          this.erro.set(mensagemDeErro(erro));
+        },
+      });
     this.api.listar().subscribe({
       next: (contas) => {
         this.contas.set(contas);
