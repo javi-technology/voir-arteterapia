@@ -87,11 +87,9 @@ export function rotasAdminEmpresas(deps: DependenciasApp): Router {
       }
       const dados = validado(res, validarNovoProjeto(req.body));
       if (!dados) return;
-      res
-        .status(201)
-        .json({
-          projeto: comSituacao(await repo().criarProjeto(empresaId, dados), deps.relogio()),
-        });
+      res.status(201).json({
+        projeto: comSituacao(await repo().criarProjeto(empresaId, dados), deps.relogio()),
+      });
     }),
   );
 
