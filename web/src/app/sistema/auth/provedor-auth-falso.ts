@@ -11,8 +11,12 @@ export class ProvedorAuthFalso extends ProvedorAuth {
   saidas = 0;
   token: string | null = 'id-token-teste';
 
+  private emitido = false;
+
+  /** Como o Firebase, avisa logo a sessão atual a quem chega depois. */
   override observar(ouvinte: (u: UsuarioProvedor | null) => void): () => void {
     this.ouvinte = ouvinte;
+    if (this.emitido) ouvinte(this.atual);
     return () => {
       this.ouvinte = undefined;
     };
@@ -21,6 +25,7 @@ export class ProvedorAuthFalso extends ProvedorAuth {
   /** Simula o Firebase avisando a mudança de sessão. */
   emitir(usuario: UsuarioProvedor | null): void {
     this.atual = usuario;
+    this.emitido = true;
     this.ouvinte?.(usuario);
   }
 
