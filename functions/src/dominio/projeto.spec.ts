@@ -119,3 +119,17 @@ describe('validarAlteracaoProjeto', () => {
     });
   });
 });
+
+describe('datas de ano bissexto (S3)', () => {
+  it('aceita 29/02 em ano bissexto e recusa em ano comum', () => {
+    const base = { nome: 'P', inicioColeta: '2028-02-01' };
+
+    expect(validarNovoProjeto({ ...base, fimColeta: '2028-02-29' }).ok).toBe(true);
+    expect(
+      validarNovoProjeto({ ...base, inicioColeta: '2027-02-01', fimColeta: '2027-02-29' }),
+    ).toEqual({
+      ok: false,
+      erros: { fimColeta: 'data_invalida' },
+    });
+  });
+});

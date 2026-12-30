@@ -1,11 +1,12 @@
-import { Router } from 'express';
+import { type Response, Router } from 'express';
 import { exigirAutenticacao, exigirPapel } from '../auth/middlewares';
 import type { DependenciasApp } from '../dependencias';
 import { validarAlteracaoEmpresa, validarNovaEmpresa } from '../dominio/empresa';
 import { validarAlteracaoProjeto, validarNovoProjeto } from '../dominio/projeto';
 import type { Projeto } from '../dominio/projeto';
 import { comSituacao } from '../dominio/situacao-projeto';
-import { assincrono, naoEncontrado, param, validado } from './http';
+import type { ResultadoAlterarProjeto, ResultadoCriarProjeto } from '../dominio/repositorio';
+import { assincrono, exigirIdValido, naoEncontrado, param, semCache, validado } from './http';
 
 /** `/admin/empresas...`: o admin cadastra, consulta, edita e encerra empresas e projetos. */
 export function rotasAdminEmpresas(deps: DependenciasApp): Router {
@@ -15,7 +16,27 @@ export function rotasAdminEmpresas(deps: DependenciasApp): Router {
     const agora = deps.relogio();
     return projetos.map((p) => comSituacao(p, agora));
   };
-  r.use('/admin/empresas', exigirAutenticacao(deps.verificador), exigirPapel('admin'));
+  r.use('/admin/empresas', semCache, exigirAutenticacao(deps.verificador), exigirPapel('admin'));
+  r.param('empresaId', exigirIdValido);
+  r.param('projetoId', exigirIdValido);
+
+  /** Recusas do repositório (decididas na transação) viram o status HTTP do contrato. */
+  const responderProjeto = (
+    res: Response,
+    r: ResultadoCriarProjeto | ResultadoAlterarProjeto,
+    status = 200,
+  ) => {
+    if (r.ok) {
+      res.status(status).json({ projeto: comSituacao(r.valor, deps.relogio()) });
+    } else if (r.erro === 'nao_encontrado') {
+      naoEncontrado(res);
+    } else if (r.erro === 'empresa_inativa') {
+      // Decidido pelo Vinicius: empresa inativa fica só leitura (409).
+      res.status(409).json({ erro: 'empresa_inativa' });
+    } else {
+      res.status(400).json({ erro: 'dados_invalidos', campos: { fimColeta: 'antes_do_inicio' } });
+    }
+  };
 
   r.get(
     '/admin/empresas',
@@ -50,12 +71,11 @@ export function rotasAdminEmpresas(deps: DependenciasApp): Router {
     assincrono(async (req, res) => {
       const alteracao = validado(res, validarAlteracaoEmpresa(req.body));
       if (!alteracao) return;
-      const empresa = await repo().alterarEmpresa(param(req, 'empresaId'), alteracao);
-      if (!empresa) {
-        naoEncontrado(res);
-        return;
-      }
-      res.json({ empresa });
+      const r = await repo().alterarEmpresa(param(req, 'empresaId'), alteracao);
+      if (r.ok) res.json({ empresa: r.valor });
+      else if (r.erro === 'nao_encontrado') naoEncontrado(res);
+      // Decidido pelo Vinicius: empresa inativa fica só leitura; só pode ser reativada (409).
+      else res.status(409).json({ erro: 'empresa_inativa' });
     }),
   );
 
@@ -74,22 +94,10 @@ export function rotasAdminEmpresas(deps: DependenciasApp): Router {
   r.post(
     '/admin/empresas/:empresaId/projetos',
     assincrono(async (req, res) => {
-      const empresaId = param(req, 'empresaId');
-      const empresa = await repo().obterEmpresa(empresaId);
-      if (!empresa) {
-        naoEncontrado(res);
-        return;
-      }
-      // Decidido pelo Vinicius: empresa inativa fica só leitura e não recebe projeto novo (409).
-      if (!empresa.ativa) {
-        res.status(409).json({ erro: 'empresa_inativa' });
-        return;
-      }
       const dados = validado(res, validarNovoProjeto(req.body));
       if (!dados) return;
-      res.status(201).json({
-        projeto: comSituacao(await repo().criarProjeto(empresaId, dados), deps.relogio()),
-      });
+      // Existência e empresa ativa são conferidas na transação que cria o projeto.
+      responderProjeto(res, await repo().criarProjeto(param(req, 'empresaId'), dados), 201);
     }),
   );
 
@@ -108,29 +116,13 @@ export function rotasAdminEmpresas(deps: DependenciasApp): Router {
   r.patch(
     '/admin/empresas/:empresaId/projetos/:projetoId',
     assincrono(async (req, res) => {
-      const empresaId = param(req, 'empresaId');
-      const projetoId = param(req, 'projetoId');
-      const [empresa, atual] = await Promise.all([
-        repo().obterEmpresa(empresaId),
-        repo().obterProjeto(empresaId, projetoId),
-      ]);
-      if (!empresa || !atual) {
-        naoEncontrado(res);
-        return;
-      }
-      const alteracao = validado(res, validarAlteracaoProjeto(req.body, atual));
+      const alteracao = validado(res, validarAlteracaoProjeto(req.body));
       if (!alteracao) return;
-      // Decidido pelo Vinicius: empresa inativa fica só leitura e não reabre projeto (409).
-      if (!empresa.ativa && alteracao.status === 'ativo' && atual.status !== 'ativo') {
-        res.status(409).json({ erro: 'empresa_inativa' });
-        return;
-      }
-      const projeto = await repo().alterarProjeto(empresaId, projetoId, alteracao);
-      if (!projeto) {
-        naoEncontrado(res);
-        return;
-      }
-      res.json({ projeto: comSituacao(projeto, deps.relogio()) });
+      // Empresa ativa e período (contra o valor gravado) são conferidos na transação da escrita.
+      responderProjeto(
+        res,
+        await repo().alterarProjeto(param(req, 'empresaId'), param(req, 'projetoId'), alteracao),
+      );
     }),
   );
 

@@ -6,7 +6,18 @@ import {
 } from 'firebase-admin/firestore';
 import type { AlteracaoEmpresa, DadosEmpresa, Empresa } from './empresa';
 import type { AlteracaoProjeto, DadosProjeto, Projeto, StatusProjeto } from './projeto';
-import { ordenarEmpresas, ordenarProjetos, type RepositorioEmpresas } from './repositorio';
+import {
+  LIMITE_LISTAGEM,
+  ordenarEmpresas,
+  ordenarProjetos,
+  recusaAlterarEmpresa,
+  recusaAlterarProjeto,
+  type RepositorioEmpresas,
+  type ResultadoAlterarProjeto,
+  type ResultadoCriarProjeto,
+  type ResultadoEmpresa,
+} from './repositorio';
+import { idDocumentoValido } from './validacao';
 
 /** Formato gravado em `empresas/{empresaId}` (datas como Timestamp do Firestore). */
 interface EmpresaDoc extends DadosEmpresa {
@@ -20,10 +31,9 @@ interface ProjetoDoc extends DadosProjeto {
   criadoEm: Timestamp;
 }
 
-function paraEmpresa(snap: DocumentSnapshot): Empresa {
-  const d = snap.data() as EmpresaDoc;
+function paraEmpresa(id: string, d: EmpresaDoc): Empresa {
   return {
-    id: snap.id,
+    id,
     nomeFantasia: d.nomeFantasia,
     razaoSocial: d.razaoSocial,
     cnpj: d.cnpj,
@@ -34,10 +44,9 @@ function paraEmpresa(snap: DocumentSnapshot): Empresa {
   };
 }
 
-function paraProjeto(empresaId: string, snap: DocumentSnapshot): Projeto {
-  const d = snap.data() as ProjetoDoc;
+function paraProjeto(empresaId: string, id: string, d: ProjetoDoc): Projeto {
   return {
-    id: snap.id,
+    id,
     empresaId,
     nome: d.nome,
     inicioColeta: d.inicioColeta,
@@ -47,11 +56,20 @@ function paraProjeto(empresaId: string, snap: DocumentSnapshot): Projeto {
   };
 }
 
-/** Implementação de produção com o Admin SDK (as regras de cliente seguem fechadas). */
+const dadosEmpresa = (snap: DocumentSnapshot) => snap.data() as EmpresaDoc;
+const dadosProjeto = (snap: DocumentSnapshot) => snap.data() as ProjetoDoc;
+
+/**
+ * Implementação de produção com o Admin SDK (as regras de cliente seguem fechadas).
+ * Toda escrita lê empresa e projeto na mesma transação em que confere as regras (empresa ativa,
+ * período) e grava; o resultado é montado do snapshot + alteração, sem nova leitura depois.
+ * Ids que não passam em `idDocumentoValido` nunca chegam a `doc()`.
+ */
 export class RepositorioEmpresasFirestore implements RepositorioEmpresas {
   constructor(
     private readonly db: Firestore,
     private readonly relogio: () => Date = () => new Date(),
+    private readonly limiteListagem: number = LIMITE_LISTAGEM,
   ) {}
 
   private empresas() {
@@ -66,63 +84,82 @@ export class RepositorioEmpresasFirestore implements RepositorioEmpresas {
     const ref = this.empresas().doc();
     const doc: EmpresaDoc = { ...dados, ativa: true, criadaEm: Timestamp.fromDate(this.relogio()) };
     await ref.create(doc);
-    return paraEmpresa(await ref.get());
+    return paraEmpresa(ref.id, doc);
   }
 
   async listarEmpresas(): Promise<Empresa[]> {
-    const snap = await this.empresas().get();
-    return ordenarEmpresas(snap.docs.map(paraEmpresa));
+    const snap = await this.empresas().limit(this.limiteListagem).get();
+    return ordenarEmpresas(snap.docs.map((d) => paraEmpresa(d.id, dadosEmpresa(d))));
   }
 
   async obterEmpresa(empresaId: string): Promise<Empresa | null> {
+    if (!idDocumentoValido(empresaId)) return null;
     const snap = await this.empresas().doc(empresaId).get();
-    return snap.exists ? paraEmpresa(snap) : null;
+    return snap.exists ? paraEmpresa(snap.id, dadosEmpresa(snap)) : null;
   }
 
-  async alterarEmpresa(empresaId: string, alteracao: AlteracaoEmpresa): Promise<Empresa | null> {
+  async alterarEmpresa(empresaId: string, alteracao: AlteracaoEmpresa): Promise<ResultadoEmpresa> {
+    if (!idDocumentoValido(empresaId)) return { ok: false, erro: 'nao_encontrado' };
     const ref = this.empresas().doc(empresaId);
-    const existe = await this.db.runTransaction(async (tx) => {
+    return this.db.runTransaction(async (tx): Promise<ResultadoEmpresa> => {
       const snap = await tx.get(ref);
-      if (!snap.exists) return false;
+      if (!snap.exists) return { ok: false, erro: 'nao_encontrado' };
+      const atual = dadosEmpresa(snap);
+      const recusa = recusaAlterarEmpresa(atual, alteracao);
+      if (recusa) return { ok: false, erro: recusa };
       tx.update(ref, alteracao as UpdateData<EmpresaDoc>);
-      return true;
+      return { ok: true, valor: paraEmpresa(ref.id, { ...atual, ...alteracao }) };
     });
-    return existe ? paraEmpresa(await ref.get()) : null;
   }
 
-  async criarProjeto(empresaId: string, dados: DadosProjeto): Promise<Projeto> {
+  async criarProjeto(empresaId: string, dados: DadosProjeto): Promise<ResultadoCriarProjeto> {
+    if (!idDocumentoValido(empresaId)) return { ok: false, erro: 'nao_encontrado' };
+    const empresaRef = this.empresas().doc(empresaId);
     const ref = this.projetos(empresaId).doc();
     const doc: ProjetoDoc = {
       ...dados,
       status: 'ativo',
       criadoEm: Timestamp.fromDate(this.relogio()),
     };
-    await ref.create(doc);
-    return paraProjeto(empresaId, await ref.get());
+    return this.db.runTransaction(async (tx): Promise<ResultadoCriarProjeto> => {
+      const empresa = await tx.get(empresaRef);
+      if (!empresa.exists) return { ok: false, erro: 'nao_encontrado' };
+      if (!dadosEmpresa(empresa).ativa) return { ok: false, erro: 'empresa_inativa' };
+      tx.create(ref, doc);
+      return { ok: true, valor: paraProjeto(empresaId, ref.id, doc) };
+    });
   }
 
   async listarProjetos(empresaId: string): Promise<Projeto[]> {
-    const snap = await this.projetos(empresaId).get();
-    return ordenarProjetos(snap.docs.map((d) => paraProjeto(empresaId, d)));
+    if (!idDocumentoValido(empresaId)) return [];
+    const snap = await this.projetos(empresaId).limit(this.limiteListagem).get();
+    return ordenarProjetos(snap.docs.map((d) => paraProjeto(empresaId, d.id, dadosProjeto(d))));
   }
 
   async obterProjeto(empresaId: string, projetoId: string): Promise<Projeto | null> {
+    if (!idDocumentoValido(empresaId) || !idDocumentoValido(projetoId)) return null;
     const snap = await this.projetos(empresaId).doc(projetoId).get();
-    return snap.exists ? paraProjeto(empresaId, snap) : null;
+    return snap.exists ? paraProjeto(empresaId, snap.id, dadosProjeto(snap)) : null;
   }
 
   async alterarProjeto(
     empresaId: string,
     projetoId: string,
     alteracao: AlteracaoProjeto,
-  ): Promise<Projeto | null> {
+  ): Promise<ResultadoAlterarProjeto> {
+    if (!idDocumentoValido(empresaId) || !idDocumentoValido(projetoId)) {
+      return { ok: false, erro: 'nao_encontrado' };
+    }
+    const empresaRef = this.empresas().doc(empresaId);
     const ref = this.projetos(empresaId).doc(projetoId);
-    const existe = await this.db.runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists) return false;
+    return this.db.runTransaction(async (tx): Promise<ResultadoAlterarProjeto> => {
+      const [empresa, projeto] = await tx.getAll(empresaRef, ref);
+      if (!empresa?.exists || !projeto?.exists) return { ok: false, erro: 'nao_encontrado' };
+      const atual = dadosProjeto(projeto);
+      const recusa = recusaAlterarProjeto(dadosEmpresa(empresa), atual, alteracao);
+      if (recusa) return { ok: false, erro: recusa };
       tx.update(ref, alteracao as UpdateData<ProjetoDoc>);
-      return true;
+      return { ok: true, valor: paraProjeto(empresaId, ref.id, { ...atual, ...alteracao }) };
     });
-    return existe ? paraProjeto(empresaId, await ref.get()) : null;
   }
 }

@@ -24,7 +24,7 @@ function contasFalsas(): ContasFalsas {
 /** Empresas emp-a e emp-b existem (issue #3: a conta só é criada para empresa cadastrada). */
 function empresasFalsas(): RepositorioEmpresasEmMemoria {
   const repo = new RepositorioEmpresasEmMemoria();
-  for (const id of ['emp-a', 'emp-b']) {
+  for (const id of ['emp-a', 'emp-b', 'emp-inativa']) {
     repo.semear({
       id,
       nomeFantasia: id,
@@ -32,7 +32,7 @@ function empresasFalsas(): RepositorioEmpresasEmMemoria {
       cnpj: null,
       contatoNome: 'Contato',
       contatoEmail: 'contato@empresa.test',
-      ativa: true,
+      ativa: id !== 'emp-inativa',
       criadaEm: '2027-01-01T00:00:00.000Z',
     });
   }
@@ -161,6 +161,19 @@ describe('POST /api/admin/contas', () => {
     expect(contas.criarContaEmpresa).not.toHaveBeenCalled();
   });
 
+  it('não cria conta para empresa inativa: 409 empresa_inativa sem tocar no Auth (B3)', async () => {
+    const { app, contas } = montar();
+
+    const res = await request(app)
+      .post('/api/admin/contas')
+      .set('Authorization', bearer(TOKENS_TESTE.admin))
+      .send({ email: 'rh@x.test', empresaId: 'emp-inativa' });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ erro: 'empresa_inativa' });
+    expect(contas.criarContaEmpresa).not.toHaveBeenCalled();
+  });
+
   it('nunca cria admin: ignora papel enviado no corpo', async () => {
     const { app, contas } = montar();
 
@@ -180,6 +193,7 @@ describe('POST /api/admin/contas', () => {
     [{ email: 'sem-arroba', empresaId: 'emp-a' }, ['email']],
     [{ email: 'rh@a.test', empresaId: 'com/barra' }, ['empresaId']],
     [{ email: 'rh@a.test', empresaId: '' }, ['empresaId']],
+    [{ email: 'rh@a.test', empresaId: '__reservado__' }, ['empresaId']],
     [{ email: 42, empresaId: ['emp-a'] }, ['email', 'empresaId']],
   ])('responde 400 com dados inválidos (%j)', async (corpo, campos) => {
     const { app, contas } = montar();

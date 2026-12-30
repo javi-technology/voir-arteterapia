@@ -3,7 +3,7 @@ import { exigirAutenticacao, exigirPapel } from '../auth/middlewares';
 import type { DependenciasApp } from '../dependencias';
 import type { Projeto } from '../dominio/projeto';
 import { comSituacao } from '../dominio/situacao-projeto';
-import { assincrono, naoEncontrado, param } from './http';
+import { assincrono, exigirIdValido, naoEncontrado, param, semCache } from './http';
 
 /**
  * `/empresa...`: área da empresa, só leitura. O `empresaId` vem sempre do token (nunca da
@@ -18,6 +18,7 @@ export function rotasEmpresa(deps: DependenciasApp): Router {
   };
   r.use(
     '/empresa',
+    semCache,
     exigirAutenticacao(deps.verificador),
     exigirPapel('empresa'),
     (req, res, next) => {
@@ -28,6 +29,7 @@ export function rotasEmpresa(deps: DependenciasApp): Router {
       next();
     },
   );
+  r.param('projetoId', exigirIdValido);
   const empresaDoToken = (req: Request): string => String(req.usuario?.empresaId);
 
   r.get(
