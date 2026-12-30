@@ -129,6 +129,13 @@ describe('ProjetoDetalhe (admin)', () => {
     expect(texto(el.querySelector('[role="alert"]'))).toMatch(/empresa está encerrada/);
   });
 
+  it('empresa encerrada: selo "Pausado" e "Coleta pausada: empresa encerrada" no detalhe', async () => {
+    const { el } = await abrirAdmin({ ...PROJETO, situacao: 'pausado' });
+
+    expect(situacao(el)).toBe('Pausado');
+    expect(texto(el)).toContain('Coleta pausada: empresa encerrada');
+  });
+
   it('encerrado por prazo não oferece Encerrar projeto e orienta editar o período (I2)', async () => {
     const { el } = await abrirAdmin(ENCERRADO_PRAZO);
 

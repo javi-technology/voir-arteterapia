@@ -202,6 +202,12 @@ for (const largura of [1440, 360]) {
       await expect(page.getByRole('link', { name: 'Novo projeto' })).toHaveCount(0);
       // B3: empresa inativa fica só leitura.
       await expect(page.getByRole('link', { name: 'Editar dados' })).toHaveCount(0);
+      // Ateliê: projeto de empresa encerrada mostra a pausa no cartão e no nome do link.
+      const pausado = page.getByRole('link', {
+        name: 'Clima e bem-estar 2027, coleta pausada: empresa encerrada',
+      });
+      await expect(pausado).toBeVisible();
+      await expect(page.getByText('Coleta pausada: empresa encerrada')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Reativar empresa' })).toBeFocused();
       await semRolagemHorizontal(page);
       await print(page, '05b-admin-empresa-encerrada');
