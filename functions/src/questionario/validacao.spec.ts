@@ -104,4 +104,50 @@ describe('validarRespostas', () => {
     expect(resultado.ok).toBe(true);
     if (resultado.ok) expect(Object.keys(resultado.respostas)).toEqual(idsDosItens(QUESTIONARIO));
   });
+
+  describe('endurecimento (S4)', () => {
+    const primeiro = idsDosItens(QUESTIONARIO)[0] ?? '';
+
+    it.each([NaN, Infinity, -Infinity])('recusa valor numérico não finito (%s)', (valor) => {
+      const respostas: Record<string, unknown> = { ...completas(), [primeiro]: valor };
+
+      expect(validarRespostas(QUESTIONARIO, { respostas })).toEqual({
+        ok: false,
+        erro: 'resposta_invalida',
+        item: primeiro,
+      });
+    });
+
+    it.each(['__proto__', 'constructor', 'prototype'])(
+      'recusa a chave %s nas respostas (vinda do JSON.parse) sem poluir o protótipo',
+      (chave) => {
+        const respostas = JSON.parse(
+          `{${JSON.stringify(chave)}: {"poluido": 1}, ${idsDosItens(QUESTIONARIO)
+            .map((id) => `${JSON.stringify(id)}: 2`)
+            .join(', ')}}`,
+        ) as unknown;
+
+        expect(validarRespostas(QUESTIONARIO, { respostas })).toEqual({
+          ok: false,
+          erro: 'item_desconhecido',
+          item: chave,
+        });
+        expect(({} as Record<string, unknown>)['poluido']).toBeUndefined();
+      },
+    );
+
+    it.each(['__proto__', 'constructor', 'prototype'])(
+      'recusa a chave %s no corpo (fora de respostas)',
+      (chave) => {
+        const corpo = JSON.parse(
+          `{"respostas": ${JSON.stringify(completas())}, ${JSON.stringify(chave)}: {}}`,
+        ) as unknown;
+
+        expect(validarRespostas(QUESTIONARIO, corpo)).toEqual({
+          ok: false,
+          erro: 'campos_nao_permitidos',
+        });
+      },
+    );
+  });
 });
