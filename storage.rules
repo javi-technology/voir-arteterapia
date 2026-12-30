@@ -1,0 +1,11 @@
+rules_version = '2';
+
+// Fechado por padrão: preparado para uso futuro. Abra caminhos específicos só com teste de
+// regra correspondente.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

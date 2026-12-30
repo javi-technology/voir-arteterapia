@@ -1,0 +1,46 @@
+# Dependências
+node_modules/
+
+# Builds
+dist/
+lib/
+.angular/
+out-tsc/
+coverage/
+
+# Firebase
+.firebase/
+*-debug.log
+firebase-export-*/
+
+# Ambiente e segredos
+.env
+.env.*
+!.env.example
+*.pem
+sa.json
+service-account*.json
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Logs
+npm-debug.log*
+yarn-error.log*
+*.log
+
+# Emuladores
+.runtimeconfig.json
+.secret.local
+ui-debug.log
+
+# Playwright
+test-results/
+playwright-report/
+
+# Temporários locais
+tmp/

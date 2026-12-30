@@ -1,0 +1,11 @@
+/* Estilos globais (Tailwind CSS 4 via @tailwindcss/postcss). */
+
+@import 'tailwindcss';
+
+@layer base {
+  /* Anel de foco visível em todo elemento focável. */
+  :focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 3px;
+  }
+}
