@@ -41,7 +41,8 @@ describe('situacaoColeta', () => {
   });
 
   it('sem link gerado', () => {
-    const { coleta: _, ...semColeta } = projeto();
+    const semColeta = projeto();
+    delete semColeta.coleta;
     expect(situacaoColeta(semColeta, ativa, em('2027-03-10T10:00:00'))).toBe('sem_link');
   });
 

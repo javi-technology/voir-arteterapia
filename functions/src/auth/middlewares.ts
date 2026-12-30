@@ -55,16 +55,14 @@ export function podeAcessarEmpresa(
 ): boolean {
   if (!empresaId) return false;
   if (usuario.papel === 'admin') return true;
-  return usuario.papel === 'empresa' && !!usuario.empresaId && usuario.empresaId === empresaId;
+  return !!usuario.empresaId && usuario.empresaId === empresaId;
 }
 
 /**
  * Exige acesso à empresa cujo id é lido da requisição por `obterEmpresaId` (em geral um
  * parâmetro da rota). Admin passa; empresa só se for a dela (403 `sem_permissao`).
  */
-export function exigirAcessoEmpresa(
-  obterEmpresaId: (req: Request) => unknown,
-): RequestHandler {
+export function exigirAcessoEmpresa(obterEmpresaId: (req: Request) => unknown): RequestHandler {
   return (req, res, next) => {
     if (!req.usuario) {
       negar(res, 401, 'nao_autenticado');

@@ -20,12 +20,7 @@ export interface ProjetoColeta {
 }
 
 export type SituacaoColeta =
-  | 'aberta'
-  | 'sem_link'
-  | 'fechada'
-  | 'nao_iniciada'
-  | 'encerrada'
-  | 'empresa_inativa';
+  'aberta' | 'sem_link' | 'fechada' | 'nao_iniciada' | 'encerrada' | 'empresa_inativa';
 
 const formatoDia = new Intl.DateTimeFormat('en-CA', {
   timeZone: FUSO_COLETA,

@@ -65,7 +65,13 @@ describe('definição do questionário (orientada a dados)', () => {
     const a = { valores: [0, 1], rotulos: ['A0', 'A1'] };
     const b = { valores: [0, 1], rotulos: ['B0', 'B1'] };
     const q = { ...QUESTIONARIO, escalas: { a, b } };
-    const dimensao = { id: 'd', nome: 'D', sentido: 'maior-melhor', escala: 'a', itens: [] } as const;
+    const dimensao = {
+      id: 'd',
+      nome: 'D',
+      sentido: 'maior-melhor',
+      escala: 'a',
+      itens: [],
+    } as const;
 
     expect(escalaDoItem(q, dimensao, { id: 'i1', texto: 'x' })).toBe(a);
     expect(escalaDoItem(q, dimensao, { id: 'i2', texto: 'x', escala: 'b' })).toBe(b);
@@ -79,8 +85,6 @@ describe('definição do questionário (orientada a dados)', () => {
       escala: 'nao-existe',
       itens: [],
     } as const;
-    expect(() => escalaDoItem(QUESTIONARIO, dimensao, { id: 'i', texto: 'x' })).toThrow(
-      /escala/i,
-    );
+    expect(() => escalaDoItem(QUESTIONARIO, dimensao, { id: 'i', texto: 'x' })).toThrow(/escala/i);
   });
 });
