@@ -15,7 +15,7 @@ async function extrairPaginas(pdf: Buffer): Promise<string[]> {
         .replace(/\s+/g, ' '),
     );
   }
-  await documento.destroy();
+  await documento.cleanup();
   return paginas;
 }
 

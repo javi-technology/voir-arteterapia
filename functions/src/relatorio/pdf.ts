@@ -97,7 +97,7 @@ export function nomeArquivoPdf(nomeProjeto: string): string {
 
 function registrarFontes(doc: Documento): void {
   const fonte = (peso: number) =>
-    caminhoAtivo(`fontes/nunito-sans/nunito-sans-latin-${String(peso)}-normal.woff2`);
+    caminhoAtivo(`fontes/nunito-sans/nunito-sans-latin-${String(peso)}-normal.ttf`);
   doc.registerFont('leve', fonte(300));
   doc.registerFont('regular', fonte(400));
   doc.registerFont('negrito', fonte(700));
