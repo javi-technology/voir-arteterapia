@@ -233,6 +233,9 @@ for (const largura of [1440, 360]) {
       );
       await semRolagemHorizontal(page);
       await print(page, '05c-admin-projeto-pausado');
+      // Ateliê: "Reative a empresa" leva à página da empresa, onde fica o botão de reativar.
+      await page.getByRole('link', { name: 'Reative a empresa', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Reativar empresa' })).toBeVisible();
     });
 
     test('projeto encerrado por prazo não oferece Encerrar e orienta editar o período', async ({

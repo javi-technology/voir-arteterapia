@@ -147,6 +147,14 @@ describe('ProjetoDetalhe (admin)', () => {
     expect(botoes(el)).toContain('Encerrar projeto');
   });
 
+  it('"Reative a empresa" é link para a página da empresa, onde fica "Reativar empresa" (Ateliê)', async () => {
+    const { el } = await abrirAdmin({ ...PROJETO, situacao: 'pausado', empresaAtiva: false });
+
+    const link = [...el.querySelectorAll('a')].find((a) => texto(a) === 'Reative a empresa');
+    expect(link?.getAttribute('href')).toBe('/sistema/admin/empresas/e1');
+    expect(texto(link?.closest('p') ?? null)).toBe(REATIVE);
+  });
+
   it('empresa encerrada, projeto encerrado pela equipe: sem Editar nem Reabrir (I1-R3)', async () => {
     const { el } = await abrirAdmin({ ...ENCERRADO_EQUIPE, empresaAtiva: false });
 

@@ -98,7 +98,9 @@ import { AvisoCarga, SeloSituacao } from './ui';
             </div>
             @if (!p.empresaAtiva) {
               <p #orientacaoReativar tabindex="-1" class="m-0 text-suave">
-                Reative a empresa para editar o projeto ou retomar a coleta.
+                <!-- Ateliê: o botão "Reativar empresa" fica na página da empresa. -->
+                <a class="text-verde-texto underline" [routerLink]="voltar()">Reative a empresa</a>
+                para editar o projeto ou retomar a coleta.
               </p>
             } @else if (p.status === 'ativo' && p.motivoEncerramento === 'prazo') {
               <p class="m-0 text-suave">Para retomar a coleta, edite o período.</p>
