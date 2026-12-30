@@ -12,8 +12,9 @@ import {
   viewChild,
 } from '@angular/core';
 import { Title } from '@angular/platform-browser';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import type { Subscription } from 'rxjs';
+import { Subject, catchError, map, merge, of, startWith, switchMap } from 'rxjs';
 import { Espiral } from '../../site/espiral';
 import { RelatorioService } from './relatorio.service';
 import type {
@@ -106,7 +107,7 @@ function dataHora(iso: string): string {
         />
         <div class="relative p-6 tablet:p-10">
           <a
-            [routerLink]="voltar"
+            [routerLink]="voltar()"
             class="inline-flex min-h-11 items-center gap-2 text-[0.95rem] text-creme-claro underline underline-offset-4"
             ><span aria-hidden="true">←</span> Voltar ao projeto</a
           >
@@ -129,12 +130,12 @@ function dataHora(iso: string): string {
               <li
                 class="rounded-full px-3.5 py-1.5"
                 [class]="
-                  r.projeto.status === 'ativo'
-                    ? 'bg-caramelo text-tinta'
-                    : 'bg-creme-claro/12 text-creme-claro'
+                  r.projeto.situacao === 'encerrado'
+                    ? 'bg-creme-claro/12 text-creme-claro'
+                    : 'bg-caramelo text-tinta'
                 "
               >
-                {{ r.projeto.status === 'ativo' ? 'Coleta em andamento' : 'Coleta encerrada' }}
+                {{ etiquetaColeta() }}
               </li>
             </ul>
           } @else {
@@ -168,7 +169,7 @@ function dataHora(iso: string): string {
                   #repetir
                   type="button"
                   class="mt-5 inline-flex min-h-11 items-center rounded-full bg-verde-profundo px-5 font-bold text-creme-claro"
-                  (click)="carregar()"
+                  (click)="tentarDeNovo()"
                 >
                   Tentar de novo
                 </button>
@@ -190,40 +191,62 @@ function dataHora(iso: string): string {
                       <h2 id="titulo-bloqueado" class="text-[1.75rem] text-verde-texto">
                         Relatório ainda não disponível
                       </h2>
-                      <p class="mt-2">
-                        Para proteger o anonimato de quem respondeu, os resultados só aparecem
-                        quando pelo menos {{ r.resultado.limiarMinimo }} pessoas responderem.
-                      </p>
-                      <div class="mt-6">
-                        <p id="progresso-respostas" class="flex justify-between text-sm font-bold">
-                          <span
-                            >{{ r.resultado.totalRespondentes }} de
-                            {{ r.resultado.limiarMinimo }} respostas mínimas</span
-                          >
+                      @if (r.resultado.motivo === 'coleta_em_andamento') {
+                        <!-- Decidido pelo Vinicius: durante a coleta a empresa vê só a contagem. -->
+                        <p class="mt-2">
+                          Para proteger o anonimato de quem respondeu, o relatório só aparece quando
+                          a coleta terminar, em {{ data(r.projeto.fimColeta) }}. Assim ninguém
+                          consegue comparar dois relatórios para descobrir as respostas de uma
+                          pessoa.
                         </p>
-                        <div
-                          role="progressbar"
-                          aria-labelledby="progresso-respostas"
-                          aria-valuemin="0"
-                          [attr.aria-valuemax]="r.resultado.limiarMinimo"
-                          [attr.aria-valuenow]="r.resultado.totalRespondentes"
-                          class="mt-2 h-3 overflow-hidden rounded-full bg-creme"
-                        >
+                        <p class="mt-5 text-lg font-bold">
+                          {{ r.resultado.totalRespondentes }}
+                          {{
+                            r.resultado.totalRespondentes === 1
+                              ? 'resposta recebida'
+                              : 'respostas recebidas'
+                          }}
+                          até agora
+                        </p>
+                      } @else {
+                        <p class="mt-2">
+                          Para proteger o anonimato de quem respondeu, os resultados só aparecem
+                          quando pelo menos {{ r.resultado.limiarMinimo }} pessoas responderem.
+                        </p>
+                        <div class="mt-6">
+                          <p
+                            id="progresso-respostas"
+                            class="flex justify-between text-sm font-bold"
+                          >
+                            <span
+                              >{{ r.resultado.totalRespondentes }} de
+                              {{ r.resultado.limiarMinimo }} respostas mínimas</span
+                            >
+                          </p>
                           <div
-                            class="h-full rounded-full bg-verde"
-                            [style.width.%]="progresso()"
-                          ></div>
+                            role="progressbar"
+                            aria-labelledby="progresso-respostas"
+                            aria-valuemin="0"
+                            [attr.aria-valuemax]="r.resultado.limiarMinimo"
+                            [attr.aria-valuenow]="r.resultado.totalRespondentes"
+                            class="mt-2 h-3 overflow-hidden rounded-full bg-creme"
+                          >
+                            <div
+                              class="h-full rounded-full bg-verde"
+                              [style.width.%]="progresso()"
+                            ></div>
+                          </div>
                         </div>
-                      </div>
-                      <p class="mt-5 text-suave">
-                        {{
-                          r.projeto.status === 'ativo'
-                            ? 'A coleta segue aberta até ' +
-                              data(r.projeto.fimColeta) +
-                              '. Compartilhe o link com a equipe para alcançar o mínimo.'
-                            : 'A coleta foi encerrada com menos respostas que o mínimo, então os resultados não podem ser mostrados.'
-                        }}
-                      </p>
+                        <p class="mt-5 text-suave">
+                          {{
+                            r.projeto.situacao === 'encerrado'
+                              ? 'A coleta foi encerrada com menos respostas que o mínimo, então os resultados não podem ser mostrados.'
+                              : 'A coleta segue aberta até ' +
+                                data(r.projeto.fimColeta) +
+                                '. Compartilhe o link com a equipe para alcançar o mínimo.'
+                          }}
+                        </p>
+                      }
                     </div>
                   </div>
                 </section>
@@ -504,14 +527,13 @@ function dataHora(iso: string): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export default class RelatorioPagina {
-  private readonly rota = inject(ActivatedRoute).snapshot;
+  private readonly rota = inject(ActivatedRoute);
   private readonly papel: 'admin' | 'empresa' =
-    this.rota.data['papel'] === 'admin' ? 'admin' : 'empresa';
-  private readonly empresaId = this.rota.paramMap.get('empresaId') ?? '';
-  private readonly projetoId = this.rota.paramMap.get('projetoId') ?? '';
+    this.rota.snapshot.data['papel'] === 'admin' ? 'admin' : 'empresa';
 
   private readonly servico = inject(RelatorioService);
-  private assinatura: Subscription | undefined;
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly recarregar = new Subject<void>();
 
   private readonly titulo = inject(Title);
   private readonly injector = inject(Injector);
@@ -530,20 +552,26 @@ export default class RelatorioPagina {
   protected readonly anuncioOrdem = signal('');
   protected readonly anuncioPdf = signal('');
 
-  private readonly alvo: AlvoRelatorio =
-    this.papel === 'admin'
-      ? { papel: 'admin', empresaId: this.empresaId, projetoId: this.projetoId }
-      : { papel: 'empresa', projetoId: this.projetoId };
+  /** Alvo vindo de `paramMap`: o componente é reaproveitado quando só os IDs mudam. */
+  private readonly alvo = signal<AlvoRelatorio>({ papel: 'empresa', projetoId: '' });
 
   protected readonly relatorio = computed(() => {
     const estado = this.estado();
     return estado.tipo === 'pronto' ? estado.relatorio : null;
   });
 
-  protected readonly voltar =
-    this.papel === 'admin'
-      ? ['/sistema/admin/empresas', this.empresaId, 'projetos', this.projetoId]
-      : ['/sistema/empresa/projetos', this.projetoId];
+  protected readonly voltar = computed(() => {
+    const alvo = this.alvo();
+    return alvo.papel === 'admin'
+      ? ['/sistema/admin/empresas', alvo.empresaId, 'projetos', alvo.projetoId]
+      : ['/sistema/empresa/projetos', alvo.projetoId];
+  });
+
+  protected readonly etiquetaColeta = computed(() => {
+    const situacao = this.relatorio()?.projeto.situacao;
+    if (situacao === 'encerrado') return 'Coleta encerrada';
+    return situacao === 'agendado' ? 'Coleta agendada' : 'Coleta em andamento';
+  });
 
   protected readonly periodo = computed(() => {
     const r = this.relatorio();
@@ -611,51 +639,80 @@ export default class RelatorioPagina {
   });
 
   constructor() {
-    this.carregar();
-    inject(DestroyRef).onDestroy(() => this.assinatura?.unsubscribe());
+    this.rota.paramMap
+      .pipe(
+        map((params): AlvoRelatorio => {
+          const projetoId = params.get('projetoId') ?? '';
+          return this.papel === 'admin'
+            ? { papel: 'admin', empresaId: params.get('empresaId') ?? '', projetoId }
+            : { papel: 'empresa', projetoId };
+        }),
+        switchMap((alvo) => {
+          this.alvo.set(alvo);
+          this.ordem.set('questionario');
+          this.anuncioOrdem.set('');
+          return merge(of(undefined), this.recarregar).pipe(
+            switchMap(() =>
+              this.servico.buscar(alvo).pipe(
+                map((relatorio): Estado => ({ tipo: 'pronto', relatorio })),
+                catchError((erro: unknown) =>
+                  of<Estado>({
+                    tipo: 'erro',
+                    status: erro instanceof HttpErrorResponse ? erro.status : 0,
+                  }),
+                ),
+                startWith<Estado>({ tipo: 'carregando' }),
+              ),
+            ),
+          );
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((estado) => {
+        this.estado.set(estado);
+        if (estado.tipo === 'pronto') {
+          this.titulo.setTitle(`Relatório: ${estado.relatorio.projeto.nome} | Voir arteterapia`);
+        }
+        if (estado.tipo === 'erro') {
+          afterNextRender(() => this.botaoRepetir()?.nativeElement.focus(), {
+            injector: this.injector,
+          });
+        }
+      });
   }
 
-  protected carregar(): void {
-    this.assinatura?.unsubscribe();
-    this.estado.set({ tipo: 'carregando' });
-    this.assinatura = this.servico.buscar(this.alvo).subscribe({
-      next: (relatorio) => {
-        this.estado.set({ tipo: 'pronto', relatorio });
-        this.titulo.setTitle(`Relatório: ${relatorio.projeto.nome} | Voir arteterapia`);
-      },
-      error: (erro: unknown) => {
-        this.estado.set({
-          tipo: 'erro',
-          status: erro instanceof HttpErrorResponse ? erro.status : 0,
-        });
-        afterNextRender(() => this.botaoRepetir()?.nativeElement.focus(), {
-          injector: this.injector,
-        });
-      },
-    });
+  /** Guarda contra duplo clique: só refaz a busca se não houver uma em andamento. */
+  protected tentarDeNovo(): void {
+    if (this.estado().tipo === 'carregando') return;
+    this.recarregar.next();
   }
 
   protected baixarPdf(): void {
+    // Guarda contra duplo clique antes de o botão ficar desabilitado na tela.
+    if (this.baixando()) return;
     this.baixando.set(true);
     this.erroPdf.set(false);
     this.anuncioPdf.set('Gerando o PDF…');
-    this.servico.baixarPdf(this.alvo).subscribe({
-      next: ({ nome, blob }) => {
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = nome;
-        link.click();
-        URL.revokeObjectURL(url);
-        this.baixando.set(false);
-        this.anuncioPdf.set('Download do PDF iniciado.');
-      },
-      error: () => {
-        this.baixando.set(false);
-        this.anuncioPdf.set('');
-        this.erroPdf.set(true);
-      },
-    });
+    this.servico
+      .baixarPdf(this.alvo())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ nome, blob }) => {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = nome;
+          link.click();
+          URL.revokeObjectURL(url);
+          this.baixando.set(false);
+          this.anuncioPdf.set('Download do PDF iniciado.');
+        },
+        error: () => {
+          this.baixando.set(false);
+          this.anuncioPdf.set('');
+          this.erroPdf.set(true);
+        },
+      });
   }
 
   protected largura(pontuacao: number): number {

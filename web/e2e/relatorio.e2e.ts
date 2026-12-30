@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { claimsDoBearer, entrarComo } from './apoio/sessao';
-import { RELATORIO_BLOQUEADO, RELATORIO_LIBERADO } from './dados/relatorio';
+import { RELATORIO_BLOQUEADO, RELATORIO_EM_COLETA, RELATORIO_LIBERADO } from './dados/relatorio';
 
 /**
  * Issue #5: tela do relatório no navegador, com a `api` simulada (page.route).
@@ -95,6 +95,19 @@ test('empresa abaixo do limiar vê o relatório bloqueado, sem PDF', async ({ pa
 
   await expect(page.getByRole('heading', { name: 'Relatório ainda não disponível' })).toBeVisible();
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '3');
+  await expect(page.getByRole('button', { name: 'Baixar PDF' })).toHaveCount(0);
+});
+
+test('empresa com a coleta em andamento vê só a contagem, sem resultados nem PDF (decidido pelo Vinicius)', async ({
+  page,
+}) => {
+  await simularApi(page, RELATORIO_EM_COLETA);
+  await entrarComo(page, 'empresa', EMPRESA);
+
+  await expect(page.getByRole('heading', { name: 'Relatório ainda não disponível' })).toBeVisible();
+  await expect(page.getByText('12 respostas recebidas até agora')).toBeVisible();
+  await expect(page.getByText('Coleta em andamento')).toBeVisible();
+  await expect(page.locator('[data-dimensao]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Baixar PDF' })).toHaveCount(0);
 });
 
