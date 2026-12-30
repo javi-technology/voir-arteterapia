@@ -6,10 +6,11 @@ import { AuthService, type Papel } from './auth.service';
 function exigirPapel(papel: Papel): CanActivateFn {
   return async (): Promise<boolean | UrlTree> => {
     const auth = inject(AuthService);
+    const router = inject(Router);
     await auth.pronto();
     const usuario = auth.usuario();
     if (usuario?.papel === papel) return true;
-    return inject(Router).createUrlTree(['/sistema/entrar']);
+    return router.createUrlTree(['/sistema/entrar']);
   };
 }
 
