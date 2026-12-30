@@ -27,6 +27,9 @@
           Envie este link aos funcionários participantes. Ele não pede login e as respostas são
           anônimas.
         </p>
+        <p class="mt-1 text-sm font-bold text-vinho-escuro">
+          Quem tiver o link pode responder; envie só aos participantes.
+        </p>
         <div class="mt-2 flex flex-col gap-2 tablet:flex-row">
           <input
             #campo
@@ -37,28 +40,65 @@
             [value]="url()"
             class="min-h-12 w-full min-w-0 rounded-xl border-2 border-veu-escuro bg-branco px-3 font-mono text-sm"
           />
-          <button type="button" class="btn btn-primario shrink-0" (click)="copiar()">
+          <button
+            type="button"
+            class="btn btn-primario shrink-0 disabled:cursor-not-allowed disabled:opacity-60"
+            [disabled]="copiaBloqueada()"
+            [attr.aria-describedby]="copiaBloqueada() ? idCampo + '-bloqueio' : null"
+            (click)="copiar()"
+          >
             Copiar link
           </button>
+          @if (podeCompartilhar) {
+            <button
+              type="button"
+              class="btn btn-secundario shrink-0 text-verde-texto disabled:cursor-not-allowed disabled:opacity-60"
+              [disabled]="copiaBloqueada()"
+              (click)="compartilhar()"
+            >
+              Compartilhar
+            </button>
+          }
         </div>
+        @if (copiaBloqueada()) {
+          <p [id]="idCampo + '-bloqueio'" class="mt-2 text-sm text-suave">
+            Copiar está desativado porque a coleta não está recebendo respostas agora.
+          </p>
+        } @else if (modo() === 'empresa' && l.situacao === 'nao_iniciada') {
+          <p class="mt-2 text-sm text-suave">
+            Fora do prazo: as respostas só entram a partir do início do período de coleta. Você já
+            pode enviar o link.
+          </p>
+        }
       </div>
     } @else if (modo() === 'empresa') {
       <p class="mt-3 text-suave">
-        O link ainda não foi gerado pela Voir. Assim que estiver pronto, ele aparece aqui.
+        A equipe Voir vai gerar o link de coleta. Assim que estiver pronto, ele aparece aqui.
       </p>
     }
 
     @if (modo() === 'admin') {
       <div class="mt-6 flex flex-wrap items-center gap-3">
         @if (!l.token) {
-          <button type="button" class="btn btn-primario" [disabled]="ocupado()" (click)="abrir()">
+          <button
+            type="button"
+            class="btn btn-primario"
+            [disabled]="ocupado()"
+            [attr.aria-describedby]="idCampo + '-gerar'"
+            (click)="abrir()"
+          >
             Gerar link de coleta
           </button>
+          <p [id]="idCampo + '-gerar'" class="w-full text-sm text-suave">
+            Gera um link único deste projeto para a empresa ver e distribuir. As respostas só entram
+            dentro do período de coleta.
+          </p>
         } @else if (l.aberta && !confirmando()) {
           <button
             type="button"
             class="btn btn-secundario text-vinho-escuro"
             [disabled]="ocupado()"
+            [attr.aria-describedby]="idCampo + '-efeito'"
             (click)="pedirConfirmacao()"
           >
             Encerrar coleta
@@ -70,10 +110,17 @@
         }
       </div>
 
+      @if (l.token && l.aberta) {
+        <p [id]="idCampo + '-efeito'" class="mt-2 text-sm text-suave">
+          Encerrar coleta: fecha só o link; o projeto continua e você pode reabrir.
+        </p>
+      }
+
       @if (confirmando()) {
-        <div class="mt-4 rounded-gota border-2 border-vinho bg-branco p-4">
+        <div data-confirmacao class="mt-4 rounded-gota border-2 border-vinho bg-branco p-4">
           <p class="font-bold">
-            Encerrar agora? Ninguém mais conseguirá responder por este link até você reabrir.
+            Encerrar a coleta? Isso fecha só o link: ninguém responde até você reabrir, e o projeto
+            continua.
           </p>
           <div class="mt-3 flex flex-wrap gap-3">
             <button
@@ -82,7 +129,7 @@
               [id]="idCampo + '-confirmar'"
               (click)="encerrar()"
             >
-              Confirmar encerramento
+              Confirmar: encerrar coleta
             </button>
             <button type="button" class="btn btn-secundario" (click)="confirmando.set(false)">
               Cancelar
