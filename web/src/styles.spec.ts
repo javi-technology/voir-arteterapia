@@ -129,7 +129,9 @@ describe('tipografia', () => {
   });
 
   it('usa só os pesos licenciados: 300, 400, 700, 800 e 300 itálico', () => {
-    const classes = app.match(/\bfont-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\[[^\]]*\])/g);
+    const classes = app.match(
+      /\bfont-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\[[^\]]*\])/g,
+    );
     const proibidas = (classes ?? []).filter(
       (c) => !['font-light', 'font-normal', 'font-bold', 'font-extrabold'].includes(c),
     );
