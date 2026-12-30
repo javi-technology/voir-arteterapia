@@ -130,10 +130,57 @@ describe('ProjetoDetalhe (admin)', () => {
   });
 
   it('empresa encerrada: selo "Pausado" e "Coleta pausada: empresa encerrada" no detalhe', async () => {
-    const { el } = await abrirAdmin({ ...PROJETO, situacao: 'pausado' });
+    const { el } = await abrirAdmin({ ...PROJETO, situacao: 'pausado', empresaAtiva: false });
 
     expect(situacao(el)).toBe('Pausado');
     expect(texto(el)).toContain('Coleta pausada: empresa encerrada');
+  });
+
+  const REATIVE = 'Reative a empresa para editar o projeto ou retomar a coleta.';
+  const links = (el: HTMLElement) => [...el.querySelectorAll('a')].map((a) => texto(a));
+
+  it('empresa encerrada, projeto pausado: sem Editar projeto, orienta reativar e mantém Encerrar (I1-R3)', async () => {
+    const { el } = await abrirAdmin({ ...PROJETO, situacao: 'pausado', empresaAtiva: false });
+
+    expect(links(el)).not.toContain('Editar projeto');
+    expect(texto(el)).toContain(REATIVE);
+    expect(botoes(el)).toContain('Encerrar projeto');
+  });
+
+  it('empresa encerrada, projeto encerrado pela equipe: sem Editar nem Reabrir (I1-R3)', async () => {
+    const { el } = await abrirAdmin({ ...ENCERRADO_EQUIPE, empresaAtiva: false });
+
+    expect(links(el)).not.toContain('Editar projeto');
+    expect(botoes(el)).not.toContain('Reabrir projeto');
+    expect(texto(el)).toContain(REATIVE);
+  });
+
+  it('empresa encerrada, projeto encerrado por prazo: não manda editar o período (I1-R3)', async () => {
+    const { el } = await abrirAdmin({ ...ENCERRADO_PRAZO, empresaAtiva: false });
+
+    expect(links(el)).not.toContain('Editar projeto');
+    expect(texto(el)).not.toContain('Para retomar a coleta, edite o período.');
+    expect(texto(el)).toContain(REATIVE);
+  });
+
+  it('encerrar um projeto pausado leva o foco à orientação de reativar (I1-R3)', async () => {
+    const { harness, http, el } = await abrirAdmin({
+      ...PROJETO,
+      situacao: 'pausado',
+      empresaAtiva: false,
+    });
+    document.body.appendChild(el);
+
+    porTexto(el, 'button', 'Encerrar projeto').click();
+    await harness.fixture.whenStable();
+    porTexto(el, 'button', 'Confirmar encerramento').click();
+    http
+      .expectOne({ method: 'PATCH', url: URL_ADMIN })
+      .flush({ projeto: { ...ENCERRADO_EQUIPE, empresaAtiva: false } });
+    await harness.fixture.whenStable();
+
+    expect(texto(el.querySelector('[role="status"]'))).toBe('Projeto encerrado.');
+    expect(texto(document.activeElement)).toBe(REATIVE);
   });
 
   it('encerrado por prazo não oferece Encerrar projeto e orienta editar o período (I2)', async () => {

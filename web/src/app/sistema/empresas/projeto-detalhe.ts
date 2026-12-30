@@ -60,23 +60,28 @@ import { AvisoCarga, SeloSituacao } from './ui';
 
           @if (ehAdmin) {
             <div class="flex flex-wrap gap-3">
-              <a
-                #linkEditar
-                class="btn btn-secundario text-verde-texto"
-                [routerLink]="[voltar(), 'projetos', p.id, 'editar']"
-              >
-                Editar projeto
-              </a>
-              @if (p.status === 'encerrado') {
-                <button
-                  #botaoReabrir
-                  type="button"
-                  class="btn btn-primario"
-                  [disabled]="alterando()"
-                  (click)="definirStatus('ativo')"
+              <!-- Empresa encerrada: só leitura (decidido pelo Vinicius); editar e reabrir dariam 409. -->
+              @if (p.empresaAtiva) {
+                <a
+                  #linkEditar
+                  class="btn btn-secundario text-verde-texto"
+                  [routerLink]="[voltar(), 'projetos', p.id, 'editar']"
                 >
-                  Reabrir projeto
-                </button>
+                  Editar projeto
+                </a>
+              }
+              @if (p.status === 'encerrado') {
+                @if (p.empresaAtiva) {
+                  <button
+                    #botaoReabrir
+                    type="button"
+                    class="btn btn-primario"
+                    [disabled]="alterando()"
+                    (click)="definirStatus('ativo')"
+                  >
+                    Reabrir projeto
+                  </button>
+                }
               } @else if (p.motivoEncerramento === 'prazo') {
                 <!-- Encerrado por prazo: encerrar à mão não muda nada; o caminho é o período. -->
               } @else if (!confirmando()) {
@@ -91,7 +96,11 @@ import { AvisoCarga, SeloSituacao } from './ui';
                 </button>
               }
             </div>
-            @if (p.status === 'ativo' && p.motivoEncerramento === 'prazo') {
+            @if (!p.empresaAtiva) {
+              <p #orientacaoReativar tabindex="-1" class="m-0 text-suave">
+                Reative a empresa para editar o projeto ou retomar a coleta.
+              </p>
+            } @else if (p.status === 'ativo' && p.motivoEncerramento === 'prazo') {
               <p class="m-0 text-suave">Para retomar a coleta, edite o período.</p>
             }
             @if (p.status === 'ativo' && p.motivoEncerramento !== 'prazo' && confirmando()) {
@@ -152,6 +161,8 @@ export class ProjetoDetalhe {
   private readonly botaoEncerrar = viewChild<ElementRef<HTMLButtonElement>>('botaoEncerrar');
   private readonly botaoReabrir = viewChild<ElementRef<HTMLButtonElement>>('botaoReabrir');
   private readonly linkEditar = viewChild<ElementRef<HTMLAnchorElement>>('linkEditar');
+  private readonly orientacaoReativar =
+    viewChild<ElementRef<HTMLParagraphElement>>('orientacaoReativar');
 
   protected readonly projeto = computed(() => {
     const e = this.carga.estado();
@@ -209,12 +220,13 @@ export class ProjetoDetalhe {
                 : 'Projeto encerrado.',
           );
           // O botão clicado some: o foco vai para a ação que toma o lugar dele.
+          // Empresa encerrada: sem Reabrir, o foco vai para a orientação de reativar.
           this.focarDepois(() =>
             venceu
               ? this.linkEditar()
               : status === 'ativo'
                 ? this.botaoEncerrar()
-                : this.botaoReabrir(),
+                : (this.botaoReabrir() ?? this.orientacaoReativar()),
           );
         },
         error: (erro: unknown) => {

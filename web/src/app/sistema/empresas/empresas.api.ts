@@ -32,6 +32,8 @@ export interface Projeto {
   status: StatusProjeto;
   criadoEm: string;
   situacao: SituacaoProjeto;
+  /** A empresa dona está ativa? Inativa: o projeto só pode ser lido (e encerrado). */
+  empresaAtiva: boolean;
   /** Só quando `situacao` é "encerrado": pela equipe (status) ou pelo fim do prazo. */
   motivoEncerramento: MotivoEncerramento | null;
 }

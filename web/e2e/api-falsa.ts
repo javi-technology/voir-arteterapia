@@ -37,15 +37,16 @@ function situacaoCom(empresas: Empresa[]) {
 }
 
 function comSituacao(p: Projeto, empresaAtiva: boolean) {
+  return { ...p, ...situacao(p, empresaAtiva), empresaAtiva };
+}
+
+function situacao(p: Projeto, empresaAtiva: boolean) {
   const hoje = diaSP();
-  if (p.status === 'encerrado') {
-    return { ...p, situacao: 'encerrado', motivoEncerramento: 'equipe' };
-  }
-  if (hoje > p.fimColeta) return { ...p, situacao: 'encerrado', motivoEncerramento: 'prazo' };
-  if (!empresaAtiva) return { ...p, situacao: 'pausado', motivoEncerramento: null };
-  if (hoje < p.inicioColeta) return { ...p, situacao: 'agendado', motivoEncerramento: null };
-  if (hoje > p.fimColeta) return { ...p, situacao: 'encerrado', motivoEncerramento: 'prazo' };
-  return { ...p, situacao: 'em-coleta', motivoEncerramento: null };
+  if (p.status === 'encerrado') return { situacao: 'encerrado', motivoEncerramento: 'equipe' };
+  if (hoje > p.fimColeta) return { situacao: 'encerrado', motivoEncerramento: 'prazo' };
+  if (!empresaAtiva) return { situacao: 'pausado', motivoEncerramento: null };
+  if (hoje < p.inicioColeta) return { situacao: 'agendado', motivoEncerramento: null };
+  return { situacao: 'em-coleta', motivoEncerramento: null };
 }
 
 export interface EstadoApiFalsa {
