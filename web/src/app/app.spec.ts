@@ -4,6 +4,15 @@ import { TestBed } from '@angular/core/testing';
 import { App } from './app';
 import { LINKS_PROVISORIOS } from './site/links';
 
+// jsdom não tem canvas: a capa da galeria simplesmente não é desenhada nos testes.
+beforeEach(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 async function render(): Promise<HTMLElement> {
   TestBed.configureTestingModule({ imports: [App] });
   const fixture = TestBed.createComponent(App);

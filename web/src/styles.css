@@ -15,7 +15,8 @@
  */
 
 /* Tokens de design: o único lugar com cores, fonte, raios e quebras do site. */
-@theme {
+/* static: emite todas as variáveis, pois o canvas da galeria lê os tokens em runtime. */
+@theme static {
   /* Só as cores da marca existem: a paleta padrão do Tailwind fica desligada. */
   --color-*: initial;
 
@@ -147,6 +148,24 @@
 @utility btn-secundario {
   border-color: currentColor;
   color: inherit;
+}
+
+/* Botão secundário com contorno, usado nos controles da galeria. */
+@utility botao-contorno {
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 2px solid var(--color-verde-profundo);
+  border-radius: 9999px;
+  background-color: transparent;
+  color: var(--color-verde-profundo);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+
+  &:hover {
+    background-color: var(--color-verde-profundo);
+    color: var(--color-creme-claro);
+  }
 }
 
 /* Sobretítulo das seções (a cor fica no text-* de cada uso). */

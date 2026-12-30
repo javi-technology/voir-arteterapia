@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { PlaceholderTag } from './placeholder-tag';
+import { RevelacaoObra } from './revelacao-obra';
 
 @Component({
   selector: 'app-galeria',
-  imports: [PlaceholderTag],
+  imports: [RevelacaoObra],
   template: `
     <section
       id="galeria"
@@ -18,22 +18,7 @@ import { PlaceholderTag } from './placeholder-tag';
         <p class="mt-2.5 max-w-[56ch] text-suave">
           Um pequeno convite: revele a obra do dia. Se preferir, use o botão.
         </p>
-        <figure class="mt-[22px] max-w-[640px]">
-          <div
-            class="relative aspect-[16/10] overflow-hidden rounded-tela bg-creme-claro shadow-tela"
-          >
-            <div
-              data-placeholder
-              class="obra-placeholder absolute inset-0"
-              role="img"
-              aria-label="Pintura abstrata em vinho, caramelo, verde e azul (placeholder, obra a definir)"
-            ></div>
-          </div>
-          <figcaption class="mt-2.5 text-[0.95rem] text-suave">
-            <b>Obra do dia</b> ·
-            <app-placeholder-tag>obra e autoria a definir, com autorização</app-placeholder-tag>
-          </figcaption>
-        </figure>
+        <app-revelacao-obra />
         <div aria-hidden="true" class="mt-4 grid max-w-[640px] grid-cols-3 gap-2.5">
           <div data-placeholder class="miniatura rounded-gota">FOTO / OBRA<br />placeholder</div>
           <div data-placeholder class="miniatura rounded-cupula">FOTO / OBRA<br />placeholder</div>
