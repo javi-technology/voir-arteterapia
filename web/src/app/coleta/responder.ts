@@ -231,7 +231,6 @@ export class Responder implements OnInit, OnDestroy {
     if (!radio) return;
     evento.preventDefault();
     radio.focus();
-    radio.scrollIntoView({ block: 'center' });
   }
 
   private aba(nome: string): void {
