@@ -495,3 +495,159 @@ describe('RelatorioPagina: auditoria antes do Prumo', () => {
     ).toBe('/sistema/empresa/projetos/proj-b');
   });
 });
+
+describe('RelatorioPagina: rodada 1 do Prumo', () => {
+  const AGENDADO: RelatorioDoProjeto = {
+    ...LIBERADO,
+    projeto: {
+      ...LIBERADO.projeto,
+      status: 'ativo',
+      situacao: 'agendado',
+      inicioColeta: '2026-05-01',
+      fimColeta: '2026-05-31',
+    },
+    resultado: { status: 'bloqueado', motivo: 'limiar', totalRespondentes: 0, limiarMinimo: 5 },
+  };
+
+  it('I2. admin com o projeto agendado não lê "A coleta segue aberta"', async () => {
+    const { el, http, atualizar } = await montar(
+      '/sistema/admin/empresas/emp-a/projetos/proj-a/relatorio',
+    );
+    http.expectOne('/api/admin/empresas/emp-a/projetos/proj-a/relatorio').flush(AGENDADO);
+    await atualizar();
+
+    expect(texto(el)).toContain('Coleta agendada');
+    expect(texto(el)).toContain('A coleta começa em 01/05/2026');
+    expect(texto(el)).not.toContain('segue aberta');
+  });
+
+  it('I2. empresa com o projeto agendado vê o início da coleta, sem "segue aberta"', async () => {
+    const { el } = await liberado({
+      ...AGENDADO,
+      resultado: {
+        status: 'bloqueado',
+        motivo: 'coleta_em_andamento',
+        totalRespondentes: 0,
+        limiarMinimo: 5,
+      },
+    });
+
+    expect(texto(el)).toContain('Coleta agendada');
+    expect(texto(el)).toContain('A coleta começa em 01/05/2026');
+    expect(texto(el)).not.toContain('segue aberta');
+  });
+
+  it('Ateliê. empresa em coleta lê que pode acompanhar a contagem ali', async () => {
+    const { el } = await liberado({
+      ...LIBERADO,
+      projeto: {
+        ...LIBERADO.projeto,
+        status: 'ativo',
+        situacao: 'em-coleta',
+        fimColeta: '2026-04-30',
+      },
+      resultado: {
+        status: 'bloqueado',
+        motivo: 'coleta_em_andamento',
+        totalRespondentes: 3,
+        limiarMinimo: 5,
+      },
+    });
+
+    expect(texto(el)).toContain('Enquanto isso, você pode acompanhar a contagem aqui.');
+    expect(texto(el)).toContain('3 respostas recebidas até agora');
+  });
+
+  it('I3. trocar de projeto na mesma rota cancela o PDF pendente e limpa o estado do download', async () => {
+    const clique = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    const { el, http, harness, atualizar } = await liberado();
+
+    botao(el, 'Baixar PDF')?.click();
+    await atualizar();
+    const pdf = http.expectOne(`${URL_EMPRESA}/pdf`);
+    await harness.navigateByUrl('/sistema/empresa/projetos/proj-b/relatorio');
+    http.expectOne('/api/empresa/projetos/proj-b/relatorio').flush({
+      ...LIBERADO,
+      projeto: { ...LIBERADO.projeto, id: 'proj-b', nome: 'Projeto B' },
+    });
+    await atualizar();
+
+    expect(pdf.cancelled).toBe(true);
+    expect(clique).not.toHaveBeenCalled();
+    expect(botao(el, 'Baixar PDF')?.disabled).toBe(false);
+    expect(texto(el.querySelector('[data-anuncio-pdf]'))).toBe('');
+    expect(texto(el)).not.toContain('Não foi possível gerar o PDF');
+    vi.restoreAllMocks();
+  });
+
+  it('I3. erro de PDF de um projeto não aparece no outro', async () => {
+    const { el, http, harness, atualizar } = await liberado();
+    botao(el, 'Baixar PDF')?.click();
+    http.expectOne(`${URL_EMPRESA}/pdf`).flush(new Blob(), { status: 500, statusText: 'erro' });
+    await atualizar();
+    expect(texto(el)).toContain('Não foi possível gerar o PDF');
+
+    await harness.navigateByUrl('/sistema/empresa/projetos/proj-b/relatorio');
+    http.expectOne('/api/empresa/projetos/proj-b/relatorio').flush(LIBERADO);
+    await atualizar();
+
+    expect(texto(el)).not.toContain('Não foi possível gerar o PDF');
+  });
+
+  it.each([
+    [409, 'O relatório não está mais disponível para download. Recarregue a página.'],
+    [403, 'Você não tem acesso a este PDF.'],
+    [404, 'Projeto não encontrado. Confira o endereço.'],
+    [500, 'Não foi possível gerar o PDF. Tente de novo em instantes.'],
+  ])('S1. falha %i no PDF mostra "%s"', async (status, mensagem) => {
+    const { el, http, atualizar } = await liberado();
+
+    botao(el, 'Baixar PDF')?.click();
+    http.expectOne(`${URL_EMPRESA}/pdf`).flush(new Blob(), { status, statusText: 'erro' });
+    await atualizar();
+
+    expect(texto(el.querySelector('[role="alert"]'))).toBe(mensagem);
+  });
+
+  it('S1. revoga a URL do blob mesmo se o clique no link falhar', async () => {
+    const revogar = vi.fn();
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: revogar });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {
+      throw new Error('bloqueado pelo navegador');
+    });
+    const { el, http, atualizar } = await liberado();
+
+    botao(el, 'Baixar PDF')?.click();
+    http.expectOne(`${URL_EMPRESA}/pdf`).flush(new Blob(['%PDF-']));
+    await atualizar();
+
+    expect(revogar).toHaveBeenCalledWith('blob:x');
+    vi.restoreAllMocks();
+  });
+
+  it('S4. sobretítulo "Relatório COPSOQ II" em creme (7,77:1 sobre o verde), não em caramelo', async () => {
+    const { el } = await liberado();
+
+    const sobretitulo = [...el.querySelectorAll('p')].find(
+      (p) => texto(p) === 'Relatório COPSOQ II',
+    );
+    expect(sobretitulo?.className).toContain('text-creme');
+    expect(sobretitulo?.className).not.toContain('caramelo');
+  });
+
+  it('S5. título da aba volta ao genérico quando o estado não está pronto', async () => {
+    const { http, harness, atualizar } = await liberado();
+    expect(TestBed.inject(Title).getTitle()).toBe('Relatório: Clima 2026 | Voir arteterapia');
+
+    await harness.navigateByUrl('/sistema/empresa/projetos/nao-existe/relatorio');
+    expect(TestBed.inject(Title).getTitle()).toBe('Relatório do projeto | Voir arteterapia');
+    http
+      .expectOne('/api/empresa/projetos/nao-existe/relatorio')
+      .flush({ erro: 'x' }, { status: 404, statusText: 'erro' });
+    await atualizar();
+
+    expect(TestBed.inject(Title).getTitle()).toBe('Relatório do projeto | Voir arteterapia');
+  });
+});
