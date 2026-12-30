@@ -12,7 +12,8 @@
     "test": "vitest run",
     "build": "tsup",
     "test:integracao": "vitest run --config vitest.integracao.config.ts",
-    "test:emulador": "vitest run src/dominio/repositorio-firestore.spec.ts"
+    "test:emulador": "vitest run src/dominio/repositorio-firestore.spec.ts",
+    "definir-admin": "tsup && node lib/scripts/definir-admin.js"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

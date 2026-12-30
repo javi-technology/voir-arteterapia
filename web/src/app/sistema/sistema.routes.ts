@@ -1,21 +1,54 @@
 import type { Routes } from '@angular/router';
-import { adminGuard, empresaGuard } from './auth/auth.guards';
+import { ContasEmpresa } from './admin/contas-empresa';
+import { PainelAdmin } from './admin/painel-admin';
+import { adminGuard, empresaGuard, entradaGuard, inicioSistemaGuard } from './auth/auth.guards';
+import { PainelEmpresa } from './empresa/painel-empresa';
+import { CascaSistema } from './layout/casca-sistema';
+import { AcessoNegado } from './paginas/acesso-negado';
+import { Entrar } from './paginas/entrar';
 
-/** Rotas filhas de /sistema. Cada issue acrescenta as suas aqui. */
-const SISTEMA_ROUTES: Routes = [
-  // Issue #5: relatório COPSOQ do projeto.
+const titulo = (pagina: string) => `${pagina} | Voir arteterapia`;
+
+/**
+ * Rotas filhas de `/sistema` (carregadas sob demanda). As próximas issues acrescentam as suas
+ * dentro de `admin` (adminGuard) ou `empresa` (empresaGuard).
+ */
+export const SISTEMA_ROUTES: Routes = [
+  { path: '', pathMatch: 'full', canActivate: [inicioSistemaGuard], children: [] },
+  { path: 'entrar', component: Entrar, canActivate: [entradaGuard], title: titulo('Entrar') },
+  { path: 'acesso-negado', component: AcessoNegado, title: titulo('Acesso não permitido') },
   {
-    path: 'admin/empresas/:empresaId/projetos/:projetoId/relatorio',
+    path: 'admin',
+    component: CascaSistema,
     canActivate: [adminGuard],
-    loadComponent: () => import('./relatorio/relatorio-pagina'),
-    data: { papel: 'admin' },
+    canActivateChild: [adminGuard],
+    children: [
+      { path: '', component: PainelAdmin, title: titulo('Painel da equipe') },
+      { path: 'contas', component: ContasEmpresa, title: titulo('Contas de acesso') },
+      // Issue #5: relatório COPSOQ do projeto.
+      {
+        path: 'empresas/:empresaId/projetos/:projetoId/relatorio',
+        loadComponent: () => import('./relatorio/relatorio-pagina'),
+        data: { papel: 'admin' },
+        title: titulo('Relatório do projeto'),
+      },
+    ],
   },
   {
-    path: 'empresa/projetos/:projetoId/relatorio',
+    path: 'empresa',
+    component: CascaSistema,
     canActivate: [empresaGuard],
-    loadComponent: () => import('./relatorio/relatorio-pagina'),
-    data: { papel: 'empresa' },
+    canActivateChild: [empresaGuard],
+    children: [
+      { path: '', component: PainelEmpresa, title: titulo('Painel da empresa') },
+      // Issue #5: relatório COPSOQ do próprio projeto.
+      {
+        path: 'projetos/:projetoId/relatorio',
+        loadComponent: () => import('./relatorio/relatorio-pagina'),
+        data: { papel: 'empresa' },
+        title: titulo('Relatório do projeto'),
+      },
+    ],
   },
+  { path: '**', redirectTo: '' },
 ];
-
-export default SISTEMA_ROUTES;

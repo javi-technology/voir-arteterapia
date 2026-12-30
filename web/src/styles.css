@@ -218,6 +218,22 @@
   }
 }
 
+/* Campo de formulário do sistema: alvo de 48 px, borda com contraste e estado de erro. */
+@utility campo {
+  min-height: 48px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 2px solid var(--color-suave);
+  border-radius: 12px;
+  background-color: var(--color-branco);
+  color: var(--color-tinta);
+  font: inherit;
+
+  &[aria-invalid='true'] {
+    border-color: var(--color-vinho);
+  }
+}
+
 /* Sobretítulo das seções (a cor fica no text-* de cada uso). */
 @utility rotulo {
   display: block;

@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import RelatorioPagina from './relatorio-pagina';
 import type { RelatorioDoProjeto, ResultadoDimensao } from './relatorio.tipos';
 
@@ -49,22 +50,32 @@ function texto(el: Element | null | undefined): string {
   return (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
-async function montar(
-  entradas: Record<string, string> = { papel: 'empresa', projetoId: 'proj-a' },
-) {
+const ROTAS = [
+  {
+    path: 'sistema/admin/empresas/:empresaId/projetos/:projetoId/relatorio',
+    component: RelatorioPagina,
+    data: { papel: 'admin' },
+  },
+  {
+    path: 'sistema/empresa/projetos/:projetoId/relatorio',
+    component: RelatorioPagina,
+    data: { papel: 'empresa' },
+  },
+];
+
+async function montar(url = '/sistema/empresa/projetos/proj-a/relatorio') {
   TestBed.configureTestingModule({
-    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(ROTAS)],
   });
-  const fixture = TestBed.createComponent(RelatorioPagina);
-  for (const [nome, valor] of Object.entries(entradas)) fixture.componentRef.setInput(nome, valor);
-  await fixture.whenStable();
+  const harness = await RouterTestingHarness.create();
+  await harness.navigateByUrl(url);
   const http = TestBed.inject(HttpTestingController);
-  const el = fixture.nativeElement as HTMLElement;
+  const el = harness.routeNativeElement as HTMLElement;
   const atualizar = async () => {
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
   };
-  return { fixture, http, el, atualizar };
+  return { http, el, atualizar };
 }
 
 describe('RelatorioPagina', () => {
@@ -77,7 +88,7 @@ describe('RelatorioPagina', () => {
   });
 
   it('admin busca pela rota da empresa escolhida', async () => {
-    const { http } = await montar({ papel: 'admin', empresaId: 'emp-a', projetoId: 'proj-a' });
+    const { http } = await montar('/sistema/admin/empresas/emp-a/projetos/proj-a/relatorio');
 
     http.expectOne('/api/admin/empresas/emp-a/projetos/proj-a/relatorio');
   });
@@ -87,6 +98,8 @@ describe('RelatorioPagina', () => {
     http.expectOne(URL_EMPRESA).flush(LIBERADO);
     await atualizar();
 
+    // Vive dentro da casca do sistema (#2), que já tem cabeçalho e <main>.
+    expect(el.querySelector('main, header')).toBeNull();
     expect(texto(el.querySelector('h1'))).toBe('Clima 2026');
     expect(texto(el)).toContain('Padaria Aurora');
     expect(texto(el)).toContain('02/03/2026 a 27/03/2026');

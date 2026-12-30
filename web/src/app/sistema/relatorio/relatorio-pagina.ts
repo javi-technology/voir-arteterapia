@@ -4,16 +4,12 @@ import {
   Component,
   computed,
   DestroyRef,
-  effect,
   inject,
-  input,
   signal,
-  untracked,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { Subscription } from 'rxjs';
 import { Espiral } from '../../site/espiral';
-import { Transicao } from '../../site/transicao';
 import { RelatorioService } from './relatorio.service';
 import type {
   AlvoRelatorio,
@@ -90,37 +86,29 @@ function dataHora(iso: string): string {
  */
 @Component({
   selector: 'app-relatorio-pagina',
-  imports: [RouterLink, Espiral, Transicao],
+  imports: [RouterLink, Espiral],
   template: `
-    <div class="min-h-dvh bg-creme text-tinta">
-      <a
-        href="#principal"
-        class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:bg-branco focus:px-3 focus:py-2 focus:text-tinta"
-        >Ir para o conteúdo</a
+    <div class="text-tinta">
+      <section
+        aria-labelledby="titulo-relatorio"
+        class="escuro relative rounded-tela bg-verde-profundo text-creme-claro shadow-tela"
       >
-      <header class="escuro relative bg-verde-profundo text-creme-claro">
-        <div class="conteiner flex items-center justify-between gap-4 py-4">
-          <span class="inline-flex items-center gap-2.5 text-lg">
-            <app-espiral class="w-[30px]" />
-            <span
-              ><span class="font-extrabold">Voir</span>{{ ' '
-              }}<span class="font-light">arteterapia</span></span
-            >
-          </span>
-          <span class="text-sm font-bold tracking-[0.08em] text-caramelo uppercase">Sistema</span>
-        </div>
-
-        <div class="conteiner pt-4 pb-6 tablet:pt-8 tablet:pb-4">
+        <app-espiral
+          class="pointer-events-none absolute top-8 right-8 hidden w-36 opacity-[0.16] desktop:block"
+        />
+        <div class="relative p-6 tablet:p-10">
           <a
-            [routerLink]="voltar()"
+            [routerLink]="voltar"
             class="inline-flex min-h-11 items-center gap-2 text-[0.95rem] text-creme-claro underline underline-offset-4"
-            ><span aria-hidden="true">←</span> Voltar aos projetos</a
+            ><span aria-hidden="true">←</span> Voltar ao projeto</a
           >
           <p class="mt-3 text-sm font-bold tracking-[0.1em] text-caramelo uppercase">
             Relatório COPSOQ II
           </p>
           @if (relatorio(); as r) {
-            <h1 class="mt-1 text-[2rem] break-words tablet:text-[2.75rem]">{{ r.projeto.nome }}</h1>
+            <h1 id="titulo-relatorio" class="mt-1 text-[2rem] break-words tablet:text-[2.75rem]">
+              {{ r.projeto.nome }}
+            </h1>
             <p class="mt-1 text-lg text-creme">{{ r.empresa.nomeFantasia }}</p>
             <ul class="mt-5 flex flex-wrap gap-2 text-[0.95rem]" aria-label="Dados do projeto">
               <li class="rounded-full bg-creme-claro/12 px-3.5 py-1.5">
@@ -146,18 +134,14 @@ function dataHora(iso: string): string {
               </li>
             </ul>
           } @else {
-            <h1 class="mt-1 text-[2rem] tablet:text-[2.75rem]">Relatório do projeto</h1>
+            <h1 id="titulo-relatorio" class="mt-1 text-[2rem] tablet:text-[2.75rem]">
+              Relatório do projeto
+            </h1>
           }
         </div>
-        <app-transicao class="-mb-px" />
-      </header>
+      </section>
 
-      <main
-        id="principal"
-        tabindex="-1"
-        class="conteiner pt-2 pb-16"
-        [attr.aria-busy]="estado().tipo === 'carregando'"
-      >
+      <div class="mt-8" [attr.aria-busy]="estado().tipo === 'carregando'">
         @switch (estado().tipo) {
           @case ('carregando') {
             <div role="status" class="grid gap-4">
@@ -469,15 +453,17 @@ function dataHora(iso: string): string {
             }
           }
         }
-      </main>
+      </div>
     </div>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export default class RelatorioPagina {
-  readonly papel = input<'admin' | 'empresa'>('empresa');
-  readonly empresaId = input<string>();
-  readonly projetoId = input.required<string>();
+  private readonly rota = inject(ActivatedRoute).snapshot;
+  private readonly papel: 'admin' | 'empresa' =
+    this.rota.data['papel'] === 'admin' ? 'admin' : 'empresa';
+  private readonly empresaId = this.rota.paramMap.get('empresaId') ?? '';
+  private readonly projetoId = this.rota.paramMap.get('projetoId') ?? '';
 
   private readonly servico = inject(RelatorioService);
   private assinatura: Subscription | undefined;
@@ -492,23 +478,20 @@ export default class RelatorioPagina {
   protected readonly baixando = signal(false);
   protected readonly erroPdf = signal(false);
 
-  private readonly alvo = computed<AlvoRelatorio>(() => {
-    const projetoId = this.projetoId();
-    return this.papel() === 'admin'
-      ? { papel: 'admin', empresaId: this.empresaId() ?? '', projetoId }
-      : { papel: 'empresa', projetoId };
-  });
+  private readonly alvo: AlvoRelatorio =
+    this.papel === 'admin'
+      ? { papel: 'admin', empresaId: this.empresaId, projetoId: this.projetoId }
+      : { papel: 'empresa', projetoId: this.projetoId };
 
   protected readonly relatorio = computed(() => {
     const estado = this.estado();
     return estado.tipo === 'pronto' ? estado.relatorio : null;
   });
 
-  protected readonly voltar = computed(() =>
-    this.papel() === 'admin'
-      ? ['/sistema/admin/empresas', this.empresaId() ?? '']
-      : ['/sistema/empresa'],
-  );
+  protected readonly voltar =
+    this.papel === 'admin'
+      ? ['/sistema/admin/empresas', this.empresaId, 'projetos', this.projetoId]
+      : ['/sistema/empresa/projetos', this.projetoId];
 
   protected readonly periodo = computed(() => {
     const r = this.relatorio();
@@ -576,19 +559,14 @@ export default class RelatorioPagina {
   });
 
   constructor() {
-    effect(() => {
-      this.alvo();
-      untracked(() => {
-        this.carregar();
-      });
-    });
+    this.carregar();
     inject(DestroyRef).onDestroy(() => this.assinatura?.unsubscribe());
   }
 
   protected carregar(): void {
     this.assinatura?.unsubscribe();
     this.estado.set({ tipo: 'carregando' });
-    this.assinatura = this.servico.buscar(this.alvo()).subscribe({
+    this.assinatura = this.servico.buscar(this.alvo).subscribe({
       next: (relatorio) => {
         this.estado.set({ tipo: 'pronto', relatorio });
       },
@@ -604,7 +582,7 @@ export default class RelatorioPagina {
   protected baixarPdf(): void {
     this.baixando.set(true);
     this.erroPdf.set(false);
-    this.servico.baixarPdf(this.alvo()).subscribe({
+    this.servico.baixarPdf(this.alvo).subscribe({
       next: ({ nome, blob }) => {
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');

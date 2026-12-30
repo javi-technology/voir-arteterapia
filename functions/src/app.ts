@@ -1,4 +1,5 @@
 import express, { type ErrorRequestHandler, type Express, Router } from 'express';
+import { rotasAdminContas, rotasAuth } from './auth/rotas';
 import { criarRotasColeta } from './coleta/rotas';
 import { type DependenciasApp, resolverDependencias } from './dependencias';
 import { criarRotasRelatorio } from './relatorio/rotas';
@@ -11,6 +12,8 @@ import { rotasEmpresa } from './rotas/empresa';
  *
  * As rotas atendem tanto em `/api/...` (rewrite do Firebase Hosting, que preserva o caminho)
  * quanto na raiz (chamada direta pela URL da função).
+ *
+ * Em produção as dependências são as reais (Firebase); nos testes, passe falsos.
  */
 export function createApp(parciais: Partial<DependenciasApp> = {}): Express {
   const deps = resolverDependencias(parciais);
@@ -28,6 +31,8 @@ export function createApp(parciais: Partial<DependenciasApp> = {}): Express {
   routes.get('/health', (_req, res) => {
     res.status(200).json({ ok: true });
   });
+  routes.use(rotasAuth(deps));
+  routes.use(rotasAdminContas(deps));
   routes.use(rotasAdminEmpresas(deps));
   routes.use(rotasEmpresa(deps));
   routes.use(criarRotasRelatorio(deps));
@@ -40,8 +45,7 @@ export function createApp(parciais: Partial<DependenciasApp> = {}): Express {
   });
 
   // Erro inesperado: resposta genérica e log só com o tipo do erro (nada de dados pessoais).
-  // O Express reconhece o tratador de erros pela aridade 4.
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- o Express reconhece o tratador de erro pelos 4 parâmetros.
   const tratarErro: ErrorRequestHandler = (erro: unknown, _req, res, _next) => {
     const status =
       typeof erro === 'object' && erro !== null && 'status' in erro ? Number(erro.status) : 500;

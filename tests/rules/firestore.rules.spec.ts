@@ -102,4 +102,35 @@ describe('regras do Firestore (fechadas por padrão)', () => {
       await assertFails(getDocs(collection(db, 'coletas')));
     });
   });
+
+  describe('com papéis do sistema (custom claims): o acesso é só pela api', () => {
+    const ADMIN = { papel: 'admin' };
+    const EMPRESA_A = { papel: 'empresa', empresaId: 'emp-a' };
+
+    beforeEach(async () => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(doc(ctx.firestore(), 'empresas/emp-a'), { nomeFantasia: 'A' });
+        await setDoc(doc(ctx.firestore(), 'empresas/emp-b'), { nomeFantasia: 'B' });
+      });
+    });
+
+    it('nega ao admin leitura e escrita direta', async () => {
+      const db = env.authenticatedContext('uid-admin', ADMIN).firestore();
+      await assertFails(getDoc(doc(db, 'empresas/emp-a')));
+      await assertFails(getDocs(collection(db, 'empresas')));
+      await assertFails(setDoc(doc(db, 'empresas/emp-a'), { nomeFantasia: 'X' }));
+    });
+
+    it('nega à empresa A ler ou alterar a própria empresa diretamente', async () => {
+      const db = env.authenticatedContext('uid-a', EMPRESA_A).firestore();
+      await assertFails(getDoc(doc(db, 'empresas/emp-a')));
+      await assertFails(setDoc(doc(db, 'empresas/emp-a'), { nomeFantasia: 'X' }));
+    });
+
+    it('nega à empresa A ler ou alterar a empresa B', async () => {
+      const db = env.authenticatedContext('uid-a', EMPRESA_A).firestore();
+      await assertFails(getDoc(doc(db, 'empresas/emp-b')));
+      await assertFails(setDoc(doc(db, 'empresas/emp-b/projetos/p1'), { nome: 'X' }));
+    });
+  });
 });

@@ -8,7 +8,7 @@ import { Heroi } from './heroi';
 import { Pessoas } from './pessoas';
 import { Rodape } from './rodape';
 
-/** Site institucional da Voir arteterapia (página única, na raiz). */
+/** Site institucional da Voir arteterapia (página única). */
 @Component({
   selector: 'app-site-institucional',
   imports: [Cabecalho, Heroi, Caminhos, FaixaPalavras, Pessoas, Empresas, Galeria, Rodape],

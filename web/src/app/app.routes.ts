@@ -1,9 +1,17 @@
 import type { Routes } from '@angular/router';
 import { SiteInstitucional } from './site/site-institucional';
 
-/** STUB da issue #2 (dona do router do app); no merge vale a versão da #2. */
 export const APP_ROUTES: Routes = [
-  { path: '', component: SiteInstitucional, pathMatch: 'full' },
-  { path: 'sistema', loadChildren: () => import('./sistema/sistema.routes') },
+  { path: '', pathMatch: 'full', component: SiteInstitucional },
+  {
+    path: 'sistema',
+    loadChildren: () => import('./sistema/sistema.routes').then((m) => m.SISTEMA_ROUTES),
+  },
+  {
+    // Issue #4: questionário público por link, sem login (anônimo).
+    path: 'responder/:token',
+    title: 'Pesquisa | Voir arteterapia',
+    loadComponent: () => import('./coleta/responder').then((m) => m.Responder),
+  },
   { path: '**', redirectTo: '' },
 ];

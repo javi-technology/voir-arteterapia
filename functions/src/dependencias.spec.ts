@@ -17,17 +17,23 @@ describe('resolverDependencias', () => {
     expect(deps.gerarToken()).toBe('fixo');
   });
 
-  it('padrões: relógio na hora atual e token de coleta aleatório', () => {
-    const deps = resolverDependencias();
+  it('relógio padrão devolve a hora atual', () => {
     const antes = Date.now();
+    const agora = resolverDependencias().relogio().getTime();
 
-    expect(deps.relogio().getTime()).toBeGreaterThanOrEqual(antes);
-    expect(deps.gerarToken()).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(agora).toBeGreaterThanOrEqual(antes);
+    expect(agora).toBeLessThanOrEqual(Date.now());
   });
 
-  it('não inicializa o firebase-admin enquanto ninguém usa o banco (lazy)', () => {
+  it('token de coleta padrão é aleatório em base64url (issue #4)', () => {
+    expect(resolverDependencias().gerarToken()).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  it('não inicializa o firebase-admin enquanto ninguém usa o banco ou o Auth (lazy)', () => {
     const deps = resolverDependencias();
 
+    expect(deps.verificador).toBeDefined();
+    expect(deps.contas).toBeDefined();
     expect(deps.repositorioColeta).toBeDefined();
     expect(getApps()).toHaveLength(0);
   });
