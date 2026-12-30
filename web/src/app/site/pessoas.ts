@@ -1,19 +1,14 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { Espiral } from './espiral';
-import { Figuras } from './figuras';
 import { LINKS_PROVISORIOS } from './links';
 import { PlaceholderTag } from './placeholder-tag';
 
 @Component({
   selector: 'app-pessoas',
-  imports: [Espiral, Figuras, PlaceholderTag],
+  imports: [Espiral, PlaceholderTag],
   template: `
-    <section
-      id="pessoas"
-      aria-labelledby="h-pessoas"
-      class="px-5 py-[34px] tablet:px-11 tablet:py-[52px]"
-    >
-      <div class="mx-auto max-w-miolo">
+    <section id="pessoas" aria-labelledby="h-pessoas" class="py-[34px] tablet:py-[52px]">
+      <div class="conteiner">
         <p class="rotulo text-caramelo-escuro">Para pessoas</p>
         <h2 id="h-pessoas" class="titulo-secao">
           Três jeitos de <em class="font-light italic">criar</em> com a gente
@@ -36,7 +31,16 @@ import { PlaceholderTag } from './placeholder-tag';
             >
           </article>
           <article class="cartao rounded-folha-invertida">
-            <app-figuras class="size-10" />
+            <span aria-hidden="true">
+              <svg class="size-10 fill-verde" viewBox="0 0 100 100">
+                <circle cx="24" cy="40" r="11" />
+                <circle cx="50" cy="32" r="13" />
+                <circle cx="76" cy="40" r="11" />
+                <path d="M4 86c2-18 12-26 20-26s14 4 17 10c-4 5-6 10-7 16z" />
+                <path d="M96 86c-2-18-12-26-20-26s-14 4-17 10c4 5 6 10 7 16z" />
+                <path d="M26 90c3-22 14-32 24-32s21 10 24 32z" />
+              </svg>
+            </span>
             <h3 class="text-[1.45rem]">Oficinas e grupos</h3>
             <p class="text-suave">
               Criar junto, sem pressão de resultado, com materiais, tempo e acolhimento.

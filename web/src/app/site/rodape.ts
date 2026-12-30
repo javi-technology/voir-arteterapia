@@ -14,7 +14,7 @@ import { PlaceholderTag } from './placeholder-tag';
         class="pointer-events-none absolute top-2.5 -right-[3%] w-[180px] text-creme-claro/16"
       />
       <div
-        class="relative mx-auto grid max-w-miolo gap-[18px] px-5 pt-11 pb-[26px] tablet:grid-cols-[1.2fr_1fr] tablet:px-11 tablet:pt-[60px] tablet:pb-[30px]"
+        class="conteiner relative grid gap-[18px] pt-11 pb-[26px] tablet:grid-cols-[1.2fr_1fr] tablet:pt-[60px] tablet:pb-[30px]"
       >
         <div>
           <app-logo class="text-[22px]" rotulo="Voir arteterapia, voltar ao topo" />
@@ -28,7 +28,9 @@ import { PlaceholderTag } from './placeholder-tag';
             <a class="text-creme-claro underline" [href]="links.privacidade"
               >Política de privacidade</a
             ><br />
-            <a class="text-creme-claro underline" [href]="links.sistema">Acessar o sistema</a>
+            <a class="text-creme-claro underline" data-placeholder [href]="links.sistema"
+              >Acessar o sistema</a
+            >
             <small class="text-[0.9rem] text-creme-claro/80"> (subdomínio separado)</small>
           </p>
           <p class="mt-4">

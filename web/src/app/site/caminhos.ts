@@ -5,12 +5,8 @@ import { Figuras } from './figuras';
   selector: 'app-caminhos',
   imports: [Figuras],
   template: `
-    <section
-      id="caminhos"
-      aria-labelledby="h-caminhos"
-      class="px-5 py-[34px] tablet:px-11 tablet:py-[52px]"
-    >
-      <div class="mx-auto max-w-miolo">
+    <section id="caminhos" aria-labelledby="h-caminhos" class="py-[34px] tablet:py-[52px]">
+      <div class="conteiner">
         <p class="rotulo text-caramelo-escuro">Escolha uma porta</p>
         <h2 id="h-caminhos" class="titulo-secao">
           Por onde você quer <strong class="font-bold">começar?</strong>

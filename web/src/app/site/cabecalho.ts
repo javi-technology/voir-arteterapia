@@ -8,7 +8,7 @@ import { Logo } from './logo';
   template: `
     <header class="escuro bg-verde-profundo text-creme-claro">
       <div
-        class="mx-auto flex max-w-miolo flex-wrap items-center justify-between gap-x-5 gap-y-2 px-5 py-3.5 tablet:px-11 tablet:py-4"
+        class="conteiner flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-3.5 tablet:py-4"
       >
         <app-logo class="text-2xl" rotulo="Voir arteterapia, início" />
         <nav aria-label="Principal" class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -29,6 +29,7 @@ import { Logo } from './logo';
           >
           <a
             class="inline-flex min-h-11 items-center rounded-full border border-creme-claro/55 px-4 py-2.5 text-[1rem] text-creme-claro underline"
+            data-placeholder
             [href]="links.sistema"
             >Acessar o sistema</a
           >

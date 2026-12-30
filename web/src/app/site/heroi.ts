@@ -10,7 +10,7 @@ import { PlaceholderTag } from './placeholder-tag';
     <div id="topo" class="escuro relative bg-verde-profundo text-creme-claro">
       <div
         data-layout="heroi"
-        class="mx-auto grid max-w-miolo gap-7 px-5 pt-9 pb-[70px] tablet:grid-cols-[1.1fr_0.9fr] tablet:items-center tablet:gap-10 tablet:px-11 tablet:pt-14 tablet:pb-[90px]"
+        class="conteiner grid gap-7 pt-9 pb-[70px] tablet:grid-cols-[1.1fr_0.9fr] tablet:items-center tablet:gap-10 tablet:pt-14 tablet:pb-[90px]"
       >
         <div>
           <h1 class="max-w-[15ch] text-[clamp(2.1rem,9vw,4rem)]">

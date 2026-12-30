@@ -122,6 +122,18 @@
   mask: url('/marca/espiral-placeholder.svg') center / contain no-repeat;
 }
 
+/* Contêiner único de todos os blocos: mesma largura máxima e mesmo padding lateral. */
+@utility conteiner {
+  width: 100%;
+  max-width: calc(var(--container-miolo) + 88px);
+  margin-inline: auto;
+  padding-inline: 20px;
+
+  @variant tablet {
+    padding-inline: 44px;
+  }
+}
+
 /* Botões em pílula com alvo de toque de 48 px. */
 @utility btn {
   display: inline-flex;
