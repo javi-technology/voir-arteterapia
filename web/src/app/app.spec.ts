@@ -230,14 +230,38 @@ describe('site institucional: placeholders e imagens', () => {
     expect(el.querySelectorAll('[data-placeholder]').length).toBeGreaterThanOrEqual(5);
   });
 
-  it('usa arquivos de placeholder para a espiral e as figuras, fáceis de trocar', async () => {
+  it('usa a espiral oficial e as figuras recortadas da referência (SVG oficial pendente), fáceis de trocar', async () => {
     const el = await render();
-    const figuras = [...el.querySelectorAll('img')].map((img) => img.getAttribute('src') ?? '');
+    const fontes = [...el.querySelectorAll('img')].map((img) => img.getAttribute('src') ?? '');
 
+    expect(el.querySelectorAll('app-espiral img[src="/marca/logo-voir.svg"]').length).toBe(
+      el.querySelectorAll('app-espiral').length - 1,
+    );
+    // Só o cartão claro "Atendimento individual" usa a variante preta (decisão do Vinicius).
+    const pretas = [...el.querySelectorAll('app-espiral img[src="/marca/logo-voir-preto.svg"]')];
+    expect(pretas.length).toBe(1);
+    expect(pretas[0]?.closest('#pessoas article')?.querySelector('h3')?.textContent).toContain(
+      'Atendimento individual',
+    );
     expect(el.querySelectorAll('app-espiral').length).toBeGreaterThan(0);
-    expect(figuras).toContain('/marca/figuras-placeholder.svg');
-    ['espiral-placeholder.svg', 'figuras-placeholder.svg'].forEach((arquivo) => {
+    expect(fontes).toContain('/marca/figuras-referencia.png');
+    ['logo-voir.svg', 'figuras-referencia.png'].forEach((arquivo) => {
       expect(existsSync(resolve(__dirname, '../../public/marca', arquivo))).toBe(true);
+    });
+  });
+
+  it('mantém a espiral decorativa do herói e do rodapé discreta (16%), como no layout aprovado', async () => {
+    const el = await render();
+    const decorativas = [
+      el.querySelector('app-heroi app-espiral'),
+      el.querySelector('app-rodape footer > app-espiral'),
+    ];
+
+    decorativas.forEach((espiral) => {
+      expect(espiral?.className).toMatch(/\bopacity-16\b/);
+    });
+    el.querySelectorAll('app-logo app-espiral, #pessoas app-espiral').forEach((espiral) => {
+      expect(espiral.className).not.toMatch(/\bopacity-/);
     });
   });
 
@@ -292,16 +316,16 @@ describe('site institucional: alinhamento e figuras', () => {
         /(?:^|\s)pb-\[(\d+)px\]/.exec(figuras.parentElement?.className ?? '')?.[1] ?? 0,
       );
 
-      // Figuras quadradas, a 10 px da borda de baixo, mais um respiro de 8 px acima delas.
+      // Figuras um pouco mais largas que altas, a 10 px da borda de baixo, mais um respiro de 8 px acima delas.
       expect(reserva).toBeGreaterThanOrEqual(largura + 10 + 8);
     });
   });
 
-  it('cada cartão de "Para pessoas" tem um ícone no tom musgo', async () => {
+  it('cada cartão de "Para pessoas" tem um ícone: a espiral oficial (sem recolorir) ou um no tom musgo', async () => {
     const el = await render();
 
     el.querySelectorAll('#pessoas article').forEach((cartao) => {
-      expect(cartao.querySelector('.text-verde, .fill-verde')).not.toBeNull();
+      expect(cartao.querySelector('app-espiral, .text-verde, .fill-verde')).not.toBeNull();
     });
   });
 });

@@ -11,7 +11,7 @@ import { Espiral } from './espiral';
       [attr.aria-label]="rotulo()"
       class="inline-flex items-center gap-2.5 text-creme-claro no-underline"
     >
-      <app-espiral class="size-[34px] text-creme" />
+      <app-espiral class="w-[34px]" />
       <span
         ><span class="font-extrabold">Voir</span>{{ ' '
         }}<span class="font-light">arteterapia</span></span

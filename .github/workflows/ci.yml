@@ -53,6 +53,10 @@ jobs:
       - name: Tipos
         run: npm run typecheck
 
+      # Testes da marca no navegador (Playwright): proporção e ausência de corte (issue #12).
+      - name: Instalar Chromium do Playwright
+        run: npx -w web playwright install --with-deps --only-shell chromium
+
       - name: Testes (web, functions e regras no emulador)
         run: npm test
 

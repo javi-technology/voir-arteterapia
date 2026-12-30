@@ -1,13 +1,29 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 /**
- * Espiral da marca, decorativa. Usa o arquivo PLACEHOLDER public/marca/espiral-placeholder.svg
- * como máscara (utility `marca-espiral`), então a cor vem do `text-*` de quem usa.
+ * Espiral da marca, decorativa. `creme` (padrão) é o arquivo oficial public/marca/logo-voir.svg,
+ * sem alteração; `preto` é public/marca/logo-voir-preto.svg, a mesma geometria com só o fill
+ * preto, para fundo claro (decisão do Vinicius). Encaixe só por escala uniforme: quem usa
+ * define a largura; a altura segue o viewBox (328.93 x 296.28). Sem radius, clip-path ou mask.
  */
 @Component({
   selector: 'app-espiral',
-  template: '',
-  host: { 'aria-hidden': 'true', class: 'marca-espiral block aspect-square' },
+  template: `
+    @if (cor() === 'preto') {
+      <img
+        class="block h-auto w-full"
+        src="/marca/logo-voir-preto.svg"
+        alt=""
+        width="329"
+        height="296"
+      />
+    } @else {
+      <img class="block h-auto w-full" src="/marca/logo-voir.svg" alt="" width="329" height="296" />
+    }
+  `,
+  host: { 'aria-hidden': 'true', class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class Espiral {}
+export class Espiral {
+  readonly cor = input<'creme' | 'preto'>('creme');
+}
