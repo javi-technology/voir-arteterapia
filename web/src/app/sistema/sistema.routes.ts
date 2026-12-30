@@ -16,7 +16,11 @@ const titulo = (pagina: string) => `${pagina} | Voir arteterapia`;
 export const SISTEMA_ROUTES: Routes = [
   { path: '', pathMatch: 'full', canActivate: [inicioSistemaGuard], children: [] },
   { path: 'entrar', component: Entrar, canActivate: [entradaGuard], title: titulo('Entrar') },
-  { path: 'acesso-negado', component: AcessoNegado, title: titulo('Acesso não permitido') },
+  {
+    path: 'acesso-negado',
+    component: CascaSistema,
+    children: [{ path: '', component: AcessoNegado, title: titulo('Acesso não permitido') }],
+  },
   {
     path: 'admin',
     component: CascaSistema,

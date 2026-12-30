@@ -234,6 +234,24 @@
   }
 }
 
+/* Botão de ação de risco (ex.: Desativar): contorno vinho, distinto do contorno verde. */
+@utility botao-risco {
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 2px solid var(--color-vinho);
+  border-radius: 9999px;
+  background-color: transparent;
+  color: var(--color-vinho);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background-color: var(--color-vinho);
+    color: var(--color-branco);
+  }
+}
+
 /* Sobretítulo das seções (a cor fica no text-* de cada uso). */
 @utility rotulo {
   display: block;

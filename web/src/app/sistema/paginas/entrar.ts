@@ -1,10 +1,19 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { obrigatorio, VALIDADORES_EMAIL } from '../validacao';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthService, ErroEntrar } from '../auth/auth.service';
+import { LINKS_PROVISORIOS } from '../../site/links';
+import { focarPrimeiroInvalido } from '../foco-inicial';
 import { MarcaSistema } from '../layout/marca';
 
 const MENSAGENS_ERRO: Record<string, string> = {
@@ -55,7 +64,7 @@ function retornoSeguro(valor: string | null, area: string): string | null {
 
           <p
             role="status"
-            class="empty:hidden mt-5 rounded-gota bg-azul-claro px-4 py-3 text-tinta"
+            [class]="aviso() ? 'mt-5 rounded-gota bg-azul-claro px-4 py-3 text-tinta' : ''"
           >
             {{ aviso() }}
           </p>
@@ -86,15 +95,26 @@ function retornoSeguro(valor: string | null, area: string): string | null {
             </div>
             <div class="flex flex-col gap-1.5">
               <label for="entrar-senha" class="font-bold">Senha</label>
-              <input
-                id="entrar-senha"
-                type="password"
-                autocomplete="current-password"
-                formControlName="senha"
-                class="campo"
-                [attr.aria-invalid]="erroSenha() ? 'true' : null"
-                [attr.aria-describedby]="erroSenha() ? 'entrar-senha-erro' : null"
-              />
+              <div class="relative">
+                <input
+                  id="entrar-senha"
+                  [type]="senhaVisivel() ? 'text' : 'password'"
+                  autocomplete="current-password"
+                  formControlName="senha"
+                  class="campo pr-36"
+                  [attr.aria-invalid]="erroSenha() ? 'true' : null"
+                  [attr.aria-describedby]="erroSenha() ? 'entrar-senha-erro' : null"
+                />
+                <button
+                  type="button"
+                  class="absolute inset-y-0 right-1 my-auto inline-flex min-h-11 min-w-11 items-center rounded-full px-3 text-sm font-bold text-verde-texto underline"
+                  aria-controls="entrar-senha"
+                  [attr.aria-pressed]="senhaVisivel()"
+                  (click)="senhaVisivel.set(!senhaVisivel())"
+                >
+                  Mostrar senha
+                </button>
+              </div>
               @if (erroSenha()) {
                 <p id="entrar-senha-erro" class="text-sm font-bold text-vinho">Informe a senha.</p>
               }
@@ -102,7 +122,9 @@ function retornoSeguro(valor: string | null, area: string): string | null {
 
             <p
               role="alert"
-              class="empty:hidden rounded-gota bg-vinho/10 px-4 py-3 font-bold text-vinho-escuro"
+              [class]="
+                erro() ? 'rounded-gota bg-vinho/10 px-4 py-3 font-bold text-vinho-escuro' : ''
+              "
             >
               {{ erro() }}
             </p>
@@ -113,7 +135,10 @@ function retornoSeguro(valor: string | null, area: string): string | null {
           </form>
 
           <p class="mt-6 text-sm text-suave">
-            Primeiro acesso ou esqueceu a senha? Peça um link de definição de senha à equipe Voir.
+            Primeiro acesso ou esqueceu a senha? Fale com a equipe Voir
+            <a class="font-bold text-verde-texto underline" data-placeholder [href]="links.whatsapp"
+              >pelo WhatsApp</a
+            >.
           </p>
         </div>
       </main>
@@ -131,6 +156,9 @@ export class Entrar {
     senha: ['', obrigatorio],
   });
   protected readonly enviando = signal(false);
+  protected readonly senhaVisivel = signal(false);
+  protected readonly links = LINKS_PROVISORIOS;
+  private readonly raiz = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly erro = signal('');
   private readonly tentouEnviar = signal(false);
   private readonly mudancas = toSignal(this.form.valueChanges);
@@ -150,7 +178,15 @@ export class Entrar {
   protected async enviar(): Promise<void> {
     this.tentouEnviar.set(true);
     this.erro.set('');
-    if (this.form.invalid || this.enviando()) return;
+    if (this.form.invalid) {
+      focarPrimeiroInvalido(
+        this.raiz,
+        ['entrar-email', 'entrar-senha'],
+        [this.form.controls.email.invalid, this.form.controls.senha.invalid],
+      );
+      return;
+    }
+    if (this.enviando()) return;
     this.enviando.set(true);
     const { email, senha } = this.form.getRawValue();
     try {
