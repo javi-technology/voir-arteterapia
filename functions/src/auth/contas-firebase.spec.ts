@@ -91,6 +91,46 @@ describe('criarContaEmpresa: falhas', () => {
     expect(auth.deleteUser).toHaveBeenCalledWith('novo');
   });
 
+  it('revalida depois das claims e antes do link: recusa desfaz a conta e não gera link', async () => {
+    const auth = authFalso();
+    const ordem: string[] = [];
+    auth.setCustomUserClaims.mockImplementation(() => {
+      ordem.push('claims');
+      return Promise.resolve();
+    });
+    const recusa = new ErroContas('empresa_inativa');
+    const servico = criarServicoContasFirebase(() => auth);
+
+    await expect(
+      servico.criarContaEmpresa(
+        { email: 'rh@a.test', empresaId: 'emp-a' },
+        {
+          revalidarAntesDoLink: () => {
+            ordem.push('revalidar');
+            return Promise.reject(recusa);
+          },
+        },
+      ),
+    ).rejects.toBe(recusa);
+    expect(ordem).toEqual(['claims', 'revalidar']);
+    expect(auth.deleteUser).toHaveBeenCalledWith('novo');
+    expect(auth.generatePasswordResetLink).not.toHaveBeenCalled();
+  });
+
+  it('se o rollback da revalidação falhar, relança o erro da revalidação', async () => {
+    const auth = authFalso();
+    auth.deleteUser.mockRejectedValue(new Error('rollback falhou'));
+    const servico = criarServicoContasFirebase(() => auth);
+
+    await expect(
+      servico.criarContaEmpresa(
+        { email: 'rh@a.test', empresaId: 'emp-a' },
+        { revalidarAntesDoLink: () => Promise.reject(new ErroContas('empresa_inativa')) },
+      ),
+    ).rejects.toEqual(new ErroContas('empresa_inativa'));
+    expect(auth.deleteUser).toHaveBeenCalledWith('novo');
+  });
+
   it('e-mail recusado pelo Firebase vira erro de dados (email_invalido)', async () => {
     const auth = authFalso();
     auth.createUser.mockRejectedValue({ code: 'auth/invalid-email' });

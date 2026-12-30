@@ -1,6 +1,10 @@
 import { deleteApp, initializeApp, type App } from 'firebase-admin/app';
 import { getAuth, type Auth } from 'firebase-admin/auth';
+import request from 'supertest';
+import { createApp } from '../app';
+import { RepositorioEmpresasEmMemoria } from '../dominio/repositorio-memoria';
 import { ErroContas } from './contas';
+import { criarVerificadorFalso, TOKENS_TESTE } from './verificador-falso';
 import { criarServicoContasFirebase } from './contas-firebase';
 import { criarVerificadorFirebase } from './verificador-firebase';
 
@@ -190,5 +194,49 @@ describe('ServicoContas no Firebase Auth (emulador)', () => {
     await servico().definirAtiva(conta.uid, false);
 
     await expect(verificador.verificar(idToken)).rejects.toThrow();
+  });
+
+  it('corrida (QA da Lupa): empresa encerrada enquanto o Auth cria a conta dá 409 e a conta é desfeita', async () => {
+    const repo = new RepositorioEmpresasEmMemoria();
+    repo.semear({
+      id: 'emp-a',
+      nomeFantasia: 'A',
+      razaoSocial: 'A Ltda',
+      cnpj: null,
+      contatoNome: 'C',
+      contatoEmail: 'c@a.test',
+      ativa: true,
+      criadaEm: '2027-01-01T00:00:00.000Z',
+    });
+    // O encerramento cai exatamente entre as claims e o link.
+    const authComCorrida = {
+      createUser: auth.createUser.bind(auth),
+      setCustomUserClaims: async (uid: string, claims: object | null) => {
+        await auth.setCustomUserClaims(uid, claims);
+        await repo.alterarEmpresa('emp-a', { ativa: false });
+      },
+      generatePasswordResetLink: auth.generatePasswordResetLink.bind(auth),
+      listUsers: auth.listUsers.bind(auth),
+      getUser: auth.getUser.bind(auth),
+      updateUser: auth.updateUser.bind(auth),
+      revokeRefreshTokens: auth.revokeRefreshTokens.bind(auth),
+      deleteUser: auth.deleteUser.bind(auth),
+    };
+    const app = createApp({
+      verificador: criarVerificadorFalso(),
+      repositorioEmpresas: repo,
+      contas: criarServicoContasFirebase(() => authComCorrida),
+    });
+
+    const res = await request(app)
+      .post('/api/admin/contas')
+      .set('Authorization', `Bearer ${TOKENS_TESTE.admin}`)
+      .send({ email: 'corrida@empresa-a.test', empresaId: 'emp-a' });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ erro: 'empresa_inativa' });
+    await expect(auth.getUserByEmail('corrida@empresa-a.test')).rejects.toMatchObject({
+      code: 'auth/user-not-found',
+    });
   });
 });

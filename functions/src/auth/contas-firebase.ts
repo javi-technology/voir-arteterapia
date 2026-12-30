@@ -104,7 +104,7 @@ export function criarServicoContasFirebase(
   }
 
   return {
-    async criarContaEmpresa({ email, empresaId }) {
+    async criarContaEmpresa({ email, empresaId }, opcoes = {}) {
       configuracaoLink(); // falha antes de criar o usuário se a URL estiver errada
       let usuario: UserRecord;
       try {
@@ -122,9 +122,11 @@ export function criarServicoContasFirebase(
       let linkDefinicaoSenha: string;
       try {
         await obter().setCustomUserClaims(usuario.uid, { papel: 'empresa', empresaId });
+        await opcoes.revalidarAntesDoLink?.();
         linkDefinicaoSenha = await gerarLink(email);
       } catch (erro) {
-        // Sem claims ou sem link, a conta ficaria órfã e bloquearia o e-mail: desfaz.
+        // Sem claims, sem link ou recusada na revalidação, a conta ficaria órfã: desfaz.
+        // Se o rollback falhar, o erro original é o que importa e é relançado.
         await obter()
           .deleteUser(usuario.uid)
           .catch(() => undefined);

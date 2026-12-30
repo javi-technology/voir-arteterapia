@@ -39,13 +39,13 @@ function empresasFalsas(): RepositorioEmpresasEmMemoria {
   return repo;
 }
 
-function montar(contas = contasFalsas()) {
+function montar(contas = contasFalsas(), repositorioEmpresas = empresasFalsas()) {
   const app = createApp({
     verificador: criarVerificadorFalso(),
     contas,
-    repositorioEmpresas: empresasFalsas(),
+    repositorioEmpresas,
   });
-  return { app, contas };
+  return { app, contas, repositorioEmpresas };
 }
 
 const bearer = (token: string) => `Bearer ${token}`;
@@ -142,10 +142,10 @@ describe('POST /api/admin/contas', () => {
       validadeLinkHoras: 1,
       linkUsoUnico: true,
     });
-    expect(contas.criarContaEmpresa).toHaveBeenCalledWith({
-      email: 'rh@a.test',
-      empresaId: 'emp-a',
-    });
+    expect(contas.criarContaEmpresa).toHaveBeenCalledWith(
+      { email: 'rh@a.test', empresaId: 'emp-a' },
+      { revalidarAntesDoLink: expect.any(Function) as unknown },
+    );
   });
 
   it('responde 404 quando a empresa não está cadastrada, sem criar conta (issue #3)', async () => {
@@ -174,6 +174,49 @@ describe('POST /api/admin/contas', () => {
     expect(contas.criarContaEmpresa).not.toHaveBeenCalled();
   });
 
+  // Corrida (QA da Lupa): a empresa é encerrada enquanto o Auth cria a conta. A rota revalida
+  // depois das claims e antes do link; o serviço desfaz a conta quando a revalidação recusa.
+  it('corrida: empresa encerrada durante a criação no Auth responde 409 empresa_inativa, sem link', async () => {
+    const repo = empresasFalsas();
+    const contas = contasFalsas();
+    let revalidou = false;
+    contas.criarContaEmpresa.mockImplementation(async (_nova, opcoes) => {
+      // Usuário e claims criados no Auth; o encerramento acontece agora, no meio da chamada.
+      await repo.alterarEmpresa('emp-a', { ativa: false });
+      await opcoes?.revalidarAntesDoLink?.();
+      revalidou = true;
+      return { conta: CONTA_A, linkDefinicaoSenha: 'https://link.test/?oobCode=x' };
+    });
+    const { app } = montar(contas, repo);
+
+    const res = await request(app)
+      .post('/api/admin/contas')
+      .set('Authorization', bearer(TOKENS_TESTE.admin))
+      .send({ email: 'rh@a.test', empresaId: 'emp-a' });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ erro: 'empresa_inativa' });
+    expect(revalidou).toBe(false);
+  });
+
+  it('encerramento depois da revalidação: a conta já existia antes dele (201)', async () => {
+    const repo = empresasFalsas();
+    const contas = contasFalsas();
+    contas.criarContaEmpresa.mockImplementation(async (_nova, opcoes) => {
+      await opcoes?.revalidarAntesDoLink?.();
+      await repo.alterarEmpresa('emp-a', { ativa: false });
+      return { conta: CONTA_A, linkDefinicaoSenha: 'https://link.test/?oobCode=x' };
+    });
+    const { app } = montar(contas, repo);
+
+    const res = await request(app)
+      .post('/api/admin/contas')
+      .set('Authorization', bearer(TOKENS_TESTE.admin))
+      .send({ email: 'rh@a.test', empresaId: 'emp-a' });
+
+    expect(res.status).toBe(201);
+  });
+
   it('nunca cria admin: ignora papel enviado no corpo', async () => {
     const { app, contas } = montar();
 
@@ -182,10 +225,10 @@ describe('POST /api/admin/contas', () => {
       .set('Authorization', bearer(TOKENS_TESTE.admin))
       .send({ email: 'rh@a.test', empresaId: 'emp-a', papel: 'admin' });
 
-    expect(contas.criarContaEmpresa).toHaveBeenCalledWith({
-      email: 'rh@a.test',
-      empresaId: 'emp-a',
-    });
+    expect(contas.criarContaEmpresa).toHaveBeenCalledWith(
+      { email: 'rh@a.test', empresaId: 'emp-a' },
+      { revalidarAntesDoLink: expect.any(Function) as unknown },
+    );
   });
 
   it.each([
