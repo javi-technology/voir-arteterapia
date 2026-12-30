@@ -13,7 +13,8 @@ import { Espiral } from './espiral';
     >
       <app-espiral class="size-[34px] text-creme" />
       <span
-        ><span class="font-extrabold">Voir</span> <span class="font-light">arteterapia</span></span
+        ><span class="font-extrabold">Voir</span>{{ ' '
+        }}<span class="font-light">arteterapia</span></span
       >
     </a>
   `,
