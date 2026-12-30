@@ -279,6 +279,24 @@ describe('site institucional: alinhamento e figuras', () => {
     expect(fundos.filter((f) => !permitidos.includes(f))).toEqual([]);
   });
 
+  it('reserva uma faixa embaixo do texto para as figuras das portas e cartões', async () => {
+    const el = await render();
+    const comTexto = [...el.querySelectorAll('app-figuras')].filter((f) =>
+      f.parentElement?.querySelector('h3, p'),
+    );
+
+    expect(comTexto.length).toBeGreaterThan(0);
+    comTexto.forEach((figuras) => {
+      const largura = Number(/\bw-\[(\d+)px\]/.exec(figuras.className)?.[1] ?? NaN);
+      const reserva = Number(
+        /(?:^|\s)pb-\[(\d+)px\]/.exec(figuras.parentElement?.className ?? '')?.[1] ?? 0,
+      );
+
+      // Figuras quadradas, a 10 px da borda de baixo, mais um respiro de 8 px acima delas.
+      expect(reserva).toBeGreaterThanOrEqual(largura + 10 + 8);
+    });
+  });
+
   it('cada cartão de "Para pessoas" tem um ícone no tom musgo', async () => {
     const el = await render();
 
