@@ -13,7 +13,7 @@ import { Figuras } from './figuras';
         </h2>
         <div data-layout="portas" class="mt-[22px] grid gap-4 tablet:grid-cols-2">
           <div
-            class="relative flex min-h-[190px] flex-col gap-2 rounded-porta bg-azul-claro px-[22px] py-[26px] text-tinta tablet:min-h-[240px]"
+            class="relative flex min-h-[190px] flex-col gap-2 rounded-porta bg-azul-claro px-[22px] pt-[26px] pb-[104px] text-tinta tablet:min-h-[240px]"
           >
             <app-figuras class="absolute right-3.5 bottom-2.5 w-[84px] opacity-95" />
             <h3 class="text-[1.7rem]">Para pessoas</h3>
