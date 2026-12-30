@@ -14,7 +14,7 @@ import {
 import { Title } from '@angular/platform-browser';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Subject, catchError, map, merge, of, startWith, switchMap } from 'rxjs';
+import { Subject, catchError, map, merge, of, startWith, switchMap, takeUntil } from 'rxjs';
 import { Espiral } from '../../site/espiral';
 import { RelatorioService } from './relatorio.service';
 import type {
@@ -64,6 +64,15 @@ const FAIXAS: Record<
 
 const ORDEM_RESUMO: Faixa[] = ['favoravel', 'intermediario', 'risco'];
 
+const MENSAGEM_PDF_GENERICA = 'Não foi possível gerar o PDF. Tente de novo em instantes.';
+
+/** Mensagem da falha do PDF por status da api. */
+const MENSAGENS_PDF: Partial<Record<number, string>> = {
+  409: 'O relatório não está mais disponível para download. Recarregue a página.',
+  403: 'Você não tem acesso a este PDF.',
+  404: 'Projeto não encontrado. Confira o endereço.',
+};
+
 const FRASE_FAIXAS =
   'As faixas indicam por onde começar a conversa na empresa; não são um diagnóstico de pessoas.';
 
@@ -111,7 +120,8 @@ function dataHora(iso: string): string {
             class="inline-flex min-h-11 items-center gap-2 text-[0.95rem] text-creme-claro underline underline-offset-4"
             ><span aria-hidden="true">←</span> Voltar ao projeto</a
           >
-          <p class="mt-3 text-sm font-bold tracking-[0.1em] text-caramelo uppercase">
+          <!-- Creme sobre verde-profundo: 7,77:1 (o caramelo dava 3,55:1, abaixo do AA). -->
+          <p class="mt-3 text-sm font-bold tracking-[0.1em] text-creme uppercase">
             Relatório COPSOQ II
           </p>
           @if (relatorio(); as r) {
@@ -193,6 +203,9 @@ function dataHora(iso: string): string {
                       </h2>
                       @if (r.resultado.motivo === 'coleta_em_andamento') {
                         <!-- Decidido pelo Vinicius: durante a coleta a empresa vê só a contagem. -->
+                        @if (r.projeto.situacao === 'agendado') {
+                          <p class="mt-2">A coleta começa em {{ data(r.projeto.inicioColeta) }}.</p>
+                        }
                         <p class="mt-2">
                           Para proteger o anonimato de quem respondeu, o relatório só aparece quando
                           a coleta terminar, em {{ data(r.projeto.fimColeta) }}. Assim ninguém
@@ -207,6 +220,9 @@ function dataHora(iso: string): string {
                               : 'respostas recebidas'
                           }}
                           até agora
+                        </p>
+                        <p class="mt-1 text-suave">
+                          Enquanto isso, você pode acompanhar a contagem aqui.
                         </p>
                       } @else {
                         <p class="mt-2">
@@ -238,13 +254,7 @@ function dataHora(iso: string): string {
                           </div>
                         </div>
                         <p class="mt-5 text-suave">
-                          {{
-                            r.projeto.situacao === 'encerrado'
-                              ? 'A coleta foi encerrada com menos respostas que o mínimo, então os resultados não podem ser mostrados.'
-                              : 'A coleta segue aberta até ' +
-                                data(r.projeto.fimColeta) +
-                                '. Compartilhe o link com a equipe para alcançar o mínimo.'
-                          }}
+                          {{ explicacaoLimiar(r) }}
                         </p>
                       }
                     </div>
@@ -279,7 +289,7 @@ function dataHora(iso: string): string {
                     <p data-anuncio-pdf role="status" class="sr-only">{{ anuncioPdf() }}</p>
                     @if (erroPdf()) {
                       <p role="alert" class="text-[0.95rem] font-bold text-vinho">
-                        Não foi possível gerar o PDF. Tente de novo em instantes.
+                        {{ erroPdf() }}
                       </p>
                     }
                   </div>
@@ -548,7 +558,10 @@ export default class RelatorioPagina {
   protected readonly estado = signal<Estado>({ tipo: 'carregando' });
   protected readonly ordem = signal<Ordem>('questionario');
   protected readonly baixando = signal(false);
-  protected readonly erroPdf = signal(false);
+  /** Mensagem de falha do PDF ('' sem falha). */
+  protected readonly erroPdf = signal('');
+  /** Dispara na troca de projeto/empresa: cancela o download pendente do alvo anterior. */
+  private readonly trocaDeAlvo = new Subject<void>();
   protected readonly anuncioOrdem = signal('');
   protected readonly anuncioPdf = signal('');
 
@@ -648,6 +661,10 @@ export default class RelatorioPagina {
             : { papel: 'empresa', projetoId };
         }),
         switchMap((alvo) => {
+          this.trocaDeAlvo.next();
+          this.baixando.set(false);
+          this.erroPdf.set('');
+          this.anuncioPdf.set('');
           this.alvo.set(alvo);
           this.ordem.set('questionario');
           this.anuncioOrdem.set('');
@@ -670,9 +687,11 @@ export default class RelatorioPagina {
       )
       .subscribe((estado) => {
         this.estado.set(estado);
-        if (estado.tipo === 'pronto') {
-          this.titulo.setTitle(`Relatório: ${estado.relatorio.projeto.nome} | Voir arteterapia`);
-        }
+        this.titulo.setTitle(
+          estado.tipo === 'pronto'
+            ? `Relatório: ${estado.relatorio.projeto.nome} | Voir arteterapia`
+            : 'Relatório do projeto | Voir arteterapia',
+        );
         if (estado.tipo === 'erro') {
           afterNextRender(() => this.botaoRepetir()?.nativeElement.focus(), {
             injector: this.injector,
@@ -691,28 +710,48 @@ export default class RelatorioPagina {
     // Guarda contra duplo clique antes de o botão ficar desabilitado na tela.
     if (this.baixando()) return;
     this.baixando.set(true);
-    this.erroPdf.set(false);
+    this.erroPdf.set('');
     this.anuncioPdf.set('Gerando o PDF…');
     this.servico
       .baixarPdf(this.alvo())
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(takeUntil(this.trocaDeAlvo), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ({ nome, blob }) => {
           const url = URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = nome;
-          link.click();
-          URL.revokeObjectURL(url);
-          this.baixando.set(false);
-          this.anuncioPdf.set('Download do PDF iniciado.');
+          try {
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = nome;
+            link.click();
+            this.anuncioPdf.set('Download do PDF iniciado.');
+          } catch {
+            this.anuncioPdf.set('');
+            this.erroPdf.set(MENSAGEM_PDF_GENERICA);
+          } finally {
+            URL.revokeObjectURL(url);
+            this.baixando.set(false);
+          }
         },
-        error: () => {
+        error: (erro: unknown) => {
           this.baixando.set(false);
           this.anuncioPdf.set('');
-          this.erroPdf.set(true);
+          this.erroPdf.set(
+            MENSAGENS_PDF[erro instanceof HttpErrorResponse ? erro.status : 0] ??
+              MENSAGEM_PDF_GENERICA,
+          );
         },
       });
+  }
+
+  /** Texto do bloqueio por limiar conforme a situação (agendado não diz "segue aberta"). */
+  protected explicacaoLimiar(r: RelatorioDoProjeto): string {
+    if (r.projeto.situacao === 'encerrado') {
+      return 'A coleta foi encerrada com menos respostas que o mínimo, então os resultados não podem ser mostrados.';
+    }
+    if (r.projeto.situacao === 'agendado') {
+      return `A coleta começa em ${data(r.projeto.inicioColeta)} e vai até ${data(r.projeto.fimColeta)}.`;
+    }
+    return `A coleta segue aberta até ${data(r.projeto.fimColeta)}. Compartilhe o link com a equipe para alcançar o mínimo.`;
   }
 
   protected largura(pontuacao: number): number {

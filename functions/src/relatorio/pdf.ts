@@ -45,7 +45,7 @@ const CORPO = 10;
 const LOGO = { largura: 328.93, altura: 296.28 };
 
 /**
- * Sobretítulo "Relatório COPSOQ II" sobre o verde da capa. Creme sobre verde-profundo dá 8,0:1
+ * Sobretítulo "Relatório COPSOQ II" sobre o verde da capa. Creme (#eee5dd) sobre verde-profundo (#2f4a40) dá 7,77:1
  * (o caramelo anterior dava 3,55:1, abaixo do AA de 4,5:1 para texto pequeno).
  */
 export const CORES_SOBRETITULO = { texto: COR.creme, fundo: COR.verdeProfundo } as const;
