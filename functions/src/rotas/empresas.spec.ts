@@ -338,6 +338,57 @@ describe('rotas de empresas e projetos', () => {
     });
   });
 
+  describe('situação derivada do projeto (relógio das dependências, America/Sao_Paulo)', () => {
+    const appEm = (instante: string) =>
+      createApp({
+        repositorioEmpresas: repo,
+        relogio: () => new Date(instante),
+        verificador: criarVerificadorFalso(),
+      });
+
+    it('admin e empresa recebem situacao "agendado" antes do início', async () => {
+      const admin = await request(app)
+        .get(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`)
+        .set(comoAdmin);
+      const empresa = await request(app).get('/api/empresa/projetos').set(comoA);
+
+      expect(admin.body).toMatchObject({
+        projeto: { status: 'ativo', situacao: 'agendado', motivoEncerramento: null },
+      });
+      expect(corpo(empresa).projetos?.[0]).toMatchObject({ situacao: 'agendado' });
+    });
+
+    it('"em-coleta" dentro do período e "encerrado" por prazo depois do fim', async () => {
+      const dentro = await request(appEm('2027-03-31T23:00:00-03:00'))
+        .get(`/api/admin/empresas/${empresaA}/projetos`)
+        .set(comoAdmin);
+      const depois = await request(appEm('2027-04-01T00:00:00-03:00'))
+        .get(`/api/empresa/projetos/${projetoA}`)
+        .set(comoA);
+
+      expect(corpo(dentro).projetos?.[0]).toMatchObject({ situacao: 'em-coleta' });
+      expect(depois.body).toMatchObject({
+        projeto: { status: 'ativo', situacao: 'encerrado', motivoEncerramento: 'prazo' },
+      });
+    });
+
+    it('criar e encerrar devolvem a situação já calculada', async () => {
+      const criado = await request(app)
+        .post(`/api/admin/empresas/${empresaA}/projetos`)
+        .set(comoAdmin)
+        .send(novoProjeto);
+      const encerrado = await request(app)
+        .patch(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`)
+        .set(comoAdmin)
+        .send({ status: 'encerrado' });
+
+      expect(criado.body).toMatchObject({ projeto: { situacao: 'agendado' } });
+      expect(encerrado.body).toMatchObject({
+        projeto: { situacao: 'encerrado', motivoEncerramento: 'equipe' },
+      });
+    });
+  });
+
   describe('área da empresa e isolamento entre empresas', () => {
     it('a empresa vê os próprios dados', async () => {
       const res = await request(app).get('/api/empresa').set(comoA);

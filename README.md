@@ -53,6 +53,30 @@ clientes, projetos e relatórios COPSOQ. Projeto Firebase: `voirarteterapia`.
 | POST   | `/api/admin/contas/:uid/link-senha` | admin       | `200 { linkDefinicaoSenha }`                |
 | \*     | outro caminho                       | —           | `404 {"ok":false,...}`                      |
 
+### Empresas e projetos (issue #3)
+
+| Método     | Caminho                                              | Quem    | Resposta                       |
+| ---------- | ---------------------------------------------------- | ------- | ------------------------------ |
+| GET, POST  | `/api/admin/empresas`                                | admin   | `{ empresas }` / `{ empresa }` |
+| GET, PATCH | `/api/admin/empresas/:empresaId`                     | admin   | `{ empresa }`                  |
+| GET, POST  | `/api/admin/empresas/:empresaId/projetos`            | admin   | `{ projetos }` / `{ projeto }` |
+| GET, PATCH | `/api/admin/empresas/:empresaId/projetos/:projetoId` | admin   | `{ projeto }`                  |
+| GET        | `/api/empresa`                                       | empresa | `{ empresa }` (a do token)     |
+| GET        | `/api/empresa/projetos[/:projetoId]`                 | empresa | `{ projetos }` / `{ projeto }` |
+
+O projeto grava só o `status` manual (`ativo` | `encerrado`). A `api` devolve também a
+**situação derivada** (`functions/src/dominio/situacao-projeto.ts`), calculada pelo dia em
+America/Sao_Paulo segundo o `relogio` das dependências:
+
+- `status: 'encerrado'` → `situacao: 'encerrado'`, `motivoEncerramento: 'equipe'`;
+- `status: 'ativo'` antes de `inicioColeta` → `'agendado'`;
+- `status: 'ativo'` de `inicioColeta` (00:00) a `fimColeta` (23:59:59), inclusive → `'em-coleta'`;
+- `status: 'ativo'` depois de `fimColeta` → `'encerrado'`, `motivoEncerramento: 'prazo'`.
+
+**Coleta (issue #4):** a página pública só aceita respostas quando a situação do projeto é
+`em-coleta` **e** o link do projeto está aberto. Em qualquer outra situação, recusa.
+PENDENTE (Vinicius): regra da situação a confirmar.
+
 Erros de acesso respondem em JSON `{ "erro": "..." }`: `401` sem token ou com token inválido,
 expirado, revogado ou de conta desativada; `403` sem permissão (papel errado ou empresa alheia).
 

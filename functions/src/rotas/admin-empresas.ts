@@ -3,12 +3,18 @@ import { exigirAutenticacao, exigirPapel } from '../auth/middlewares';
 import type { DependenciasApp } from '../dependencias';
 import { validarAlteracaoEmpresa, validarNovaEmpresa } from '../dominio/empresa';
 import { validarAlteracaoProjeto, validarNovoProjeto } from '../dominio/projeto';
+import type { Projeto } from '../dominio/projeto';
+import { comSituacao } from '../dominio/situacao-projeto';
 import { assincrono, naoEncontrado, param, validado } from './http';
 
 /** `/admin/empresas...`: o admin cadastra, consulta, edita e encerra empresas e projetos. */
 export function rotasAdminEmpresas(deps: DependenciasApp): Router {
   const r = Router();
   const repo = () => deps.repositorioEmpresas;
+  const emSituacao = (projetos: Projeto[]) => {
+    const agora = deps.relogio();
+    return projetos.map((p) => comSituacao(p, agora));
+  };
   r.use('/admin/empresas', exigirAutenticacao(deps.verificador), exigirPapel('admin'));
 
   r.get(
@@ -61,7 +67,7 @@ export function rotasAdminEmpresas(deps: DependenciasApp): Router {
         naoEncontrado(res);
         return;
       }
-      res.json({ projetos: await repo().listarProjetos(empresaId) });
+      res.json({ projetos: emSituacao(await repo().listarProjetos(empresaId)) });
     }),
   );
 
@@ -81,7 +87,11 @@ export function rotasAdminEmpresas(deps: DependenciasApp): Router {
       }
       const dados = validado(res, validarNovoProjeto(req.body));
       if (!dados) return;
-      res.status(201).json({ projeto: await repo().criarProjeto(empresaId, dados) });
+      res
+        .status(201)
+        .json({
+          projeto: comSituacao(await repo().criarProjeto(empresaId, dados), deps.relogio()),
+        });
     }),
   );
 
@@ -93,7 +103,7 @@ export function rotasAdminEmpresas(deps: DependenciasApp): Router {
         naoEncontrado(res);
         return;
       }
-      res.json({ projeto });
+      res.json({ projeto: comSituacao(projeto, deps.relogio()) });
     }),
   );
 
@@ -122,7 +132,7 @@ export function rotasAdminEmpresas(deps: DependenciasApp): Router {
         naoEncontrado(res);
         return;
       }
-      res.json({ projeto });
+      res.json({ projeto: comSituacao(projeto, deps.relogio()) });
     }),
   );
 

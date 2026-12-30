@@ -1,6 +1,8 @@
 import { Router, type Request } from 'express';
 import { exigirAutenticacao, exigirPapel } from '../auth/middlewares';
 import type { DependenciasApp } from '../dependencias';
+import type { Projeto } from '../dominio/projeto';
+import { comSituacao } from '../dominio/situacao-projeto';
 import { assincrono, naoEncontrado, param } from './http';
 
 /**
@@ -10,6 +12,10 @@ import { assincrono, naoEncontrado, param } from './http';
 export function rotasEmpresa(deps: DependenciasApp): Router {
   const r = Router();
   const repo = () => deps.repositorioEmpresas;
+  const emSituacao = (projetos: Projeto[]) => {
+    const agora = deps.relogio();
+    return projetos.map((p) => comSituacao(p, agora));
+  };
   r.use(
     '/empresa',
     exigirAutenticacao(deps.verificador),
@@ -39,7 +45,7 @@ export function rotasEmpresa(deps: DependenciasApp): Router {
   r.get(
     '/empresa/projetos',
     assincrono(async (req, res) => {
-      res.json({ projetos: await repo().listarProjetos(empresaDoToken(req)) });
+      res.json({ projetos: emSituacao(await repo().listarProjetos(empresaDoToken(req))) });
     }),
   );
 
@@ -51,7 +57,7 @@ export function rotasEmpresa(deps: DependenciasApp): Router {
         naoEncontrado(res);
         return;
       }
-      res.json({ projeto });
+      res.json({ projeto: comSituacao(projeto, deps.relogio()) });
     }),
   );
 
