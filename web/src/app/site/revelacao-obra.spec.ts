@@ -81,6 +81,48 @@ describe('RevelacaoObra (obra do dia na galeria)', () => {
     expect(el.querySelector('canvas')?.classList).toContain('opacity-0');
   });
 
+  it('depois da revelação, mostra "Pintura revelada." uma vez na tela e deixa o status só para leitor de tela', async () => {
+    const el = await render(MOUSE);
+
+    botao(el, 'Revelar a pintura').click();
+    TestBed.tick();
+    const status = el.querySelector('output[role="status"]');
+    const visivel = [...el.querySelectorAll('figure *')].filter(
+      (n) =>
+        n.children.length === 0 &&
+        !n.closest('.sr-only') &&
+        n.textContent.trim() === 'Pintura revelada.',
+    );
+
+    expect(status?.textContent.trim()).toBe('Pintura revelada.');
+    expect(status?.classList).toContain('sr-only');
+    expect(visivel).toHaveLength(1);
+  });
+
+  it('desabilita "Revelar a pintura" depois da revelação sem tirar o foco do teclado', async () => {
+    const el = await render(MOUSE);
+    const revelar = botao(el, 'Revelar a pintura');
+
+    revelar.focus();
+    revelar.click();
+    TestBed.tick();
+
+    expect(revelar.getAttribute('aria-disabled')).toBe('true');
+    expect(revelar.disabled).toBe(false);
+    expect(document.activeElement).toBe(revelar);
+  });
+
+  it('reabilita "Revelar a pintura" ao recomeçar', async () => {
+    const el = await render(MOUSE);
+
+    botao(el, 'Revelar a pintura').click();
+    TestBed.tick();
+    botao(el, 'Recomeçar').click();
+    TestBed.tick();
+
+    expect(botao(el, 'Revelar a pintura').getAttribute('aria-disabled')).toBe('false');
+  });
+
   it('os botões são acessíveis por teclado (button nativo, type="button")', async () => {
     const el = await render(MOUSE);
 

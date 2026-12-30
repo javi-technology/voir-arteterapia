@@ -289,10 +289,16 @@ describe('site institucional: alinhamento e figuras', () => {
 });
 
 describe('site institucional: responsividade (mobile primeiro)', () => {
-  it('no desktop, galeria e empresas usam duas colunas em vez de só a metade esquerda', async () => {
+  it('no desktop, galeria e empresas usam duas colunas, com as miniaturas alinhadas ao topo da obra', async () => {
     const el = await render();
 
     expect(el.querySelector('[data-layout="galeria"]')?.className).toMatch(/\bdesktop:grid-cols-/);
+    expect(el.querySelector('[data-layout="galeria"]')?.className).toMatch(
+      /\bdesktop:items-start\b/,
+    );
+    expect(el.querySelector('[data-layout="galeria"]')?.className).not.toMatch(
+      /\bdesktop:items-center\b/,
+    );
     expect(el.querySelector('[data-layout="empresas"]')?.className).toMatch(/\bdesktop:grid-cols-/);
   });
 
