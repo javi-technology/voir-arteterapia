@@ -174,9 +174,15 @@
   font-weight: 700;
   cursor: pointer;
 
-  &:hover {
+  &:hover:not([aria-disabled='true']) {
     background-color: var(--color-verde-profundo);
     color: var(--color-creme-claro);
+  }
+
+  &[aria-disabled='true'] {
+    border-style: dashed;
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 }
 

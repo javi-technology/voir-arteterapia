@@ -56,9 +56,16 @@ const REVELADA = 'Pintura revelada.';
       </figcaption>
       <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2.5">
         <span>{{ revelada() ? revelacaoTexto : dica() }}</span>
-        <button type="button" class="botao-contorno" (click)="revelar()">Revelar a pintura</button>
+        <button
+          type="button"
+          class="botao-contorno"
+          [attr.aria-disabled]="revelada()"
+          (click)="revelar()"
+        >
+          Revelar a pintura
+        </button>
         <button type="button" class="botao-contorno" (click)="recomecar()">Recomeçar</button>
-        <output role="status" aria-live="polite" class="text-suave">{{ estado() }}</output>
+        <output role="status" aria-live="polite" class="sr-only">{{ estado() }}</output>
       </div>
     </figure>
   `,
@@ -111,6 +118,8 @@ export class RevelacaoObra {
   }
 
   revelar(): void {
+    // aria-disabled (e não disabled) para o foco do teclado continuar no botão.
+    if (this.revelada()) return;
     this.pintarAte(1);
     this.concluir();
   }

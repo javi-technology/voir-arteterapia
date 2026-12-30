@@ -16,7 +16,7 @@ import { RevelacaoObra } from './revelacao-obra';
         </p>
         <div
           data-layout="galeria"
-          class="grid desktop:grid-cols-[minmax(0,640px)_minmax(0,1fr)] desktop:items-center desktop:gap-12"
+          class="grid desktop:grid-cols-[minmax(0,640px)_minmax(0,1fr)] desktop:items-start desktop:gap-12"
         >
           <app-revelacao-obra />
           <div
