@@ -127,7 +127,20 @@ describe('site institucional: navegação', () => {
 
   it('marca como placeholder todo link provisório', () => {
     Object.values(LINKS_PROVISORIOS).forEach((href) => {
-      expect(href).toMatch(/^#placeholder-/);
+      expect(href).toMatch(/placeholder/i);
+    });
+  });
+
+  it('"Acessar o sistema" aponta para o subdomínio do sistema, marcado como placeholder', async () => {
+    const el = await render();
+    const acessos = [...el.querySelectorAll('a')].filter((a) => texto(a) === 'Acessar o sistema');
+
+    // Domínio reservado .invalid: nunca resolve, até o Vinicius definir o endereço real.
+    expect(LINKS_PROVISORIOS.sistema).toMatch(/^https:\/\/sistema\.placeholder[\w.-]*\.invalid\/$/);
+    expect(acessos).toHaveLength(2);
+    acessos.forEach((a) => {
+      expect(a.getAttribute('href')).toBe(LINKS_PROVISORIOS.sistema);
+      expect(a.hasAttribute('data-placeholder')).toBe(true);
     });
   });
 
@@ -240,7 +253,49 @@ describe('site institucional: placeholders e imagens', () => {
   });
 });
 
+describe('site institucional: alinhamento e figuras', () => {
+  it('usa o mesmo contêiner (largura máxima e padding lateral) em todos os blocos', async () => {
+    const el = await render();
+    const blocos = el.querySelectorAll('header, #topo, main section, footer');
+
+    expect(blocos).toHaveLength(7);
+    blocos.forEach((bloco) => {
+      expect(bloco.querySelector(':scope > .conteiner')).not.toBeNull();
+      expect(bloco.className).not.toMatch(/(?:^|\s)(?:tablet:)?px-/);
+    });
+    expect(el.innerHTML).not.toContain('max-w-miolo');
+  });
+
+  it('só põe as figuras creme sobre musgo profundo, vinho ou azul', async () => {
+    const el = await render();
+    const permitidos = ['verde-profundo', 'vinho', 'azul', 'azul-claro'];
+    const fundos = [...el.querySelectorAll('app-figuras')].map((figuras) => {
+      let atual = figuras.parentElement;
+      while (atual && !/\bbg-[a-z]/.test(atual.className)) atual = atual.parentElement;
+      return /\bbg-([a-z-]+)/.exec(atual?.className ?? '')?.[1] ?? 'nenhum';
+    });
+
+    expect(fundos.length).toBeGreaterThan(0);
+    expect(fundos.filter((f) => !permitidos.includes(f))).toEqual([]);
+  });
+
+  it('cada cartão de "Para pessoas" tem um ícone no tom musgo', async () => {
+    const el = await render();
+
+    el.querySelectorAll('#pessoas article').forEach((cartao) => {
+      expect(cartao.querySelector('.text-verde, .fill-verde')).not.toBeNull();
+    });
+  });
+});
+
 describe('site institucional: responsividade (mobile primeiro)', () => {
+  it('no desktop, galeria e empresas usam duas colunas em vez de só a metade esquerda', async () => {
+    const el = await render();
+
+    expect(el.querySelector('[data-layout="galeria"]')?.className).toMatch(/\bdesktop:grid-cols-/);
+    expect(el.querySelector('[data-layout="empresas"]')?.className).toMatch(/\bdesktop:grid-cols-/);
+  });
+
   it('empilha em uma coluna no celular e abre colunas a partir do tablet', async () => {
     const el = await render();
     const classes = (seletor: string): string => el.querySelector(seletor)?.className ?? '';
