@@ -53,8 +53,12 @@ describe('ContasApi', () => {
     const resposta = firstValueFrom(api.gerarLink('c/1'));
     controle
       .expectOne({ method: 'POST', url: '/api/admin/contas/c%2F1/link-senha' })
-      .flush({ linkDefinicaoSenha: 'https://novo' });
+      .flush({ linkDefinicaoSenha: 'https://novo', validadeLinkHoras: 1, linkUsoUnico: true });
 
-    expect(await resposta).toBe('https://novo');
+    expect(await resposta).toEqual({
+      linkDefinicaoSenha: 'https://novo',
+      validadeLinkHoras: 1,
+      linkUsoUnico: true,
+    });
   });
 });

@@ -14,10 +14,18 @@ function apiFalsa() {
       of({
         conta: { uid: 'c-n', email: 'novo@c.test', empresaId: 'emp-c', ativa: true },
         linkDefinicaoSenha: 'https://link.test/definir?oobCode=1',
+        validadeLinkHoras: 1,
+        linkUsoUnico: true,
       }),
     ),
     definirAtiva: vi.fn((uid: string, ativa: boolean) => of({ ...CONTA_A, uid, ativa })),
-    gerarLink: vi.fn(() => of('https://link.test/definir?oobCode=2')),
+    gerarLink: vi.fn(() =>
+      of({
+        linkDefinicaoSenha: 'https://link.test/definir?oobCode=2',
+        validadeLinkHoras: 1,
+        linkUsoUnico: true,
+      }),
+    ),
   };
 }
 
@@ -118,11 +126,14 @@ describe('ContasEmpresa (admin habilita acessos de empresas)', () => {
     expect(texto(el.querySelector('[role="alert"]'))).toBe('Este e-mail já tem uma conta.');
   });
 
-  it('desativa uma conta ativa', async () => {
+  it('desativa uma conta ativa depois de confirmar', async () => {
     const { el, fixture, api } = await abrir();
     const linha = el.querySelector('tbody tr') as HTMLElement;
 
     botao(linha, 'Desativar')?.click();
+    fixture.detectChanges();
+    const dialogo = el.querySelector('[role="dialog"]') as HTMLElement;
+    botao(dialogo, 'Desativar')?.click();
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -153,12 +164,24 @@ describe('ContasEmpresa (admin habilita acessos de empresas)', () => {
     );
   });
 
-  it('dá nome único aos botões de cada linha', async () => {
+  it('dá nome acessível com o e-mail aos botões repetidos de cada linha', async () => {
     const { el } = await abrir();
+    const nomes = [...el.querySelectorAll('tbody button')].map((b) => b.getAttribute('aria-label'));
 
-    el.querySelectorAll('tbody button').forEach((b) => {
-      expect(b.getAttribute('aria-label')).toMatch(/rh@[ab]\.test/);
-    });
+    expect(nomes).toEqual([
+      'Desativar rh@a.test',
+      'Novo link de senha para rh@a.test',
+      'Reativar rh@b.test',
+      'Novo link de senha para rh@b.test',
+    ]);
+  });
+
+  it('diferencia visualmente Desativar (ação de risco) de Novo link de senha', async () => {
+    const { el } = await abrir();
+    const linha = el.querySelector('tbody tr') as HTMLElement;
+
+    expect(botao(linha, 'Desativar')?.className).toMatch(/\bbotao-risco\b/);
+    expect(botao(linha, 'Novo link de senha')?.className).not.toMatch(/\bbotao-risco\b/);
   });
 
   it('mostra estado vazio sem contas', async () => {
@@ -167,5 +190,151 @@ describe('ContasEmpresa (admin habilita acessos de empresas)', () => {
     const { el } = await abrir(api);
 
     expect(texto(el)).toContain('Nenhuma conta de empresa ainda.');
+  });
+});
+
+describe('ContasEmpresa: confirmação antes de desativar', () => {
+  async function abrirDialogo() {
+    const aberto = await abrir();
+    const origem = botao(aberto.el.querySelector('tbody tr') as HTMLElement, 'Desativar');
+    origem?.focus();
+    origem?.click();
+    aberto.fixture.detectChanges();
+    const dialogo = aberto.el.querySelector<HTMLElement>('[role="dialog"]');
+    return { ...aberto, origem, dialogo };
+  }
+
+  it('abre um diálogo modal rotulado com a pergunta e o aviso', async () => {
+    const { dialogo, api, el } = await abrirDialogo();
+
+    expect(dialogo).not.toBeNull();
+    expect(dialogo?.getAttribute('aria-modal')).toBe('true');
+    const titulo = el.querySelector(`#${String(dialogo?.getAttribute('aria-labelledby'))}`);
+    expect(texto(titulo)).toBe('Desativar rh@a.test?');
+    const descricao = el.querySelector(`#${String(dialogo?.getAttribute('aria-describedby'))}`);
+    expect(texto(descricao)).toBe('A pessoa perde o acesso agora. Pode reativar depois.');
+    expect(api.definirAtiva).not.toHaveBeenCalled();
+  });
+
+  it('Cancelar fica à esquerda e recebe o foco inicial', async () => {
+    const { dialogo } = await abrirDialogo();
+    const botoes = [...(dialogo?.querySelectorAll('button') ?? [])].map(texto);
+
+    expect(botoes).toEqual(['Cancelar', 'Desativar']);
+    expect(texto(document.activeElement)).toBe('Cancelar');
+  });
+
+  it('Cancelar fecha sem desativar e devolve o foco ao botão de origem', async () => {
+    const { dialogo, api, el, fixture, origem } = await abrirDialogo();
+
+    botao(dialogo as HTMLElement, 'Cancelar')?.click();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role="dialog"]')).toBeNull();
+    expect(api.definirAtiva).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(origem);
+  });
+
+  it('Esc cancela e devolve o foco ao botão de origem', async () => {
+    const { dialogo, api, el, fixture, origem } = await abrirDialogo();
+
+    dialogo?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role="dialog"]')).toBeNull();
+    expect(api.definirAtiva).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(origem);
+  });
+
+  it('Tab fica preso entre os botões do diálogo', async () => {
+    const { dialogo } = await abrirDialogo();
+    const [cancelar, confirmar] = [...(dialogo?.querySelectorAll('button') ?? [])];
+
+    confirmar?.focus();
+    dialogo?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(document.activeElement).toBe(cancelar);
+    dialogo?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }),
+    );
+    expect(document.activeElement).toBe(confirmar);
+  });
+
+  it('reativar não pede confirmação', async () => {
+    const { el, api } = await abrir();
+
+    botao(el.querySelectorAll('tbody tr')[1] as HTMLElement, 'Reativar')?.click();
+
+    expect(el.querySelector('[role="dialog"]')).toBeNull();
+    expect(api.definirAtiva).toHaveBeenCalledWith('c-b', true);
+  });
+});
+
+describe('ContasEmpresa: link de definição de senha', () => {
+  async function comLink() {
+    const aberto = await abrir();
+    await preencher(aberto.fixture, aberto.el, 'novo@c.test', 'emp-c');
+    return aberto;
+  }
+
+  it('mostra a validade real (1 hora, uso único) e o aviso de não compartilhar em grupos', async () => {
+    const { el } = await comLink();
+    const secao = texto(el.querySelector('[aria-labelledby="link-titulo"]'));
+
+    expect(secao).toContain('Vale por 1 hora e só pode ser usado uma vez.');
+    expect(secao).toContain('Não compartilhe em grupos.');
+  });
+
+  it('o campo é somente leitura, habilitado e seleciona tudo ao receber foco', async () => {
+    const { el } = await comLink();
+    const campo = el.querySelector<HTMLInputElement>('#link-senha');
+    if (!campo) throw new Error('sem campo');
+
+    expect(campo.readOnly).toBe(true);
+    expect(campo.disabled).toBe(false);
+    campo.dispatchEvent(new Event('focus'));
+    expect(campo.selectionStart).toBe(0);
+    expect(campo.selectionEnd).toBe(campo.value.length);
+  });
+
+  it('Copiar link copia e confirma "Link copiado" em role=status', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { el, fixture } = await comLink();
+
+    botao(el, 'Copiar link')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(writeText).toHaveBeenCalledWith('https://link.test/definir?oobCode=1');
+    const confirmacao = el.querySelector('[aria-labelledby="link-titulo"] [role="status"]');
+    expect(texto(confirmacao)).toBe('Link copiado');
+  });
+});
+
+describe('ContasEmpresa: validação, anúncio e foco', () => {
+  it('em envio inválido, foca o primeiro campo inválido', async () => {
+    const { el, fixture } = await abrir();
+
+    await preencher(fixture, el, 'x', 'ok');
+    expect(document.activeElement?.id).toBe('conta-email');
+
+    await preencher(fixture, el, 'rh@a.test', 'com espaço');
+    expect(document.activeElement?.id).toBe('conta-empresa');
+  });
+
+  it('campos inválidos apontam aria-describedby para a mensagem de erro', async () => {
+    const { el, fixture } = await abrir();
+
+    await preencher(fixture, el, 'x', 'com espaço');
+
+    for (const [id, mensagem] of [
+      ['conta-email', 'Informe um e-mail válido.'],
+      ['conta-empresa', 'Use só letras, números, hífen ou sublinhado.'],
+    ] as const) {
+      const campo = el.querySelector(`#${id}`);
+      expect(campo?.getAttribute('aria-invalid')).toBe('true');
+      const ids = (campo?.getAttribute('aria-describedby') ?? '').split(' ');
+      expect(ids.map((i) => texto(el.querySelector(`#${i}`))).join(' ')).toContain(mensagem);
+    }
   });
 });
