@@ -11,7 +11,9 @@ import { Transicao } from './transicao';
   template: `
     <footer id="contato" class="escuro relative overflow-hidden bg-verde-profundo text-creme-claro">
       <app-transicao class="absolute inset-x-0 -top-px -scale-y-100" />
-      <app-espiral class="pointer-events-none absolute top-2.5 right-0 w-[180px] opacity-16" />
+      <app-espiral
+        class="pointer-events-none absolute top-[56px] right-0 w-[180px] opacity-16 tablet:top-[88px]"
+      />
       <div
         class="conteiner relative grid gap-[18px] pt-[76px] pb-[26px] tablet:grid-cols-[1.2fr_1fr] tablet:pt-[112px] tablet:pb-[30px]"
       >
