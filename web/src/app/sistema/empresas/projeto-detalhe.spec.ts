@@ -90,3 +90,47 @@ describe('ProjetoDetalhe (empresa)', () => {
     expect(texto(el.querySelector('[role="alert"]'))).toMatch(/Não encontrado/);
   });
 });
+
+describe('ProjetoDetalhe: link de coleta (issue #4)', () => {
+  const TOKEN = 'T'.repeat(43);
+  const LINK = { token: TOKEN, aberta: true, situacao: 'aberta', caminho: `/responder/${TOKEN}` };
+
+  it('admin vê o painel do link do projeto, com as ações de gestão da coleta', async () => {
+    const { harness, http, el } = await abrirAdmin();
+    http.expectOne(`${URL_ADMIN}/coleta`).flush(LINK);
+    await harness.fixture.whenStable();
+
+    expect(texto(el.querySelector('h2'))).toBe('Link de coleta');
+    expect(el.querySelector<HTMLInputElement>('input[readonly]')?.value).toContain(TOKEN);
+    expect(botoes(el)).toContain('Encerrar coleta');
+  });
+
+  it('empresa vê e copia o link do próprio projeto, sem ações de gestão', async () => {
+    const { harness, http, el } = await montar(rotas, '/sistema/empresa/projetos/p1');
+    http.expectOne({ method: 'GET', url: '/api/empresa/projetos/p1' }).flush({ projeto: PROJETO });
+    await harness.fixture.whenStable();
+    http.expectOne('/api/empresa/projetos/p1/coleta').flush(LINK);
+    await harness.fixture.whenStable();
+
+    expect(el.querySelector<HTMLInputElement>('input[readonly]')?.value).toContain(TOKEN);
+    expect(botoes(el)).toEqual(['Copiar link']);
+  });
+
+  it('ao encerrar o projeto, o painel recarrega a situação da coleta', async () => {
+    const { harness, http, el } = await abrirAdmin();
+    http.expectOne(`${URL_ADMIN}/coleta`).flush(LINK);
+    await harness.fixture.whenStable();
+
+    porTexto(el, 'button', 'Encerrar projeto').click();
+    await harness.fixture.whenStable();
+    porTexto(el, 'button', 'Confirmar encerramento').click();
+    http
+      .expectOne({ method: 'PATCH', url: URL_ADMIN })
+      .flush({ projeto: { ...PROJETO, status: 'encerrado' } });
+    await harness.fixture.whenStable();
+
+    http.expectOne(`${URL_ADMIN}/coleta`).flush({ ...LINK, situacao: 'encerrada' });
+    await harness.fixture.whenStable();
+    expect(texto(el)).toMatch(/coleta encerrada/i);
+  });
+});
