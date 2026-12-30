@@ -24,10 +24,14 @@ clientes, projetos e relatórios COPSOQ. Projeto Firebase: `voirarteterapia`.
 ├── web/                    # Angular + Tailwind (workspace npm)
 │   ├── src/styles.css      # tokens de design (@theme) e utilities do site
 │   ├── src/app/site/       # seções do site institucional (placeholders em links.ts)
+│   ├── src/app/sistema/    # sistema em /sistema: login, guards, áreas do admin e da empresa
 │   └── public/marca/       # SVGs da marca (por ora, arquivos *-placeholder.svg)
 ├── functions/              # Cloud Functions (workspace npm)
 │   └── src/
 │       ├── app.ts          # app Express com todas as rotas HTTP
+│       ├── dependencias.ts # dependências da api (reais em produção, falsas nos testes)
+│       ├── auth/           # middlewares de autenticação/papéis e contas de empresa
+│       ├── scripts/        # script do primeiro admin (fora do deploy)
 │       └── index.ts        # exporta somente a função `api`
 ├── tests/rules/            # testes das regras do Firestore e do Storage no emulador
 ├── firestore.rules         # regras do Firestore (fechadas)
@@ -39,10 +43,18 @@ clientes, projetos e relatórios COPSOQ. Projeto Firebase: `voirarteterapia`.
 
 ## Rotas da API
 
-| Método | Caminho       | Resposta               |
-| ------ | ------------- | ---------------------- |
-| GET    | `/api/health` | `200 {"ok":true}`      |
-| \*     | outro caminho | `404 {"ok":false,...}` |
+| Método | Caminho                             | Quem        | Resposta                                    |
+| ------ | ----------------------------------- | ----------- | ------------------------------------------- |
+| GET    | `/api/health`                       | público     | `200 {"ok":true}`                           |
+| GET    | `/api/auth/eu`                      | autenticado | `200 { uid, papel, empresaId? }`            |
+| GET    | `/api/admin/contas[?empresaId=]`    | admin       | `200 { contas: [...] }`                     |
+| POST   | `/api/admin/contas`                 | admin       | `201 { conta, linkDefinicaoSenha }`         |
+| PATCH  | `/api/admin/contas/:uid`            | admin       | `200 { conta }` (corpo `{ "ativa": bool }`) |
+| POST   | `/api/admin/contas/:uid/link-senha` | admin       | `200 { linkDefinicaoSenha }`                |
+| \*     | outro caminho                       | —           | `404 {"ok":false,...}`                      |
+
+Erros de acesso respondem em JSON `{ "erro": "..." }`: `401` sem token ou com token inválido,
+expirado, revogado ou de conta desativada; `403` sem permissão (papel errado ou empresa alheia).
 
 ### Coleta anônima do questionário (issue #4)
 
@@ -78,6 +90,55 @@ cabeçalho, nunca o remove. No runtime real (Cloud Functions 2nd Gen, com o
 `@google-cloud/functions-framework`), o app externo chama `app.disable('x-powered-by')`, então
 o cabeçalho não aparece. É uma diferença só do ambiente local.
 
+## Autenticação e papéis
+
+Só a equipe Voir (admin) e as empresas clientes têm login; quem responde o questionário não entra
+no sistema. O login é por **e-mail e senha** no Firebase Auth, e o papel fica nas **custom
+claims** do usuário:
+
+- `{ papel: 'admin' }`: acesso total.
+- `{ papel: 'empresa', empresaId: '<id>' }`: só os dados da própria empresa.
+
+**Backend** (`functions/src/auth/`): `exigirAutenticacao(verificador)` confere o ID token (com
+checagem de revogação e de conta desativada) e preenche `req.usuario = { uid, papel, empresaId? }`;
+`exigirPapel('admin' | 'empresa')` exige o papel; `exigirAcessoEmpresa(req => req.params.empresaId)`
+deixa passar o admin e a empresa dona do id. As dependências da `api` ficam em
+`functions/src/dependencias.ts` (`createApp(deps?)`): reais em produção, falsas nos testes
+(`criarVerificadorFalso()` e `TOKENS_TESTE` em `auth/verificador-falso.ts` cobrem admin, empresa A
+e empresa B). As regras do Firestore continuam fechadas para todo mundo, inclusive admin e
+empresas: o isolamento é garantido na `api`.
+
+**Contas de empresa**: não há cadastro público. O admin cria a conta em `/sistema/admin/contas`
+(ou `POST /api/admin/contas`) e recebe um link para a pessoa definir a senha. Desativar a conta
+revoga as sessões abertas. A URL de volta depois de definir a senha vem de `URL_DEFINICAO_SENHA`
+(ambiente da função); sem ela, o Firebase usa a página padrão dele.
+
+**Frontend** (`web/src/app/sistema/`): rotas em `/sistema` (carregadas sob demanda):
+`/sistema/entrar`, `/sistema/admin/**` (`adminGuard`), `/sistema/empresa/**` (`empresaGuard`) e
+`/sistema/acesso-negado`. O `AuthService` lê o papel das claims; o `authInterceptor` manda o
+token só nas chamadas para `/api` e, em `401`, encerra a sessão e volta ao login com o aviso de
+sessão expirada. Novas telas entram como rotas filhas em `sistema.routes.ts`.
+
+### Primeiro admin
+
+O admin nunca é criado por endpoint. Crie o usuário com e-mail e senha no console do Firebase
+(Authentication) e rode, com credenciais de quem administra o projeto
+(`gcloud auth application-default login`):
+
+```sh
+npm run definir-admin -w functions -- --projeto voirarteterapia --email <email-do-admin>
+```
+
+O script exige `--projeto` explícito, recusa contas de empresa e revoga as sessões do usuário
+para o papel valer no próximo login. Contra o emulador, defina antes
+`FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9199` e use `--projeto demo-voirarteterapia`.
+
+### Pendências de definição
+
+- **PENDENTE**: envio do link de definição de senha por e-mail (hoje o admin copia e repassa).
+- **PENDENTE**: configuração web do Firebase do projeto real em `web/src/app/sistema/config.ts`
+  (hoje aponta para o projeto demo e o emulador do Auth) e o domínio de `URL_DEFINICAO_SENHA`.
+
 ## Pré-requisitos
 
 - Node.js 22 (veja `.nvmrc`) e npm 10.
@@ -95,14 +156,14 @@ npm run format:check   # Prettier (npm run format corrige)
 npm run typecheck      # checagem de tipos de web, functions e testes de regras
 npm test               # testes de web e functions + testes de regras no emulador
 npm run test:rules     # só os testes de regras (sobe Firestore e Storage no emulador)
-npm run test:integracao # repositórios contra os emuladores (projeto demo)
+npm run test:integracao # repositórios e contas contra os emuladores (Firestore e Auth)
 npm run build          # build de produção do Angular (web/dist) e das functions (functions/lib)
 npm run emulators      # build + emuladores locais (Hosting, Functions, Firestore, Storage)
 npm start -w web       # servidor de desenvolvimento do Angular em http://localhost:4200
 ```
 
 Portas dos emuladores (em `firebase.json`): Hosting 5022, Functions 5021, Firestore 8180,
-Storage 9299, interface 4020. Com os emuladores no ar, `http://127.0.0.1:5022/api/health`
+Storage 9299, Auth 9199, interface 4020. Com os emuladores no ar, `http://127.0.0.1:5022/api/health`
 responde `{"ok":true}`.
 
 ## Fluxo de trabalho

@@ -1,0 +1,93 @@
+import { type NextFunction, type Request, type Response, Router } from 'express';
+import type { DependenciasApp } from '../dependencias';
+import { ErroContas } from './contas';
+import { exigirAutenticacao, exigirPapel } from './middlewares';
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Id de documento do Firestore aceito para empresa: sem barras nem espaços. */
+const ID_EMPRESA = /^[A-Za-z0-9_-]{1,128}$/;
+
+type Handler = (req: Request, res: Response) => Promise<void>;
+
+/** Encaminha erros de contas para o status certo; o resto vai para o tratador geral. */
+function tratar(handler: Handler) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    handler(req, res).catch((erro: unknown) => {
+      if (erro instanceof ErroContas) {
+        const status = erro.codigo === 'email_em_uso' ? 409 : 404;
+        res.status(status).json({ erro: erro.codigo });
+        return;
+      }
+      next(erro);
+    });
+  };
+}
+
+function corpo(req: Request): Record<string, unknown> {
+  const valor: unknown = req.body;
+  return typeof valor === 'object' && valor !== null ? (valor as Record<string, unknown>) : {};
+}
+
+/** Rotas de sessão: quem sou eu (papel e empresa), a partir do token. */
+export function rotasAuth(deps: DependenciasApp): Router {
+  const rotas = Router();
+  rotas.get('/auth/eu', exigirAutenticacao(deps.verificador), (req, res) => {
+    res.json(req.usuario);
+  });
+  return rotas;
+}
+
+/** Gestão de contas de empresa, só para o admin. Não há rota que crie admin. */
+export function rotasAdminContas(deps: DependenciasApp): Router {
+  const rotas = Router();
+  rotas.use('/admin/contas', exigirAutenticacao(deps.verificador), exigirPapel('admin'));
+
+  rotas.get(
+    '/admin/contas',
+    tratar(async (req, res) => {
+      const { empresaId } = req.query;
+      const filtro = typeof empresaId === 'string' && empresaId ? { empresaId } : {};
+      res.json({ contas: await deps.contas.listarContasEmpresa(filtro) });
+    }),
+  );
+
+  rotas.post(
+    '/admin/contas',
+    tratar(async (req, res) => {
+      const { email, empresaId } = corpo(req);
+      const emailNormalizado = typeof email === 'string' ? email.trim().toLowerCase() : '';
+      const campos: string[] = [];
+      if (!EMAIL.test(emailNormalizado)) campos.push('email');
+      if (typeof empresaId !== 'string' || !ID_EMPRESA.test(empresaId)) campos.push('empresaId');
+      if (campos.length || typeof empresaId !== 'string') {
+        res.status(400).json({ erro: 'dados_invalidos', campos });
+        return;
+      }
+      const criada = await deps.contas.criarContaEmpresa({ email: emailNormalizado, empresaId });
+      res.status(201).json(criada);
+    }),
+  );
+
+  rotas.patch(
+    '/admin/contas/:uid',
+    tratar(async (req, res) => {
+      const { ativa } = corpo(req);
+      if (typeof ativa !== 'boolean') {
+        res.status(400).json({ erro: 'dados_invalidos', campos: ['ativa'] });
+        return;
+      }
+      const conta = await deps.contas.definirAtiva(String(req.params['uid']), ativa);
+      res.json({ conta });
+    }),
+  );
+
+  rotas.post(
+    '/admin/contas/:uid/link-senha',
+    tratar(async (req, res) => {
+      const link = await deps.contas.gerarLinkDefinicaoSenha(String(req.params['uid']));
+      res.json({ linkDefinicaoSenha: link });
+    }),
+  );
+
+  return rotas;
+}

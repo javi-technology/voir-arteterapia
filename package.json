@@ -16,7 +16,7 @@
     "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspaces --if-present",
     "test": "npm test --workspaces --if-present && npm run test:rules && npm run test:integracao",
     "test:rules": "firebase emulators:exec --only firestore,storage --project demo-voirarteterapia \"vitest run --config vitest.rules.config.ts && npm -w functions run test:emulador\"",
-    "test:integracao": "firebase emulators:exec --only firestore --project demo-voirarteterapia \"npm run test:integracao -w functions\"",
+    "test:integracao": "firebase emulators:exec --only auth,firestore --project demo-voirarteterapia \"npm run test:integracao -w functions\"",
     "build": "npm run build --workspaces --if-present",
     "emulators": "npm run build && firebase emulators:start --project demo-voirarteterapia"
   },
