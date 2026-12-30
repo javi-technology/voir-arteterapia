@@ -1,0 +1,76 @@
+/** Tipos do relatório COPSOQ por projeto (issue #5). Só dados: o cálculo fica em calculo.ts. */
+
+/** Classificação de uma dimensão. */
+export type Faixa = 'favoravel' | 'intermediario' | 'risco';
+
+/**
+ * Como ler a pontuação da dimensão: em `maior-melhor` (ex.: apoio, sentido do trabalho) pontuação
+ * alta é favorável; em `maior-pior` (ex.: exigências, ritmo) pontuação alta é risco.
+ */
+export type Sentido = 'maior-melhor' | 'maior-pior';
+
+export interface EscalaCalculo {
+  readonly min: number;
+  readonly max: number;
+}
+
+export interface ItemCalculo {
+  readonly id: string;
+  /** Item com redação invertida: a resposta é espelhada antes de entrar na média. */
+  readonly invertido?: boolean;
+}
+
+export interface DimensaoCalculo {
+  readonly id: string;
+  readonly nome: string;
+  readonly sentido: Sentido;
+  readonly itens: readonly ItemCalculo[];
+}
+
+/** O que o cálculo precisa saber do questionário. */
+export interface ModeloCalculo {
+  readonly escala: EscalaCalculo;
+  readonly dimensoes: readonly DimensaoCalculo[];
+}
+
+/** Respostas de uma pessoa, por id do item. Não carrega nenhum identificador da pessoa. */
+export type RespostasIndividuais = Readonly<Record<string, unknown>>;
+
+export interface CortesFaixas {
+  /** Até este valor (inclusive) a dimensão é a ponta baixa da escala. */
+  readonly corteInferior: number;
+  /** A partir deste valor (inclusive) a dimensão é a ponta alta da escala. */
+  readonly corteSuperior: number;
+}
+
+export interface ConfiguracaoRelatorio {
+  /** Abaixo disso o relatório fica bloqueado (e cada dimensão, escondida) para preservar o anonimato. */
+  readonly limiarMinimoRespondentes: number;
+  readonly faixas: CortesFaixas;
+}
+
+export interface ResultadoDimensao {
+  readonly id: string;
+  readonly nome: string;
+  readonly sentido: Sentido;
+  /** 0–100 com uma casa decimal; `null` quando a dimensão teve menos respondentes que o limiar. */
+  readonly pontuacao: number | null;
+  readonly faixa: Faixa | null;
+  readonly respondentes: number;
+}
+
+export interface RelatorioBloqueado {
+  readonly status: 'bloqueado';
+  readonly totalRespondentes: number;
+  readonly limiarMinimo: number;
+}
+
+export interface RelatorioLiberado {
+  readonly status: 'liberado';
+  readonly totalRespondentes: number;
+  readonly dimensoes: readonly ResultadoDimensao[];
+  /** Quantas dimensões caíram em cada faixa (só as que têm pontuação). */
+  readonly resumo: Readonly<Record<Faixa, number>>;
+}
+
+export type ResultadoRelatorio = RelatorioBloqueado | RelatorioLiberado;
