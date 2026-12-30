@@ -3,7 +3,10 @@ import type { ProjetoColeta } from './situacao';
 
 // A coleta não recalcula datas: usa a situação derivada do projeto (#3). Aqui a função da #3 é
 // trocada por um falso para provar que é ela quem decide.
-const situacaoFalsa = vi.hoisted(() => ({ valor: 'em-coleta' as SituacaoProjeto }));
+const situacaoFalsa = vi.hoisted(() => {
+  const estado: { valor: SituacaoProjeto } = { valor: 'em-coleta' };
+  return estado;
+});
 vi.mock('../dominio/situacao-projeto', async (original) => ({
   ...(await original<typeof import('../dominio/situacao-projeto')>()),
   situacaoProjeto: () => ({
