@@ -93,6 +93,15 @@ describe('FonteRelatorio no Firestore (emulador)', () => {
     });
   });
 
+  it('S5. empresa inativa com projeto encerrado continua lendo o relatório (inativa é só leitura)', async () => {
+    await db.collection('empresas').doc('emp-a').update({ ativa: false });
+
+    const dados = await fonte().buscarProjeto('emp-a', 'proj-a');
+
+    expect(dados?.projeto.status).toBe('encerrado');
+    await expect(fonte().listarRespostas('emp-a', 'proj-a', 'v2')).resolves.toHaveLength(2);
+  });
+
   it('não acha projeto de outra empresa pelo caminho da empresa A', async () => {
     await expect(fonte().buscarProjeto('emp-a', 'proj-b')).resolves.toBeNull();
     await expect(fonte().buscarProjeto('emp-inexistente', 'proj-a')).resolves.toBeNull();

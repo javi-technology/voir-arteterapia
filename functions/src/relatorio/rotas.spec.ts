@@ -64,6 +64,15 @@ function criarFonte(): FonteRelatorio & { chamadas: string[] } {
       fimColeta: '2026-04-30',
     }),
     'emp-a/proj-prazo': projeto('emp-a', 'proj-prazo', 'Prazo vencido', { status: 'ativo' }),
+    'emp-a/proj-coleta-pequena': projeto('emp-a', 'proj-coleta-pequena', 'Coleta pequena', {
+      status: 'ativo',
+      fimColeta: '2026-04-30',
+    }),
+    'emp-a/proj-agendado': projeto('emp-a', 'proj-agendado', 'Agendado', {
+      status: 'ativo',
+      inicioColeta: '2026-05-01',
+      fimColeta: '2026-05-31',
+    }),
   };
   const cinco = [{ a1: 4 }, { a1: 4 }, { a1: 3 }, { a1: 4 }, { a1: 4 }, { a1: 2 }];
   const respostas: Record<string, RespostasIndividuais[]> = {
@@ -72,6 +81,7 @@ function criarFonte(): FonteRelatorio & { chamadas: string[] } {
     'emp-b/proj-b/v2': [{ a1: 0 }, { a1: 0 }, { a1: 0 }, { a1: 0 }, { a1: 0 }],
     'emp-a/proj-em-coleta/v2': cinco,
     'emp-a/proj-prazo/v2': cinco,
+    'emp-a/proj-coleta-pequena/v2': [{ a1: 1 }, { a1: 2 }],
   };
   const chamadas: string[] = [];
   return {
@@ -505,5 +515,65 @@ describe('ataque de diferença (decidido pelo Vinicius): a empresa só vê o rel
     const corpo = res.body as { resultado: { status: string }; projeto: { situacao: string } };
     expect(corpo.resultado.status).toBe('liberado');
     expect(corpo.projeto.situacao).toBe('encerrado');
+  });
+});
+
+describe('rodada 1 do Prumo', () => {
+  it.each([
+    [ROTA_ADMIN_A, 'token-admin'],
+    [`${ROTA_ADMIN_A}/pdf`, 'token-admin'],
+    [`${ROTA_EMPRESA_A}/pdf`, 'token-a'],
+    [ROTA_EMPRESA_A, undefined],
+    ['/api/empresa/projetos/nao-existe/relatorio', 'token-a'],
+    ['/api/empresa/projetos/proj-pequeno/relatorio/pdf', 'token-a'],
+  ])('I1. %s (token %s) responde com X-Content-Type-Options: nosniff', async (rota, token) => {
+    const { app } = montar();
+
+    const pedido = request(app).get(rota);
+    const res = await (token ? pedido.set('Authorization', `Bearer ${token}`) : pedido);
+
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+  });
+
+  it.each([
+    ['em coleta com menos de 5 respostas', 'proj-coleta-pequena', 2],
+    ['agendado, sem respostas', 'proj-agendado', 0],
+  ])(
+    'I2. empresa em projeto %s recebe coleta_em_andamento (não limiar) e PDF 409',
+    async (_nome, projetoId, total) => {
+      const { app } = montar();
+      const rota = `/api/empresa/projetos/${projetoId}/relatorio`;
+
+      const json = await request(app).get(rota).set('Authorization', 'Bearer token-a');
+      const pdf = await request(app).get(`${rota}/pdf`).set('Authorization', 'Bearer token-a');
+
+      expect((json.body as { resultado: unknown }).resultado).toEqual({
+        status: 'bloqueado',
+        motivo: 'coleta_em_andamento',
+        totalRespondentes: total,
+        limiarMinimo: 5,
+      });
+      expect(pdf.status).toBe(409);
+    },
+  );
+
+  it('I2. admin no projeto em coleta com menos de 5 respostas continua vendo o motivo limiar', async () => {
+    const { app } = montar();
+
+    const res = await request(app)
+      .get('/api/admin/empresas/emp-a/projetos/proj-coleta-pequena/relatorio')
+      .set('Authorization', 'Bearer token-admin');
+
+    expect((res.body as { resultado: { motivo: string } }).resultado.motivo).toBe('limiar');
+  });
+
+  it('S5. empresa com projeto encerrado e menos de 5 respostas continua com motivo limiar', async () => {
+    const { app } = montar();
+
+    const res = await request(app)
+      .get('/api/empresa/projetos/proj-pequeno/relatorio')
+      .set('Authorization', 'Bearer token-a');
+
+    expect((res.body as { resultado: { motivo: string } }).resultado.motivo).toBe('limiar');
   });
 });

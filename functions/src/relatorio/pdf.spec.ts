@@ -1,5 +1,5 @@
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { gerarPdfRelatorio, nomeArquivoPdf } from './pdf';
+import { CORES_SOBRETITULO, gerarPdfRelatorio, nomeArquivoPdf } from './pdf';
 import type { RelatorioDoProjeto, ResultadoDimensao } from './tipos';
 
 async function extrairPaginas(pdf: Buffer): Promise<string[]> {
@@ -280,5 +280,72 @@ describe('nomeArquivoPdf', () => {
     expect(nomeArquivoPdf({ ...LIBERADO, geradoEm: '2026-04-03T02:00:00.000Z' })).toMatch(
       /-2026-04-02\.pdf$/,
     );
+  });
+});
+
+function luminancia(hex: string): number {
+  const canais = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const [r, g, b] = canais.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
+}
+
+function contraste(a: string, b: string): number {
+  const [claro, escuro] = [luminancia(a), luminancia(b)].sort((x, y) => y - x);
+  return ((claro ?? 0) + 0.05) / ((escuro ?? 0) + 0.05);
+}
+
+describe('rodada 1 do Prumo (PDF)', () => {
+  const longo = (base: string) => `${base} `.repeat(40).slice(0, 200);
+
+  it('S2. nome do arquivo fica abaixo de 255 bytes com nomes de 200 caracteres', () => {
+    const nome = nomeArquivoPdf({
+      ...LIBERADO,
+      empresa: { id: 'x', nomeFantasia: longo('Padaria Aurora Comércio de Pães') },
+      projeto: { ...LIBERADO.projeto, nome: longo('Clima e saúde emocional') },
+    });
+
+    expect(Buffer.byteLength(nome)).toBeLessThan(255);
+    expect(nome).toMatch(
+      /^relatorio-copsoq-padaria-aurora[a-z0-9-]*[a-z0-9]-clima-e-saude[a-z0-9-]*[a-z0-9]-2026-04-02\.pdf$/,
+    );
+  });
+
+  it('S2. nome fantasia longo na capa não passa da margem direita', async () => {
+    const documento = await getDocument({
+      data: new Uint8Array(
+        await gerarPdfRelatorio({
+          ...LIBERADO,
+          empresa: { id: 'x', nomeFantasia: longo('Padaria Aurora Comércio') },
+        }),
+      ),
+    }).promise;
+    const itens = (await (await documento.getPage(1)).getTextContent()).items.filter(
+      (item) => 'str' in item && item.str.startsWith('Padaria Aurora Comércio'),
+    );
+
+    expect(itens.length).toBeGreaterThan(0);
+    for (const item of itens) {
+      const x = 'transform' in item ? Number(item.transform[4]) : 0;
+      const largura = 'width' in item ? item.width : 0;
+      expect(x + largura).toBeLessThanOrEqual(595.28 - 48 + 0.5);
+    }
+    await documento.cleanup();
+  });
+
+  it('S3. falha interna no desenho vira Promise rejeitada, sem lançar de forma síncrona', async () => {
+    const quebrado = {
+      ...LIBERADO,
+      resultado: { ...LIBERADO.resultado, dimensoes: null },
+    } as unknown as RelatorioDoProjeto;
+
+    let promessa: Promise<Buffer> | undefined;
+    expect(() => {
+      promessa = gerarPdfRelatorio(quebrado);
+    }).not.toThrow();
+    await expect(promessa).rejects.toThrow();
+  });
+
+  it('S4. sobretítulo "Relatório COPSOQ II" com contraste de pelo menos 4,5:1 sobre o verde da capa', () => {
+    expect(contraste(CORES_SOBRETITULO.texto, CORES_SOBRETITULO.fundo)).toBeGreaterThanOrEqual(4.5);
   });
 });
