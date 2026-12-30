@@ -79,6 +79,8 @@ America/Sao_Paulo segundo o `relogio` das dependências:
 - `status: 'ativo'` antes de `inicioColeta` → `'agendado'`;
 - `status: 'ativo'` de `inicioColeta` (00:00) a `fimColeta` (23:59:59), inclusive → `'em-coleta'`;
 - `status: 'ativo'` depois de `fimColeta` → `'encerrado'`, `motivoEncerramento: 'prazo'`.
+- empresa encerrada e o projeto seria `'agendado'` ou `'em-coleta'` → `'pausado'` (volta se a
+  empresa for reativada).
 
 **Coleta (issue #4):** a página pública só aceita respostas quando a situação do projeto é
 `em-coleta` **e** o link do projeto está aberto. Em qualquer outra situação, recusa.

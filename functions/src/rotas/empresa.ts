@@ -12,9 +12,9 @@ import { assincrono, exigirIdValido, naoEncontrado, param, semCache } from './ht
 export function rotasEmpresa(deps: DependenciasApp): Router {
   const r = Router();
   const repo = () => deps.repositorioEmpresas;
-  const emSituacao = (projetos: Projeto[]) => {
+  const emSituacao = (projetos: Projeto[], empresaAtiva: boolean) => {
     const agora = deps.relogio();
-    return projetos.map((p) => comSituacao(p, agora));
+    return projetos.map((p) => comSituacao(p, agora, { empresaAtiva }));
   };
   r.use(
     '/empresa',
@@ -47,19 +47,29 @@ export function rotasEmpresa(deps: DependenciasApp): Router {
   r.get(
     '/empresa/projetos',
     assincrono(async (req, res) => {
-      res.json({ projetos: emSituacao(await repo().listarProjetos(empresaDoToken(req))) });
+      const empresaId = empresaDoToken(req);
+      const [empresa, projetos] = await Promise.all([
+        repo().obterEmpresa(empresaId),
+        repo().listarProjetos(empresaId),
+      ]);
+      res.json({ projetos: emSituacao(projetos, empresa?.ativa ?? true) });
     }),
   );
 
   r.get(
     '/empresa/projetos/:projetoId',
     assincrono(async (req, res) => {
-      const projeto = await repo().obterProjeto(empresaDoToken(req), param(req, 'projetoId'));
+      const empresaId = empresaDoToken(req);
+      const [empresa, projeto] = await Promise.all([
+        repo().obterEmpresa(empresaId),
+        repo().obterProjeto(empresaId, param(req, 'projetoId')),
+      ]);
       if (!projeto) {
         naoEncontrado(res);
         return;
       }
-      res.json({ projeto: comSituacao(projeto, deps.relogio()) });
+      const empresaAtiva = empresa?.ativa ?? true;
+      res.json({ projeto: comSituacao(projeto, deps.relogio(), { empresaAtiva }) });
     }),
   );
 
