@@ -29,17 +29,30 @@ describe('definição do questionário (orientada a dados)', () => {
     expect(new Set(itens).size).toBe(itens.length);
   });
 
-  it('toda escala referenciada existe e tem opções com valores inteiros únicos e crescentes', () => {
+  it('toda escala referenciada existe, com valores inteiros estritamente crescentes e um rótulo por valor', () => {
     for (const dimensao of QUESTIONARIO.dimensoes) {
       for (const item of dimensao.itens) {
-        const escala = escalaDoItem(QUESTIONARIO, dimensao, item);
-        expect(escala.opcoes.length).toBeGreaterThanOrEqual(2);
-        const valores = escala.opcoes.map((o) => o.valor);
+        const { valores, rotulos } = escalaDoItem(QUESTIONARIO, dimensao, item);
+        expect(valores.length).toBeGreaterThanOrEqual(2);
         expect(valores.every(Number.isInteger)).toBe(true);
-        expect([...valores].sort((a, b) => a - b)).toEqual(valores);
-        expect(new Set(valores).size).toBe(valores.length);
-        for (const opcao of escala.opcoes) expect(opcao.rotulo.trim()).not.toBe('');
+        for (let i = 1; i < valores.length; i++) {
+          expect(valores[i]).toBeGreaterThan(valores[i - 1] ?? Infinity);
+        }
+        expect(rotulos).toHaveLength(valores.length);
+        for (const rotulo of rotulos) expect(rotulo.trim()).not.toBe('');
       }
+    }
+  });
+
+  it('o placeholder usa valores de 0 a 4 em todas as escalas', () => {
+    for (const escala of Object.values(QUESTIONARIO.escalas)) {
+      expect(escala.valores).toEqual([0, 1, 2, 3, 4]);
+    }
+  });
+
+  it('cada dimensão declara o sentido da pontuação (maior-melhor ou maior-pior)', () => {
+    for (const dimensao of QUESTIONARIO.dimensoes) {
+      expect(['maior-melhor', 'maior-pior']).toContain(dimensao.sentido);
     }
   });
 
@@ -49,21 +62,23 @@ describe('definição do questionário (orientada a dados)', () => {
   });
 
   it('escalaDoItem usa a escala do item quando ela sobrescreve a da dimensão', () => {
-    const q = {
-      ...QUESTIONARIO,
-      escalas: {
-        a: { id: 'a', opcoes: [{ valor: 0, rotulo: 'A0' }, { valor: 1, rotulo: 'A1' }] },
-        b: { id: 'b', opcoes: [{ valor: 0, rotulo: 'B0' }, { valor: 1, rotulo: 'B1' }] },
-      },
-    };
-    const dimensao = { id: 'd', nome: 'D', escala: 'a', itens: [] };
+    const a = { valores: [0, 1], rotulos: ['A0', 'A1'] };
+    const b = { valores: [0, 1], rotulos: ['B0', 'B1'] };
+    const q = { ...QUESTIONARIO, escalas: { a, b } };
+    const dimensao = { id: 'd', nome: 'D', sentido: 'maior-melhor', escala: 'a', itens: [] } as const;
 
-    expect(escalaDoItem(q, dimensao, { id: 'i1', texto: 'x' }).id).toBe('a');
-    expect(escalaDoItem(q, dimensao, { id: 'i2', texto: 'x', escala: 'b' }).id).toBe('b');
+    expect(escalaDoItem(q, dimensao, { id: 'i1', texto: 'x' })).toBe(a);
+    expect(escalaDoItem(q, dimensao, { id: 'i2', texto: 'x', escala: 'b' })).toBe(b);
   });
 
   it('escalaDoItem falha alto quando a escala não existe (definição inconsistente)', () => {
-    const dimensao = { id: 'd', nome: 'D', escala: 'nao-existe', itens: [] };
+    const dimensao = {
+      id: 'd',
+      nome: 'D',
+      sentido: 'maior-pior',
+      escala: 'nao-existe',
+      itens: [],
+    } as const;
     expect(() => escalaDoItem(QUESTIONARIO, dimensao, { id: 'i', texto: 'x' })).toThrow(
       /escala/i,
     );

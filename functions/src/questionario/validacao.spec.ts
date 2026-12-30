@@ -75,16 +75,14 @@ describe('validarRespostas', () => {
     const q: Questionario = {
       ...QUESTIONARIO,
       escalas: {
-        curta: { id: 'curta', opcoes: [{ valor: 0, rotulo: 'Não' }, { valor: 1, rotulo: 'Sim' }] },
-        longa: {
-          id: 'longa',
-          opcoes: [0, 1, 2, 3].map((valor) => ({ valor, rotulo: String(valor) })),
-        },
+        curta: { valores: [0, 1], rotulos: ['Não', 'Sim'] },
+        longa: { valores: [0, 1, 2, 3], rotulos: ['0', '1', '2', '3'] },
       },
       dimensoes: [
         {
           id: 'd',
           nome: 'D',
+          sentido: 'maior-melhor',
           escala: 'curta',
           itens: [
             { id: 'a', texto: 'A' },
