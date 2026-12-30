@@ -64,7 +64,7 @@ const REVELADA = 'Pintura revelada.';
         >
           Revelar a pintura
         </button>
-        <button type="button" class="botao-contorno" (click)="recomecar()">Recomeçar</button>
+        <button type="button" class="botao-contorno" (click)="recomecar(true)">Recomeçar</button>
         <output role="status" aria-live="polite" class="sr-only">{{ estado() }}</output>
       </div>
     </figure>
@@ -124,7 +124,11 @@ export class RevelacaoObra {
     this.concluir();
   }
 
-  recomecar(): void {
+  /**
+   * Cobre a obra de novo. `porAcaoDoUsuario` distingue o botão da montagem e do redimensionamento:
+   * só a ação do usuário anuncia "Pintura revelada." no status ao vivo.
+   */
+  recomecar(porAcaoDoUsuario = false): void {
     const { largura, altura } = this.medir();
     this.largura = largura;
     this.altura = altura;
@@ -141,7 +145,7 @@ export class RevelacaoObra {
     this.cobrir();
 
     if (this.menosMovimento) {
-      this.concluir();
+      this.concluir(porAcaoDoUsuario);
       return;
     }
     if (this.modoToque) this.revelarPelaRolagem();
@@ -232,10 +236,10 @@ export class RevelacaoObra {
     ctx.globalAlpha = 1;
   }
 
-  private concluir(): void {
+  private concluir(anunciar = true): void {
     if (this.revelada()) return;
     this.revelada.set(true);
-    this.estado.set(REVELADA);
+    if (anunciar) this.estado.set(REVELADA);
   }
 
   private contexto(): CanvasRenderingContext2D | null {
