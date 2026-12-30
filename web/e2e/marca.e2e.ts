@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 /** Proporção (largura / altura) do viewBox de cada arquivo da marca. */
 const PROPORCAO = {
   espiral: 328.93 / 296.28, // logo-voir.svg oficial
-  figuras: 200 / 200, // figuras-placeholder.svg (oficial pendente)
+  figuras: 463 / 446, // figuras-referencia.png (recorte do PNG de referência; SVG oficial pendente)
 } as const;
 
 const LARGURAS = [320, 360, 768, 1440] as const;
@@ -122,7 +122,7 @@ for (const largura of LARGURAS) {
         expect(medidas.length).toBeGreaterThanOrEqual(minimo);
         for (const m of medidas) {
           expect(m.src).toBe(
-            tipo === 'espiral' ? '/marca/logo-voir.svg' : '/marca/figuras-placeholder.svg',
+            tipo === 'espiral' ? '/marca/logo-voir.svg' : '/marca/figuras-referencia.png',
           );
           expect(m.largura).toBeGreaterThan(0);
           expect(m.altura).toBeGreaterThan(0);

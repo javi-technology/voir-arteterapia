@@ -21,6 +21,12 @@ function fontes(): string {
   ].join('\n');
 }
 
+/** Largura e altura do cabeçalho IHDR de um PNG. */
+const dimensoesPng = (png: Buffer) => ({
+  largura: png.readUInt32BE(16),
+  altura: png.readUInt32BE(20),
+});
+
 const atributo = (svg: string, nome: string) =>
   new RegExp(`<svg\\b[^>]*\\s${nome}="([^"]*)"`).exec(svg)?.[1];
 
@@ -39,11 +45,14 @@ describe('ativos da marca (SVG oficiais)', () => {
     expect(fontes()).not.toContain('espiral-placeholder');
   });
 
-  it('mantém as figuras placeholder (oficiais pendentes) com viewBox quadrado e sem alteração', () => {
-    const svg = ler('figuras-placeholder.svg');
+  it('serve as figuras recortadas do PNG de referência (463 x 446, RGBA) no lugar do placeholder', () => {
+    const png = ler('figuras-referencia.png');
 
-    expect(sha256(svg)).toBe('080baa306d1517229be8e9e5c6ad3503ef096dbbc516970a5a3c15c40503649e');
-    expect(atributo(svg.toString('utf8'), 'viewBox')).toBe('0 0 200 200');
+    expect(png.subarray(1, 4).toString('latin1')).toBe('PNG');
+    expect(dimensoesPng(png)).toEqual({ largura: 463, altura: 446 });
+    expect(png[25]).toBe(6); // tipo de cor RGBA: o fundo branco virou transparente
+    expect(existsSync(join(pastaMarca, 'figuras-placeholder.svg'))).toBe(false);
+    expect(fontes()).not.toContain('figuras-placeholder');
   });
 
   it('não deforma nem recorta a marca por CSS (sem mask com arquivo da marca, preserveAspectRatio none ou escala não uniforme)', () => {
@@ -69,17 +78,21 @@ describe('ativos da marca (SVG oficiais)', () => {
     ).toEqual([]);
   });
 
-  it('usa a espiral e as figuras como <img> com largura e altura na proporção do viewBox', () => {
+  it('usa a espiral e as figuras como <img> com largura e altura na proporção do arquivo', () => {
     const codigo = fontes();
     const imgs = [...codigo.matchAll(/<img\b[^>]*src="\/marca\/([^"]+)"[^>]*>/g)];
     const proporcao = (arquivo: string) => {
+      if (arquivo.endsWith('.png')) {
+        const { largura, altura } = dimensoesPng(ler(arquivo));
+        return largura / altura;
+      }
       const [, , w = 0, h = 1] = (atributo(ler(arquivo).toString('utf8'), 'viewBox') ?? '')
         .split(/\s+/)
         .map(Number);
       return w / h;
     };
 
-    expect(imgs.map((m) => m[1]).sort()).toEqual(['figuras-placeholder.svg', 'logo-voir.svg']);
+    expect(imgs.map((m) => m[1]).sort()).toEqual(['figuras-referencia.png', 'logo-voir.svg']);
     for (const [img, arquivo = ''] of imgs) {
       const w = Number(/\swidth="([\d.]+)"/.exec(img)?.[1]);
       const h = Number(/\sheight="([\d.]+)"/.exec(img)?.[1]);

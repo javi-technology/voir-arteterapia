@@ -230,7 +230,7 @@ describe('site institucional: placeholders e imagens', () => {
     expect(el.querySelectorAll('[data-placeholder]').length).toBeGreaterThanOrEqual(5);
   });
 
-  it('usa a espiral oficial e o placeholder das figuras (oficiais pendentes), fáceis de trocar', async () => {
+  it('usa a espiral oficial e as figuras recortadas da referência (SVG oficial pendente), fáceis de trocar', async () => {
     const el = await render();
     const fontes = [...el.querySelectorAll('img')].map((img) => img.getAttribute('src') ?? '');
 
@@ -238,8 +238,8 @@ describe('site institucional: placeholders e imagens', () => {
       el.querySelectorAll('app-espiral').length,
     );
     expect(el.querySelectorAll('app-espiral').length).toBeGreaterThan(0);
-    expect(fontes).toContain('/marca/figuras-placeholder.svg');
-    ['logo-voir.svg', 'figuras-placeholder.svg'].forEach((arquivo) => {
+    expect(fontes).toContain('/marca/figuras-referencia.png');
+    ['logo-voir.svg', 'figuras-referencia.png'].forEach((arquivo) => {
       expect(existsSync(resolve(__dirname, '../../public/marca', arquivo))).toBe(true);
     });
   });
@@ -310,7 +310,7 @@ describe('site institucional: alinhamento e figuras', () => {
         /(?:^|\s)pb-\[(\d+)px\]/.exec(figuras.parentElement?.className ?? '')?.[1] ?? 0,
       );
 
-      // Figuras quadradas, a 10 px da borda de baixo, mais um respiro de 8 px acima delas.
+      // Figuras um pouco mais largas que altas, a 10 px da borda de baixo, mais um respiro de 8 px acima delas.
       expect(reserva).toBeGreaterThanOrEqual(largura + 10 + 8);
     });
   });
