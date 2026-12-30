@@ -5,7 +5,12 @@ import { provideRouter, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { authInterceptor } from './auth.interceptor';
 import { AuthService } from './auth.service';
-import { ADMIN_PROVEDOR, ProvedorAuthFalso, provideProvedorAuthFalso } from './provedor-auth-falso';
+import {
+  ADMIN_PROVEDOR,
+  EMPRESA_A_PROVEDOR,
+  ProvedorAuthFalso,
+  provideProvedorAuthFalso,
+} from './provedor-auth-falso';
 
 function montar() {
   TestBed.configureTestingModule({
@@ -203,5 +208,92 @@ describe('authInterceptor: falhas de sessão (I1)', () => {
 
     expect(provedor.saidas).toBe(1);
     expect(navegar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('authInterceptor: respostas atrasadas de uma sessão anterior', () => {
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('401 tardio da conta A depois de trocar para a conta B mantém a sessão B e não redireciona', async () => {
+    const { http, controle, provedor, router } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const resposta = firstValueFrom(http.get('/api/admin/contas'));
+    await esperar();
+    provedor.emitir(EMPRESA_A_PROVEDOR);
+    controle
+      .expectOne('/api/admin/contas')
+      .flush({ erro: 'token_invalido' }, { status: 401, statusText: 'Unauthorized' });
+    await expect(resposta).rejects.toMatchObject({ status: 401 });
+    await esperar();
+
+    const auth = TestBed.inject(AuthService);
+    expect(provedor.saidas).toBe(0);
+    expect(auth.usuario()?.uid).toBe('uid-a');
+    expect(auth.estado()).toBe('autenticado');
+    expect(navegar).not.toHaveBeenCalled();
+  });
+
+  it('401 tardio de um login anterior da mesma conta (saiu e entrou de novo) também é ignorado', async () => {
+    const { http, controle, provedor, router } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const resposta = firstValueFrom(http.get('/api/admin/contas'));
+    await esperar();
+    provedor.emitir(null);
+    provedor.emitir(ADMIN_PROVEDOR);
+    controle.expectOne('/api/admin/contas').flush({}, { status: 401, statusText: 'Unauthorized' });
+    await expect(resposta).rejects.toMatchObject({ status: 401 });
+    await esperar();
+
+    expect(provedor.saidas).toBe(0);
+    expect(TestBed.inject(AuthService).estado()).toBe('autenticado');
+    expect(navegar).not.toHaveBeenCalled();
+  });
+
+  it('erro tardio ao obter o token da sessão anterior é ignorado', async () => {
+    const { http, controle, provedor, router } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    let falhar: (erro: unknown) => void = () => undefined;
+    provedor.obterToken = () =>
+      new Promise<string | null>((_resolver, rejeitar) => {
+        falhar = rejeitar;
+      });
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const resposta = firstValueFrom(http.get('/api/admin/contas'));
+    await esperar();
+    provedor.emitir(EMPRESA_A_PROVEDOR);
+    falhar(new Error('auth/user-token-expired'));
+    await expect(resposta).rejects.toThrow();
+    await esperar();
+
+    controle.expectNone('/api/admin/contas');
+    expect(provedor.saidas).toBe(0);
+    expect(TestBed.inject(AuthService).usuario()?.uid).toBe('uid-a');
+    expect(navegar).not.toHaveBeenCalled();
+  });
+
+  it('401 da sessão atual (depois de uma troca) continua encerrando e redirecionando uma vez', async () => {
+    const { http, controle, provedor, router } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.emitir(EMPRESA_A_PROVEDOR);
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const resposta = firstValueFrom(http.get('/api/empresa/x'));
+    await esperar();
+    controle.expectOne('/api/empresa/x').flush({}, { status: 401, statusText: 'Unauthorized' });
+    await expect(resposta).rejects.toMatchObject({ status: 401 });
+    await esperar();
+
+    expect(provedor.saidas).toBe(1);
+    expect(navegar).toHaveBeenCalledTimes(1);
+    expect(navegar).toHaveBeenCalledWith(['/sistema/entrar'], {
+      queryParams: { motivo: 'sessao-expirada' },
+    });
   });
 });

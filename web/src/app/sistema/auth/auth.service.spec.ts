@@ -142,3 +142,34 @@ describe('AuthService: entrar e sair', () => {
     expect(await auth.token()).toBe('id-token-teste');
   });
 });
+
+describe('AuthService: geração da sessão', () => {
+  it('não muda na renovação do token da mesma conta e muda na troca, na saída e no novo login', () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    const inicial = auth.geracaoSessao();
+
+    provedor.emitir({ ...ADMIN_PROVEDOR });
+    expect(auth.geracaoSessao()).toBe(inicial);
+
+    provedor.emitir(EMPRESA_A_PROVEDOR);
+    const trocada = auth.geracaoSessao();
+    expect(trocada).not.toBe(inicial);
+
+    provedor.emitir(null);
+    provedor.emitir(EMPRESA_A_PROVEDOR);
+    expect(auth.geracaoSessao()).not.toBe(trocada);
+  });
+
+  it('expirarSessao com a geração de uma sessão anterior não faz nada', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    const antiga = auth.geracaoSessao();
+    provedor.emitir(EMPRESA_A_PROVEDOR);
+
+    await expect(auth.expirarSessao(antiga)).resolves.toBe(false);
+    expect(provedor.saidas).toBe(0);
+    await expect(auth.expirarSessao(auth.geracaoSessao())).resolves.toBe(true);
+    expect(provedor.saidas).toBe(1);
+  });
+});

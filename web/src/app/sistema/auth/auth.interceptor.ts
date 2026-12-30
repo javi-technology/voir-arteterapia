@@ -18,9 +18,12 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   if (!ehApi(req.url)) return next(req);
   const auth = inject(AuthService);
   const router = inject(Router);
-  /** Só age com sessão ativa (não sobrescreve ?motivo=saiu) e uma vez por expiração. */
+  // Sessão em que a requisição começou: 401 ou erro de token de uma sessão anterior
+  // (troca de conta, saiu e entrou) não pode encerrar a sessão atual.
+  const geracao = auth.geracaoSessao();
+  /** Só age com a mesma sessão ativa (não sobrescreve ?motivo=saiu) e uma vez por expiração. */
   const expirar = (): void => {
-    void auth.expirarSessao().then((expirou) => {
+    void auth.expirarSessao(geracao).then((expirou) => {
       if (expirou) {
         void router.navigate(['/sistema/entrar'], { queryParams: { motivo: 'sessao-expirada' } });
       }
