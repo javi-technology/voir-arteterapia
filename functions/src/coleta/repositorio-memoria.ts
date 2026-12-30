@@ -1,6 +1,7 @@
+import { idSeguro } from './id';
 import type { RepositorioColeta, ReferenciaColeta, RespostaAnonima } from './repositorio';
 import type { Semente } from './repositorio.contrato';
-import type { EstadoColeta } from './situacao';
+import { aceitaResposta, motivoParaNaoAbrir, type EstadoColeta } from './situacao';
 
 export interface RepositorioColetaMemoria extends RepositorioColeta {
   respostas(empresaId: string, projetoId: string): RespostaAnonima[];
@@ -10,21 +11,36 @@ export interface RepositorioColetaMemoria extends RepositorioColeta {
 export function criarRepositorioColetaMemoria(semente: Semente): RepositorioColetaMemoria {
   const { empresas, projetos } = structuredClone(semente);
   const coletas = new Map<string, ReferenciaColeta>();
+  // Como no Firestore, projeto da semente que já tem link tem o seu `coletas/{token}`.
+  for (const [empresaId, doEmpresa] of Object.entries(projetos)) {
+    for (const [projetoId, p] of Object.entries(doEmpresa)) {
+      if (p.coleta) coletas.set(p.coleta.token, { empresaId, projetoId });
+    }
+  }
   const respostas = new Map<string, RespostaAnonima[]>();
   const chave = (e: string, p: string) => `${e}/${p}`;
-  const projeto = (e: string, p: string) => projetos[e]?.[p] ?? null;
+  const projeto = (e: string, p: string) =>
+    idSeguro(e) && idSeguro(p) ? (projetos[e]?.[p] ?? null) : null;
+  const empresa = (e: string) => (idSeguro(e) ? (empresas[e] ?? null) : null);
 
   return {
     obterProjeto: (e, p) => Promise.resolve(structuredClone(projeto(e, p))),
-    obterEmpresa: (e) => Promise.resolve(structuredClone(empresas[e] ?? null)),
+    obterEmpresa: (e) => Promise.resolve(structuredClone(empresa(e))),
     resolverToken: (token) => Promise.resolve(coletas.get(token) ?? null),
-    abrirColeta(e, p, tokenNovo) {
+    abrirColeta(e, p, tokenNovo, agora) {
       const atual = projeto(e, p);
-      if (!atual) return Promise.reject(new Error('projeto inexistente'));
+      const motivo = motivoParaNaoAbrir(atual, empresa(e), agora);
+      if (motivo || !atual) {
+        return Promise.resolve({ ok: false, erro: motivo ?? 'projeto_nao_encontrado' });
+      }
       const token = atual.coleta?.token ?? tokenNovo;
       coletas.set(token, { empresaId: e, projetoId: p });
       atual.coleta = { token, aberta: true };
-      return Promise.resolve({ ...atual.coleta });
+      return Promise.resolve({
+        ok: true,
+        coleta: { ...atual.coleta },
+        projeto: structuredClone(atual),
+      });
     },
     encerrarColeta(e, p) {
       const atual = projeto(e, p);
@@ -32,11 +48,14 @@ export function criarRepositorioColetaMemoria(semente: Semente): RepositorioCole
       atual.coleta = { ...atual.coleta, aberta: false };
       return Promise.resolve<EstadoColeta>({ ...atual.coleta });
     },
-    registrarResposta(e, p, resposta) {
+    registrarResposta({ empresaId: e, projetoId: p, token }, resposta, agora) {
+      if (!aceitaResposta(projeto(e, p), empresa(e), token, agora)) return Promise.resolve(false);
+      // Só os três campos do contrato, como o Firestore.
+      const { respostas: valores, dia, versaoQuestionario } = resposta;
       const lista = respostas.get(chave(e, p)) ?? [];
-      lista.push(structuredClone(resposta));
+      lista.push(structuredClone({ respostas: valores, dia, versaoQuestionario }));
       respostas.set(chave(e, p), lista);
-      return Promise.resolve();
+      return Promise.resolve(true);
     },
     respostas: (e, p) => structuredClone(respostas.get(chave(e, p)) ?? []),
   };

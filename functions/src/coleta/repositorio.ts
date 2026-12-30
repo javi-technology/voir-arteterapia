@@ -22,14 +22,39 @@ export interface RespostaAnonima {
   versaoQuestionario: string;
 }
 
-/** Acesso a dados da coleta. A `api` usa o Firestore (Admin SDK); os testes, a memória. */
+/** Para onde vai uma resposta: o projeto do link e o token usado pelo respondente. */
+export interface AlvoResposta extends ReferenciaColeta {
+  token: string;
+}
+
+export type ErroAbrir = 'projeto_nao_encontrado' | 'empresa_inativa' | 'projeto_encerrado';
+
+export type ResultadoAbrir =
+  { ok: true; coleta: EstadoColeta; projeto: ProjetoColeta } | { ok: false; erro: ErroAbrir };
+
+/**
+ * Acesso a dados da coleta. A `api` usa o Firestore (Admin SDK); os testes, a memória.
+ * IDs fora do formato de segmento único (`idSeguro`) contam como inexistentes.
+ */
 export interface RepositorioColeta {
   obterProjeto(empresaId: string, projetoId: string): Promise<ProjetoColeta | null>;
   obterEmpresa(empresaId: string): Promise<EmpresaColeta | null>;
   resolverToken(token: string): Promise<ReferenciaColeta | null>;
-  /** Abre a coleta. Reaproveita o token existente; só usa `tokenNovo` na primeira vez. */
-  abrirColeta(empresaId: string, projetoId: string, tokenNovo: string): Promise<EstadoColeta>;
+  /**
+   * Abre a coleta, conferindo empresa ativa e projeto não encerrado na mesma transação.
+   * Reaproveita o token existente; só usa `tokenNovo` na primeira vez.
+   */
+  abrirColeta(
+    empresaId: string,
+    projetoId: string,
+    tokenNovo: string,
+    agora: Date,
+  ): Promise<ResultadoAbrir>;
   /** Fecha a coleta mantendo o token. Devolve null se o projeto ainda não tem link. */
   encerrarColeta(empresaId: string, projetoId: string): Promise<EstadoColeta | null>;
-  registrarResposta(empresaId: string, projetoId: string, resposta: RespostaAnonima): Promise<void>;
+  /**
+   * Grava a resposta só se, na mesma transação, a coleta ainda aceita respostas (link aberto
+   * com este token, empresa ativa, projeto em coleta). Devolve se gravou.
+   */
+  registrarResposta(alvo: AlvoResposta, resposta: RespostaAnonima, agora: Date): Promise<boolean>;
 }

@@ -1,6 +1,12 @@
 import type { DocumentData, Firestore } from 'firebase-admin/firestore';
+import { idSeguro } from './id';
 import type { EmpresaColeta, RepositorioColeta, ReferenciaColeta } from './repositorio';
-import type { EstadoColeta, ProjetoColeta } from './situacao';
+import {
+  aceitaResposta,
+  motivoParaNaoAbrir,
+  type EstadoColeta,
+  type ProjetoColeta,
+} from './situacao';
 
 function lerColeta(dados: DocumentData): EstadoColeta | undefined {
   const coleta = dados['coleta'] as Partial<EstadoColeta> | undefined;
@@ -8,7 +14,8 @@ function lerColeta(dados: DocumentData): EstadoColeta | undefined {
   return { token: coleta.token, aberta: coleta.aberta === true };
 }
 
-function lerProjeto(dados: DocumentData): ProjetoColeta {
+function lerProjeto(dados: DocumentData | undefined): ProjetoColeta | null {
+  if (!dados) return null;
   const coleta = lerColeta(dados);
   return {
     nome: String(dados['nome']),
@@ -19,28 +26,30 @@ function lerProjeto(dados: DocumentData): ProjetoColeta {
   };
 }
 
+function lerEmpresa(dados: DocumentData | undefined): EmpresaColeta | null {
+  if (!dados) return null;
+  return { nomeFantasia: String(dados['nomeFantasia']), ativa: dados['ativa'] !== false };
+}
+
 /**
  * Repositório da coleta no Firestore (Admin SDK). Caminhos do contrato: `coletas/{token}`,
  * `empresas/{e}`, `empresas/{e}/projetos/{p}` (campo `coleta`) e `.../respostas/{auto}`.
+ * IDs fora do formato de segmento único nunca viram caminho: contam como inexistentes.
  */
 export function criarRepositorioColetaFirestore(obterDb: () => Firestore): RepositorioColeta {
   const projetoRef = (e: string, p: string) => obterDb().doc(`empresas/${e}/projetos/${p}`);
+  const empresaRef = (e: string) => obterDb().doc(`empresas/${e}`);
+  const validos = (...ids: string[]) => ids.every(idSeguro);
 
   return {
     async obterProjeto(e, p) {
-      const snap = await projetoRef(e, p).get();
-      const dados = snap.data();
-      return dados ? lerProjeto(dados) : null;
+      if (!validos(e, p)) return null;
+      return lerProjeto((await projetoRef(e, p).get()).data());
     },
 
     async obterEmpresa(e) {
-      const dados = (await obterDb().doc(`empresas/${e}`).get()).data();
-      if (!dados) return null;
-      const empresa: EmpresaColeta = {
-        nomeFantasia: String(dados['nomeFantasia']),
-        ativa: dados['ativa'] !== false,
-      };
-      return empresa;
+      if (!validos(e)) return null;
+      return lerEmpresa((await empresaRef(e).get()).data());
     },
 
     async resolverToken(token) {
@@ -55,24 +64,29 @@ export function criarRepositorioColetaFirestore(obterDb: () => Firestore): Repos
       return referencia;
     },
 
-    abrirColeta(e, p, tokenNovo) {
+    async abrirColeta(e, p, tokenNovo, agora) {
+      if (!validos(e, p)) return { ok: false, erro: 'projeto_nao_encontrado' };
       const db = obterDb();
       return db.runTransaction(async (tx) => {
-        const snap = await tx.get(projetoRef(e, p));
-        const dados = snap.data();
-        if (!dados) throw new Error('Projeto inexistente.');
-        const existente = lerColeta(dados);
+        const [projetoSnap, empresaSnap] = await tx.getAll(projetoRef(e, p), empresaRef(e));
+        const projeto = lerProjeto(projetoSnap?.data());
+        const motivo = motivoParaNaoAbrir(projeto, lerEmpresa(empresaSnap?.data()), agora);
+        if (motivo || !projeto) {
+          return { ok: false, erro: motivo ?? 'projeto_nao_encontrado' } as const;
+        }
+        const existente = projeto.coleta;
         const coleta: EstadoColeta = { token: existente?.token ?? tokenNovo, aberta: true };
         if (!existente) {
           const referencia: ReferenciaColeta = { empresaId: e, projetoId: p };
           tx.create(db.doc(`coletas/${coleta.token}`), referencia);
         }
         tx.update(projetoRef(e, p), { coleta });
-        return coleta;
+        return { ok: true, coleta, projeto: { ...projeto, coleta } } as const;
       });
     },
 
     encerrarColeta(e, p) {
+      if (!validos(e, p)) return Promise.resolve(null);
       return obterDb().runTransaction(async (tx) => {
         const snap = await tx.get(projetoRef(e, p));
         const existente = snap.exists ? lerColeta(snap.data() ?? {}) : undefined;
@@ -83,10 +97,24 @@ export function criarRepositorioColetaFirestore(obterDb: () => Firestore): Repos
       });
     },
 
-    async registrarResposta(e, p, resposta) {
+    async registrarResposta({ empresaId: e, projetoId: p, token }, resposta, agora) {
+      if (!validos(e, p)) return false;
       // Só os três campos do contrato, mesmo que o objeto recebido traga outros.
       const { respostas, dia, versaoQuestionario } = resposta;
-      await projetoRef(e, p).collection('respostas').add({ respostas, dia, versaoQuestionario });
+      // Transação: se o admin encerrar o link, o projeto ou a empresa ao mesmo tempo, o Firestore
+      // repete a leitura e a resposta não entra. Envios simultâneos não disputam entre si (cada
+      // um cria um documento novo).
+      return obterDb().runTransaction(async (tx) => {
+        const [projetoSnap, empresaSnap] = await tx.getAll(projetoRef(e, p), empresaRef(e));
+        const projeto = lerProjeto(projetoSnap?.data());
+        if (!aceitaResposta(projeto, lerEmpresa(empresaSnap?.data()), token, agora)) return false;
+        tx.create(projetoRef(e, p).collection('respostas').doc(), {
+          respostas,
+          dia,
+          versaoQuestionario,
+        });
+        return true;
+      });
     },
   };
 }

@@ -10,7 +10,6 @@ import type { DependenciasApp } from '../dependencias';
 import { QUESTIONARIO } from '../questionario/definicao';
 import { validarRespostas } from '../questionario/validacao';
 import { diaEmSaoPaulo, situacaoColeta, type ProjetoColeta, type SituacaoColeta } from './situacao';
-import { situacaoProjeto } from '../dominio/situacao-projeto';
 import { MINIMO_RESPONDENTES } from './anonimato';
 import { FORMATO_TOKEN } from './token';
 import { idSeguro } from './id';
@@ -132,26 +131,19 @@ export function criarRotasColeta(deps: Deps): Router {
   });
 
   admin.post('/abrir', async (req, res) => {
-    const empresaId = parametro(req, 'empresaId');
-    const projetoId = parametro(req, 'projetoId');
-    const alvo = await carregar(empresaId, projetoId);
-    if (!alvo) {
-      erro(res, 404, 'projeto_nao_encontrado');
-      return;
-    }
-    // PENDENTE: empresa inativa não pode abrir coleta (regra a confirmar com o Vinicius).
-    if (!alvo.empresa.ativa) {
-      erro(res, 409, 'empresa_inativa');
-      return;
-    }
     const agora = deps.relogio();
-    const { projeto } = alvo;
-    if (situacaoProjeto(projeto, agora).situacao === 'encerrado') {
-      erro(res, 409, 'projeto_encerrado');
+    // Empresa ativa e projeto não encerrado são conferidos na transação (sem corrida).
+    const resultado = await repo.abrirColeta(
+      parametro(req, 'empresaId'),
+      parametro(req, 'projetoId'),
+      deps.gerarToken(),
+      agora,
+    );
+    if (!resultado.ok) {
+      erro(res, resultado.erro === 'projeto_nao_encontrado' ? 404 : 409, resultado.erro);
       return;
     }
-    const coleta = await repo.abrirColeta(empresaId, projetoId, deps.gerarToken());
-    res.json(visao({ ...projeto, coleta }, true, agora));
+    res.json(visao(resultado.projeto, true, agora));
   });
 
   admin.post('/encerrar', async (req, res) => {
@@ -246,11 +238,21 @@ export function criarRotasColeta(deps: Deps): Router {
         .json(Object.fromEntries(Object.entries(validacao).filter(([k]) => k !== 'ok')));
       return;
     }
-    await repo.registrarResposta(alvo.empresaId, alvo.projetoId, {
-      respostas: validacao.respostas,
-      dia: diaEmSaoPaulo(deps.relogio()),
-      versaoQuestionario: QUESTIONARIO.versao,
-    });
+    const agora = deps.relogio();
+    // A coleta é conferida de novo na transação da gravação: se fechou no meio, nada é gravado.
+    const gravou = await repo.registrarResposta(
+      { empresaId: alvo.empresaId, projetoId: alvo.projetoId, token: parametro(req, 'token') },
+      {
+        respostas: validacao.respostas,
+        dia: diaEmSaoPaulo(agora),
+        versaoQuestionario: QUESTIONARIO.versao,
+      },
+      agora,
+    );
+    if (!gravou) {
+      erro(res, 410, 'coleta_encerrada');
+      return;
+    }
     res.status(201).json({ ok: true });
   });
 
