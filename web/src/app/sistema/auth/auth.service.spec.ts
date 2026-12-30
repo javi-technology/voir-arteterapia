@@ -173,3 +173,124 @@ describe('AuthService: geração da sessão', () => {
     expect(provedor.saidas).toBe(1);
   });
 });
+
+describe('AuthService: nova sessão durante uma saída ainda em voo', () => {
+  /** provedor.sair() fica pendente até o teste concluir ou falhar. */
+  function sairPendente(provedor: ProvedorAuthFalso) {
+    const controle = {
+      concluir: () => undefined as void,
+      falhar: (_e: unknown) => undefined as void,
+    };
+    provedor.sair = () => {
+      provedor.saidas++;
+      return new Promise<void>((resolver, rejeitar) => {
+        controle.concluir = () => {
+          resolver();
+        };
+        controle.falhar = (erro) => {
+          rejeitar(erro);
+        };
+      });
+    };
+    return controle;
+  }
+
+  const esperar = () => new Promise((r) => setTimeout(r, 0));
+
+  it.each(['resolve', 'rejeita'] as const)(
+    'login de B durante expirarSessao(A): quando o provedor.sair() %s, B continua e devolve false',
+    async (fim) => {
+      const { auth, provedor } = montar();
+      provedor.emitir(ADMIN_PROVEDOR);
+      const saida = sairPendente(provedor);
+
+      const expiracao = auth.expirarSessao(auth.geracaoSessao());
+      provedor.usuarioAoEntrar = EMPRESA_A_PROVEDOR;
+      await auth.entrar('rh@empresa-a.test', 'x');
+      await esperar(); // o aviso do provedor sobre B já chegou
+      if (fim === 'resolve') saida.concluir();
+      else saida.falhar(new Error('signOut falhou'));
+
+      await expect(expiracao).resolves.toBe(false);
+      expect(auth.usuario()?.uid).toBe('uid-a');
+      expect(auth.estado()).toBe('autenticado');
+    },
+  );
+
+  it.each(['resolve', 'rejeita'] as const)(
+    'B chega por outra aba durante expirarSessao(A): quando o provedor.sair() %s, B continua e devolve false',
+    async (fim) => {
+      const { auth, provedor } = montar();
+      provedor.emitir(ADMIN_PROVEDOR);
+      const saida = sairPendente(provedor);
+
+      const expiracao = auth.expirarSessao(auth.geracaoSessao());
+      provedor.emitir(EMPRESA_A_PROVEDOR);
+      if (fim === 'resolve') saida.concluir();
+      else saida.falhar(new Error('signOut falhou'));
+
+      await expect(expiracao).resolves.toBe(false);
+      expect(auth.usuario()?.uid).toBe('uid-a');
+      expect(auth.estado()).toBe('autenticado');
+    },
+  );
+
+  it('sem nova sessão, expirarSessao com o provedor.sair() falhando ainda encerra e devolve true', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    const saida = sairPendente(provedor);
+
+    const expiracao = auth.expirarSessao(auth.geracaoSessao());
+    saida.falhar(new Error('signOut falhou'));
+
+    await expect(expiracao).resolves.toBe(true);
+    expect(auth.usuario()).toBeNull();
+    expect(auth.estado()).toBe('anonimo');
+  });
+
+  it('login de B durante sair() de A: quando o provedor.sair() resolve, B continua', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    const saida = sairPendente(provedor);
+
+    const saindo = auth.sair();
+    provedor.usuarioAoEntrar = EMPRESA_A_PROVEDOR;
+    await auth.entrar('rh@empresa-a.test', 'x');
+    await esperar(); // o aviso do provedor sobre B já chegou
+    saida.concluir();
+    await saindo;
+
+    expect(auth.usuario()?.uid).toBe('uid-a');
+    expect(auth.estado()).toBe('autenticado');
+  });
+
+  it('B chega por outra aba durante sair() de A: quando o provedor.sair() rejeita, o erro sobe e B continua', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    const saida = sairPendente(provedor);
+
+    const saindo = auth.sair();
+    provedor.emitir(EMPRESA_A_PROVEDOR);
+    saida.falhar(new Error('signOut falhou'));
+
+    await expect(saindo).rejects.toThrow('signOut falhou');
+    expect(auth.usuario()?.uid).toBe('uid-a');
+    expect(auth.estado()).toBe('autenticado');
+  });
+
+  it('expirarSessao libera a trava depois de terminar (uma nova expiração funciona)', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    const saida = sairPendente(provedor);
+    const primeira = auth.expirarSessao(auth.geracaoSessao());
+    provedor.emitir(EMPRESA_A_PROVEDOR);
+    saida.falhar(new Error('x'));
+    await primeira;
+
+    const segunda = auth.expirarSessao(auth.geracaoSessao());
+    saida.concluir();
+
+    await expect(segunda).resolves.toBe(true);
+    expect(auth.usuario()).toBeNull();
+  });
+});

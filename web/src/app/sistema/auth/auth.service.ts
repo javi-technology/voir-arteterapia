@@ -114,24 +114,31 @@ export class AuthService {
    * Encerra a sessão por expiração (401 da api ou falha ao renovar o token). Devolve `false`
    * sem fazer nada se não há sessão ativa, se outra expiração já está em curso ou se
    * `geracao` (a sessão em que a requisição começou) não é mais a atual. Mesmo se o provedor
-   * falhar ao sair, a sessão local fica encerrada (falha fechada).
+   * falhar ao sair, a sessão local fica encerrada (falha fechada), a menos que uma nova sessão
+   * tenha entrado enquanto o provedor saía: essa é preservada e o retorno é `false`.
    */
   async expirarSessao(geracao?: number): Promise<boolean> {
     if (!this.usuario() || this.expirando) return false;
     if (geracao !== undefined && geracao !== this.geracao) return false;
+    const alvo = this.geracao;
     this.expirando = true;
-    await this.sair()
+    await this.provedor
+      .sair()
       .catch(() => undefined)
       .finally(() => {
-        this.definirUsuario(null);
-        this.estado.set('anonimo');
         this.expirando = false;
       });
+    if (this.geracao !== alvo && this.usuario()) return false;
+    this.definirUsuario(null);
+    this.estado.set('anonimo');
     return true;
   }
 
+  /** Sai; se outra sessão entrou enquanto o provedor saía, ela é preservada. */
   async sair(): Promise<void> {
+    const alvo = this.geracao;
     await this.provedor.sair();
+    if (this.geracao !== alvo) return;
     this.definirUsuario(null);
     this.estado.set('anonimo');
   }
