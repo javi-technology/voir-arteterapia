@@ -12,7 +12,7 @@ import { validarRespostas } from '../questionario/validacao';
 import { diaEmSaoPaulo, situacaoColeta, type ProjetoColeta, type SituacaoColeta } from './situacao';
 import { MINIMO_RESPONDENTES } from './anonimato';
 import { FORMATO_TOKEN } from './token';
-import { idSeguro } from './id';
+import { idDocumentoValido } from '../dominio/validacao';
 
 type Deps = Pick<DependenciasApp, 'verificador' | 'relogio' | 'repositorioColeta' | 'gerarToken'>;
 
@@ -114,7 +114,10 @@ export function criarRotasColeta(deps: Deps): Router {
   const admin = Router({ mergeParams: true });
   admin.use(autenticado, exigirPapel('admin'), (req, res, next) => {
     // IDs fora do formato nunca chegam ao Firestore (evita caminhos com `/`, `..` etc.).
-    if (!idSeguro(parametro(req, 'empresaId')) || !idSeguro(parametro(req, 'projetoId'))) {
+    if (
+      !idDocumentoValido(parametro(req, 'empresaId')) ||
+      !idDocumentoValido(parametro(req, 'projetoId'))
+    ) {
       erro(res, 404, 'projeto_nao_encontrado');
       return;
     }
@@ -177,7 +180,9 @@ export function criarRotasColeta(deps: Deps): Router {
       }
       const projetoId = parametro(req, 'projetoId');
       const alvo =
-        idSeguro(empresaId) && idSeguro(projetoId) && (await carregar(empresaId, projetoId));
+        idDocumentoValido(empresaId) &&
+        idDocumentoValido(projetoId) &&
+        (await carregar(empresaId, projetoId));
       if (!alvo) {
         erro(res, 404, 'projeto_nao_encontrado');
         return;

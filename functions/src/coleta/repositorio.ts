@@ -34,7 +34,7 @@ export type ResultadoAbrir =
 
 /**
  * Acesso a dados da coleta. A `api` usa o Firestore (Admin SDK); os testes, a memória.
- * IDs fora do formato de segmento único (`idSeguro`) contam como inexistentes.
+ * IDs fora do formato de segmento único (`idDocumentoValido`, da #3) contam como inexistentes.
  */
 export interface RepositorioColeta {
   obterProjeto(empresaId: string, projetoId: string): Promise<ProjetoColeta | null>;

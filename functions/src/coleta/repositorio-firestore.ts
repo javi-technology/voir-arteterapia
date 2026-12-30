@@ -1,5 +1,5 @@
 import type { DocumentData, Firestore } from 'firebase-admin/firestore';
-import { idSeguro } from './id';
+import { idDocumentoValido } from '../dominio/validacao';
 import type { EmpresaColeta, RepositorioColeta, ReferenciaColeta } from './repositorio';
 import {
   aceitaResposta,
@@ -39,7 +39,7 @@ function lerEmpresa(dados: DocumentData | undefined): EmpresaColeta | null {
 export function criarRepositorioColetaFirestore(obterDb: () => Firestore): RepositorioColeta {
   const projetoRef = (e: string, p: string) => obterDb().doc(`empresas/${e}/projetos/${p}`);
   const empresaRef = (e: string) => obterDb().doc(`empresas/${e}`);
-  const validos = (...ids: string[]) => ids.every(idSeguro);
+  const validos = (...ids: string[]) => ids.every(idDocumentoValido);
 
   return {
     async obterProjeto(e, p) {

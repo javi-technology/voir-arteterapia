@@ -1,4 +1,4 @@
-import { idSeguro } from './id';
+import { idDocumentoValido } from '../dominio/validacao';
 import type { RepositorioColeta, ReferenciaColeta, RespostaAnonima } from './repositorio';
 import type { Semente } from './repositorio.contrato';
 import { aceitaResposta, motivoParaNaoAbrir, type EstadoColeta } from './situacao';
@@ -20,8 +20,8 @@ export function criarRepositorioColetaMemoria(semente: Semente): RepositorioCole
   const respostas = new Map<string, RespostaAnonima[]>();
   const chave = (e: string, p: string) => `${e}/${p}`;
   const projeto = (e: string, p: string) =>
-    idSeguro(e) && idSeguro(p) ? (projetos[e]?.[p] ?? null) : null;
-  const empresa = (e: string) => (idSeguro(e) ? (empresas[e] ?? null) : null);
+    idDocumentoValido(e) && idDocumentoValido(p) ? (projetos[e]?.[p] ?? null) : null;
+  const empresa = (e: string) => (idDocumentoValido(e) ? (empresas[e] ?? null) : null);
 
   return {
     obterProjeto: (e, p) => Promise.resolve(structuredClone(projeto(e, p))),
