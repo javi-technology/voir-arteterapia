@@ -1,25 +1,22 @@
-// STUB da issue #3: este arquivo pertence à issue #2 e será substituído pelo dela no merge.
-// Mantém só o contrato combinado (functions/src/auth/tipos.ts).
-
+// STUB da issue #3 com o contrato da #2: substituído pelo arquivo da #2 no merge.
+/** Papéis com login no sistema. Funcionários respondem o questionário sem login. */
 export type Papel = 'admin' | 'empresa';
 
-/** Usuário autenticado, derivado do ID token e das custom claims. */
+/** Usuário já verificado pela `api`, disponível em `req.usuario`. */
 export interface UsuarioAutenticado {
   uid: string;
   papel: Papel;
+  /** Presente (e obrigatório) só para o papel `empresa`. */
   empresaId?: string;
 }
 
-/** Verifica um ID token e devolve o usuário; rejeita quando o token é inválido. */
+/** Verifica um ID token do Firebase Auth e devolve o usuário com o papel das custom claims. */
 export interface VerificadorToken {
   verificar(token: string): Promise<UsuarioAutenticado>;
 }
 
-declare global {
-  // eslint-disable-next-line @typescript-eslint/no-namespace
-  namespace Express {
-    interface Request {
-      usuario?: UsuarioAutenticado;
-    }
+declare module 'express-serve-static-core' {
+  interface Request {
+    usuario?: UsuarioAutenticado;
   }
 }

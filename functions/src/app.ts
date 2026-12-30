@@ -10,7 +10,7 @@ import { rotasEmpresa } from './rotas/empresa';
  * As rotas atendem tanto em `/api/...` (rewrite do Firebase Hosting, que preserva o caminho)
  * quanto na raiz (chamada direta pela URL da função).
  */
-export function createApp(parciais?: Partial<DependenciasApp>): Express {
+export function createApp(parciais: Partial<DependenciasApp> = {}): Express {
   const deps = resolverDependencias(parciais);
   const app = express();
   app.disable('x-powered-by');
@@ -30,24 +30,22 @@ export function createApp(parciais?: Partial<DependenciasApp>): Express {
     res.status(404).json({ ok: false, error: 'not_found' });
   });
 
-  // O Express reconhece o tratador de erros pela aridade 4, por isso `_next` fica na assinatura.
-  const tratarErro: ErrorRequestHandler = (
-    err: { status?: number; type?: string },
-    _req,
-    res,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    _next,
-  ) => {
-    if (err.status === 400 || err.type === 'entity.parse.failed') {
-      res.status(400).json({ erro: 'json_invalido' });
+  // Erro inesperado: resposta genérica e log só com o tipo do erro (nada de dados pessoais).
+  // O Express reconhece o tratador de erros pela aridade 4.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const tratarErro: ErrorRequestHandler = (erro: unknown, _req, res, _next) => {
+    const status =
+      typeof erro === 'object' && erro !== null && 'status' in erro ? Number(erro.status) : 500;
+    if (status >= 400 && status < 500) {
+      res.status(status).json({ erro: 'requisicao_invalida' });
       return;
     }
-    if (err.status === 413) {
-      res.status(413).json({ erro: 'corpo_grande_demais' });
-      return;
-    }
-    // Sem dados da requisição no log: só o tipo do erro.
-    console.error('erro_interno', err instanceof Error ? err.name : 'desconhecido');
+    const codigo =
+      typeof erro === 'object' && erro !== null && 'code' in erro ? String(erro.code) : undefined;
+    console.error('erro_interno', {
+      tipo: erro instanceof Error ? erro.name : typeof erro,
+      codigo,
+    });
     res.status(500).json({ erro: 'erro_interno' });
   };
   app.use(tratarErro);
