@@ -1,4 +1,6 @@
 import express, { type Express, Router } from 'express';
+import { criarRotasColeta } from './coleta/rotas';
+import { resolverDependencias, type DependenciasApp } from './dependencias';
 
 /**
  * Aplicação HTTP única do backend. Toda rota HTTP do sistema entra aqui e é exposta pela
@@ -7,7 +9,8 @@ import express, { type Express, Router } from 'express';
  * As rotas atendem tanto em `/api/...` (rewrite do Firebase Hosting, que preserva o caminho)
  * quanto na raiz (chamada direta pela URL da função).
  */
-export function createApp(): Express {
+export function createApp(parciais: Partial<DependenciasApp> = {}): Express {
+  const deps = resolverDependencias(parciais);
   const app = express();
   app.disable('x-powered-by');
 
@@ -15,6 +18,7 @@ export function createApp(): Express {
   routes.get('/health', (_req, res) => {
     res.status(200).json({ ok: true });
   });
+  routes.use(criarRotasColeta(deps));
 
   app.use('/api', routes);
   app.use(routes);

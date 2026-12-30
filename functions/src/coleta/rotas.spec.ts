@@ -367,14 +367,15 @@ describe('rotas da coleta na api', () => {
     });
 
     it('projeto encerrado pelo status não aceita respostas (410)', async () => {
-      await abrirA();
       const encerrado = criarRepositorioColetaMemoria({
         ...SEMENTE,
         projetos: {
           ...SEMENTE.projetos,
           'empresa-a': {
             'projeto-a': {
-              ...SEMENTE.projetos['empresa-a']!['projeto-a']!,
+              nome: 'Clima 2027',
+              inicioColeta: '2027-03-01',
+              fimColeta: '2027-03-31',
               status: 'encerrado',
             },
           },
