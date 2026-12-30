@@ -53,7 +53,7 @@ describe('normalizarResposta', () => {
     expect(normalizarResposta(6, escala, false)).toBeNull();
     expect(normalizarResposta(2.5, escala, false)).toBeNull();
     expect(normalizarResposta(Number.NaN, escala, false)).toBeNull();
-    expect(normalizarResposta('3' as unknown as number, escala, false)).toBeNull();
+    expect(normalizarResposta('3', escala, false)).toBeNull();
   });
 });
 
