@@ -354,7 +354,7 @@ describe('limiar de anonimato e textos livres (caminhos de borda)', () => {
   function montarCom(respostas: RespostasIndividuais[]) {
     const fonte = criarFonte();
     const fonteRelatorio: FonteRelatorio = {
-      buscarProjeto: fonte.buscarProjeto,
+      buscarProjeto: (empresaId, projetoId) => fonte.buscarProjeto(empresaId, projetoId),
       listarRespostas: () => Promise.resolve(respostas),
     };
     return createApp({
