@@ -59,7 +59,7 @@ export function calcularRelatorio(
   const limiar = config.limiarMinimoRespondentes;
 
   if (totalRespondentes < limiar) {
-    return { status: 'bloqueado', totalRespondentes, limiarMinimo: limiar };
+    return { status: 'bloqueado', motivo: 'limiar', totalRespondentes, limiarMinimo: limiar };
   }
 
   const dimensoes = modelo.dimensoes.map((dimensao, indice): ResultadoDimensao => {

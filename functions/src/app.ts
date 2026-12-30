@@ -32,10 +32,12 @@ export function createApp(parciais: Partial<DependenciasApp> = {}): Express {
     res.status(200).json({ ok: true });
   });
   routes.use(rotasAuth(deps));
+  // Antes de /admin e /empresa da #3: o relatório tem as próprias checagens (no-store em toda
+  // resposta, sem_empresa e IDs de rota).
+  routes.use(criarRotasRelatorio(deps));
   routes.use(rotasAdminContas(deps));
   routes.use(rotasAdminEmpresas(deps));
   routes.use(rotasEmpresa(deps));
-  routes.use(criarRotasRelatorio(deps));
 
   app.use('/api', routes);
   app.use(routes);

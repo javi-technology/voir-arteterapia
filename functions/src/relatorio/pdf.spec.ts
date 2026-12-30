@@ -43,6 +43,7 @@ const base: Omit<RelatorioDoProjeto, 'resultado'> = {
     inicioColeta: '2026-03-01',
     fimColeta: '2026-03-31',
     status: 'encerrado',
+    situacao: 'encerrado',
   },
   questionario: { id: 'copsoq-ii-placeholder', versao: 'placeholder-1' },
   configuracao: {
@@ -124,7 +125,7 @@ describe('gerarPdfRelatorio', () => {
     await expect(
       gerarPdfRelatorio({
         ...base,
-        resultado: { status: 'bloqueado', totalRespondentes: 2, limiarMinimo: 5 },
+        resultado: { status: 'bloqueado', motivo: 'limiar', totalRespondentes: 2, limiarMinimo: 5 },
       }),
     ).rejects.toThrow('Relatório bloqueado');
   });
@@ -218,6 +219,41 @@ describe('PDF: ajustes do Ateliê', () => {
     const arvore = JSON.stringify(await (await documento.getPage(1)).getStructTree());
     expect(arvore).toContain('"role":"H1"');
     expect(arvore).toContain('"role":"P"');
+    await documento.cleanup();
+  });
+
+  it('não carrega nada do usuário logado nos metadados (só marca, projeto e empresa)', async () => {
+    const documento = await getDocument({ data: new Uint8Array(await gerarPdfRelatorio(LIBERADO)) })
+      .promise;
+
+    const { info } = (await documento.getMetadata()) as { info: Record<string, unknown> };
+    const campos = Object.keys(info).filter(
+      (campo) =>
+        ![
+          'PDFFormatVersion',
+          'Language',
+          'IsLinearized',
+          'IsAcroFormPresent',
+          'IsXFAPresent',
+          'IsCollectionPresent',
+          'IsSignaturesPresent',
+          'EncryptFilterName',
+        ].includes(campo),
+    );
+    expect(campos.sort()).toEqual([
+      'Author',
+      'CreationDate',
+      'Creator',
+      'Producer',
+      'Subject',
+      'Title',
+    ]);
+    expect(info['Author']).toBe('Voir arteterapia');
+    expect(info['Subject']).toBe('Resultados agregados e anônimos de Padaria Aurora');
+    expect(info['Creator']).toBe('PDFKit');
+    expect(info['Producer']).toBe('PDFKit');
+    // A função só recebe o relatório (sem usuário, uid, e-mail ou token).
+    expect(gerarPdfRelatorio.length).toBe(1);
     await documento.cleanup();
   });
 });

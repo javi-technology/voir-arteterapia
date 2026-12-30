@@ -1,3 +1,5 @@
+import type { SituacaoProjeto } from '../dominio/situacao-projeto';
+
 /** Tipos do relatório COPSOQ por projeto (issue #5). Só dados: o cálculo fica em calculo.ts. */
 
 /** Classificação de uma dimensão. */
@@ -64,8 +66,18 @@ export interface ResultadoDimensao {
   readonly respondentes: number;
 }
 
+/**
+ * Por que o relatório está bloqueado:
+ * - `limiar`: menos respondentes que o limiar de anonimato;
+ * - `coleta_em_andamento`: decidido pelo Vinicius, a empresa só vê o relatório com o projeto
+ *   encerrado (à mão ou com o prazo vencido). Recalcular a cada nova resposta durante a coleta
+ *   permitiria tirar as notas de uma pessoa pela diferença entre dois relatórios.
+ */
+export type MotivoBloqueio = 'limiar' | 'coleta_em_andamento';
+
 export interface RelatorioBloqueado {
   readonly status: 'bloqueado';
+  readonly motivo: MotivoBloqueio;
   readonly totalRespondentes: number;
   readonly limiarMinimo: number;
 }
@@ -89,6 +101,8 @@ export interface RelatorioDoProjeto {
     readonly inicioColeta: string;
     readonly fimColeta: string;
     readonly status: 'ativo' | 'encerrado';
+    /** Situação derivada pela regra da #3 (`situacaoProjeto`), no relógio da api. */
+    readonly situacao: SituacaoProjeto;
   };
   readonly questionario: { readonly id: string; readonly versao: string };
   readonly configuracao: ConfiguracaoRelatorio;

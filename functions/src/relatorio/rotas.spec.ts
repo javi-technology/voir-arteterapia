@@ -117,6 +117,7 @@ describe('GET relatório (JSON)', () => {
         inicioColeta: '2026-03-01',
         fimColeta: '2026-03-31',
         status: 'encerrado',
+        situacao: 'encerrado',
       },
       questionario: { id: 'q-teste', versao: 'v2' },
       configuracao: {
