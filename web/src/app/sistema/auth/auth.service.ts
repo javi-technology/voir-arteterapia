@@ -99,6 +99,10 @@ export class AuthService {
   private geracaoExpirando: number | null = null;
   /** Sessão (geração) que está saindo por pedido da pessoa (Sair). */
   private geracaoSaindo: number | null = null;
+  /** Geração da sessão mais recente que entrou (login, outra aba ou troca de conta). */
+  private geracaoUltimoLogin = 0;
+  /** Geração da última sessão encerrada pelo Sair (saída voluntária concluída). */
+  private ultimaSaidaVoluntaria = -1;
 
   /**
    * Número da sessão atual: muda a cada login, logout ou troca de conta (não muda na renovação
@@ -110,6 +114,7 @@ export class AuthService {
 
   private definirUsuario(usuario: UsuarioSessao | null): void {
     if ((usuario?.uid ?? null) !== (this.usuario()?.uid ?? null)) this.geracao++;
+    if (usuario) this.geracaoUltimoLogin = this.geracao;
     this.usuario.set(usuario);
   }
 
@@ -119,8 +124,10 @@ export class AuthService {
    * não é mais a atual, se a expiração desta mesma sessão já está em curso ou se a pessoa já
    * está saindo dela. A trava é por sessão: a expiração pendente de uma sessão anterior não
    * impede encerrar a atual. Mesmo se o provedor falhar ao sair, a sessão local fica encerrada
-   * (falha fechada), a menos que uma nova sessão tenha entrado enquanto o provedor saía: essa é
-   * preservada e o retorno é `false`.
+   * (falha fechada), a menos que, enquanto o provedor saía, uma sessão tenha entrado (login,
+   * outra aba) ou a pessoa tenha saído pelo Sair: esse evento já definiu o estado certo, que é
+   * preservado, e o retorno é `false` (sem aviso de sessão expirada por cima do "saiu"). A sessão
+   * ficar anônima por fora (o aviso `null` do próprio signOut ou outra aba saindo) não conta.
    */
   async expirarSessao(geracao?: number): Promise<boolean> {
     if (!this.usuario()) return false;
@@ -133,7 +140,8 @@ export class AuthService {
     } finally {
       if (this.geracaoExpirando === alvo) this.geracaoExpirando = null;
     }
-    if (this.geracao !== alvo && this.usuario()) return false;
+    // Quem entrou ou saiu pelo Sair depois que a expiração começou já definiu o estado certo.
+    if (this.geracaoUltimoLogin > alvo || this.ultimaSaidaVoluntaria >= alvo) return false;
     this.definirUsuario(null);
     this.estado.set('anonimo');
     return true;
@@ -148,6 +156,7 @@ export class AuthService {
     this.geracaoSaindo = alvo;
     try {
       await this.provedor.sair();
+      this.ultimaSaidaVoluntaria = Math.max(this.ultimaSaidaVoluntaria, alvo);
     } finally {
       if (this.geracaoSaindo === alvo) this.geracaoSaindo = null;
     }

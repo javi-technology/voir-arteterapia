@@ -387,3 +387,33 @@ describe('authInterceptor: sessão atual falhando enquanto uma saída anterior e
     expect(navegar).not.toHaveBeenCalled();
   });
 });
+
+describe('authInterceptor: logout voluntário de B durante a expiração de A (Lupa)', () => {
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('401 de A, B entra e sai pelo Sair, e só depois a saída de A conclui: não redireciona para sessão expirada', async () => {
+    const { http, controle, provedor, router } = montar();
+    const auth = TestBed.inject(AuthService);
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas(1); // só a saída de A fica pendente
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const resposta = firstValueFrom(http.get('/api/admin/contas'));
+    await esperar();
+    controle.expectOne('/api/admin/contas').flush({}, { status: 401, statusText: 'Unauthorized' });
+    await expect(resposta).rejects.toMatchObject({ status: 401 });
+    provedor.usuarioAoEntrar = EMPRESA_A_PROVEDOR;
+    await auth.entrar('rh@empresa-a.test', 'x');
+    await esperar();
+    await auth.sair(); // a casca leva a ?motivo=saiu
+    provedor.concluirSaida();
+    await esperar();
+
+    expect(auth.estado()).toBe('anonimo');
+    expect(navegar).not.toHaveBeenCalledWith(['/sistema/entrar'], {
+      queryParams: { motivo: 'sessao-expirada' },
+    });
+  });
+});
