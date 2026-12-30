@@ -7,16 +7,15 @@
  * Para trocar pelo oficial, basta substituir `QUESTIONARIO` mantendo os tipos e subir a `versao`.
  */
 
-export interface OpcaoEscala {
-  /** Valor gravado na resposta. Inteiro; as opções ficam em ordem crescente de valor. */
-  readonly valor: number;
-  readonly rotulo: string;
+export interface Escala {
+  /** Valores gravados na resposta: inteiros estritamente crescentes. */
+  readonly valores: readonly number[];
+  /** Um rótulo por valor, na mesma ordem. */
+  readonly rotulos: readonly string[];
 }
 
-export interface Escala {
-  readonly id: string;
-  readonly opcoes: readonly OpcaoEscala[];
-}
+/** Se um valor maior na dimensão é bom (ex.: apoio) ou ruim (ex.: exigência). */
+export type SentidoDimensao = 'maior-melhor' | 'maior-pior';
 
 export interface Item {
   readonly id: string;
@@ -30,6 +29,7 @@ export interface Item {
 export interface Dimensao {
   readonly id: string;
   readonly nome: string;
+  readonly sentido: SentidoDimensao;
   /** Escala padrão dos itens desta dimensão. */
   readonly escala: string;
   readonly itens: readonly Item[];
@@ -56,30 +56,19 @@ export const QUESTIONARIO: Questionario = {
     'Responda pensando nas últimas quatro semanas de trabalho. Não há respostas certas ou erradas.',
   escalas: {
     frequencia: {
-      id: 'frequencia',
-      opcoes: [
-        { valor: 0, rotulo: 'Nunca' },
-        { valor: 1, rotulo: 'Raramente' },
-        { valor: 2, rotulo: 'Às vezes' },
-        { valor: 3, rotulo: 'Frequentemente' },
-        { valor: 4, rotulo: 'Sempre' },
-      ],
+      valores: [0, 1, 2, 3, 4],
+      rotulos: ['Nunca', 'Raramente', 'Às vezes', 'Frequentemente', 'Sempre'],
     },
     intensidade: {
-      id: 'intensidade',
-      opcoes: [
-        { valor: 0, rotulo: 'Nada' },
-        { valor: 1, rotulo: 'Pouco' },
-        { valor: 2, rotulo: 'Moderadamente' },
-        { valor: 3, rotulo: 'Bastante' },
-        { valor: 4, rotulo: 'Muito' },
-      ],
+      valores: [0, 1, 2, 3, 4],
+      rotulos: ['Nada', 'Pouco', 'Moderadamente', 'Bastante', 'Muito'],
     },
   },
   dimensoes: [
     {
       id: 'exemplo-ritmo',
       nome: 'Ritmo de trabalho (exemplo)',
+      sentido: 'maior-pior',
       escala: 'frequencia',
       itens: [
         { id: 'ritmo-1', texto: 'Pergunta de exemplo 1 sobre o ritmo do seu trabalho.' },
@@ -89,6 +78,7 @@ export const QUESTIONARIO: Questionario = {
     {
       id: 'exemplo-apoio',
       nome: 'Apoio no trabalho (exemplo)',
+      sentido: 'maior-melhor',
       escala: 'frequencia',
       itens: [
         { id: 'apoio-1', texto: 'Pergunta de exemplo 1 sobre o apoio que você recebe.' },
@@ -98,6 +88,7 @@ export const QUESTIONARIO: Questionario = {
     {
       id: 'exemplo-bem-estar',
       nome: 'Bem-estar (exemplo)',
+      sentido: 'maior-melhor',
       escala: 'intensidade',
       itens: [
         { id: 'bem-estar-1', texto: 'Pergunta de exemplo 1 sobre o seu bem-estar.' },

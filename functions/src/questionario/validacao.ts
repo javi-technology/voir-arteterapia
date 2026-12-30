@@ -29,8 +29,7 @@ export function validarRespostas(questionario: Questionario, corpo: unknown): Re
   const valores = new Map<string, Set<number>>();
   for (const dimensao of questionario.dimensoes) {
     for (const item of dimensao.itens) {
-      const escala = escalaDoItem(questionario, dimensao, item);
-      valores.set(item.id, new Set(escala.opcoes.map((opcao) => opcao.valor)));
+      valores.set(item.id, new Set(escalaDoItem(questionario, dimensao, item).valores));
     }
   }
 
