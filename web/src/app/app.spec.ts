@@ -481,3 +481,23 @@ describe('issue 14: transição em curva suave (opção A)', () => {
     });
   });
 });
+
+describe('issue 14: refinos do Ateliê', () => {
+  it('equilibra as linhas do título do herói (text-balance), sem palavra sozinha no fim', async () => {
+    const el = await render();
+
+    expect(el.querySelector('app-heroi h1')?.className).toMatch(/\btext-balance\b/);
+  });
+
+  it('no desktop, as figuras da porta de pessoas crescem (116 px) com espaço reservado à direita', async () => {
+    const el = await render();
+    const figuras = el.querySelector('[data-layout="portas"] > div:nth-child(2) app-figuras');
+    const porta = figuras?.parentElement?.className ?? '';
+    const largura = Number(/\bdesktop:w-\[(\d+)px\]/.exec(figuras?.className ?? '')?.[1] ?? NaN);
+    const reserva = Number(/\bdesktop:pr-\[(\d+)px\]/.exec(porta)?.[1] ?? 0);
+
+    expect(figuras?.className).toMatch(/(?:^|\s)w-\[64px\]/);
+    expect(largura).toBe(116);
+    expect(reserva).toBeGreaterThanOrEqual(largura + 14 + 8);
+  });
+});
