@@ -124,7 +124,7 @@ for (const largura of [1440, 360]) {
       await page.getByRole('button', { name: 'Criar projeto' }).click();
 
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Escuta 2027');
-      await expect(page.getByRole('status')).toHaveText('Projeto criado.');
+      await expect(page.getByRole('status').first()).toHaveText('Projeto criado.');
       await expect(page.locator('[data-situacao]')).toContainText('Agendado');
       await semRolagemHorizontal(page);
       await print(page, '04c-admin-projeto-agendado');
@@ -147,7 +147,7 @@ for (const largura of [1440, 360]) {
 
       await page.getByRole('button', { name: 'Encerrar projeto' }).click();
       await page.getByRole('button', { name: 'Confirmar encerramento' }).click();
-      await expect(page.getByRole('status')).toHaveText('Projeto encerrado.');
+      await expect(page.getByRole('status').first()).toHaveText('Projeto encerrado.');
       await expect(page.getByText('Encerrado pela equipe')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Reabrir projeto' })).toBeFocused();
       await print(page, '04-admin-projeto-detalhe');
