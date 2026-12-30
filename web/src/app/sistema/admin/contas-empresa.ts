@@ -90,7 +90,7 @@ function mensagemDeErro(erro: unknown): string {
           </div>
           <p
             role="alert"
-            class="empty:hidden rounded-gota bg-vinho/10 px-4 py-3 font-bold text-vinho-escuro"
+            [class]="erro() ? 'rounded-gota bg-vinho/10 px-4 py-3 font-bold text-vinho-escuro' : ''"
           >
             {{ erro() }}
           </p>
@@ -99,7 +99,10 @@ function mensagemDeErro(erro: unknown): string {
       </section>
 
       <div class="flex min-w-0 flex-col gap-6">
-        <p role="status" class="empty:hidden rounded-gota bg-azul-claro px-4 py-3 text-tinta">
+        <p
+          role="status"
+          [class]="mensagem() ? 'rounded-gota bg-azul-claro px-4 py-3 text-tinta' : ''"
+        >
           {{ mensagem() }}
         </p>
 

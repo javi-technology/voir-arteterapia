@@ -272,3 +272,15 @@ describe('Entrar: foco, senha visível e ajuda', () => {
     );
   });
 });
+
+describe('Entrar: regiões de aviso vazias', () => {
+  it('alerta e status ficam no DOM (para anunciar) mas sem caixa visível enquanto vazios', async () => {
+    const { el } = await abrir();
+
+    for (const papel of ['alert', 'status']) {
+      const regiao = el.querySelector(`[role="${papel}"]`);
+      expect(regiao).not.toBeNull();
+      expect(regiao?.className).not.toMatch(/\bpx-4\b/);
+    }
+  });
+});

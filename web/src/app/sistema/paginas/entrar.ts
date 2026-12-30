@@ -64,7 +64,7 @@ function retornoSeguro(valor: string | null, area: string): string | null {
 
           <p
             role="status"
-            class="empty:hidden mt-5 rounded-gota bg-azul-claro px-4 py-3 text-tinta"
+            [class]="aviso() ? 'mt-5 rounded-gota bg-azul-claro px-4 py-3 text-tinta' : ''"
           >
             {{ aviso() }}
           </p>
@@ -122,7 +122,9 @@ function retornoSeguro(valor: string | null, area: string): string | null {
 
             <p
               role="alert"
-              class="empty:hidden rounded-gota bg-vinho/10 px-4 py-3 font-bold text-vinho-escuro"
+              [class]="
+                erro() ? 'rounded-gota bg-vinho/10 px-4 py-3 font-bold text-vinho-escuro' : ''
+              "
             >
               {{ erro() }}
             </p>
