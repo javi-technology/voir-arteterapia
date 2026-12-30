@@ -1,11 +1,24 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { obrigatorio, VALIDADORES_EMAIL } from '../validacao';
 import { firstValueFrom } from 'rxjs';
 import { EmpresasApi, type Empresa } from '../empresas/empresas.api';
-import { ContasApi, type ContaEmpresa } from './contas.api';
+import { FocoInicial, focarPrimeiroInvalido } from '../foco-inicial';
+import { ContasApi, type ContaEmpresa, type LinkSenha } from './contas.api';
+
+interface Confirmacao {
+  conta: ContaEmpresa;
+  origem: HTMLElement | null;
+}
 
 function mensagemDeErro(erro: unknown): string {
   if (erro instanceof HttpErrorResponse) {
@@ -26,7 +39,7 @@ function mensagemDeErro(erro: unknown): string {
  */
 @Component({
   selector: 'app-contas-empresa',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, FocoInicial],
   template: `
     <span class="rotulo text-verde-texto">Equipe Voir</span>
     <h1 class="titulo-secao text-tinta">Contas de acesso das empresas</h1>
@@ -82,7 +95,7 @@ function mensagemDeErro(erro: unknown): string {
           </div>
           <p
             role="alert"
-            class="empty:hidden rounded-gota bg-vinho/10 px-4 py-3 font-bold text-vinho-escuro"
+            [class]="erro() ? 'rounded-gota bg-vinho/10 px-4 py-3 font-bold text-vinho-escuro' : ''"
           >
             {{ erro() }}
           </p>
@@ -91,11 +104,14 @@ function mensagemDeErro(erro: unknown): string {
       </section>
 
       <div class="flex min-w-0 flex-col gap-6">
-        <p role="status" class="empty:hidden rounded-gota bg-azul-claro px-4 py-3 text-tinta">
+        <p
+          role="status"
+          [class]="mensagem() ? 'rounded-gota bg-azul-claro px-4 py-3 text-tinta' : ''"
+        >
           {{ mensagem() }}
         </p>
 
-        @if (link()) {
+        @if (link(); as atual) {
           <section
             aria-labelledby="link-titulo"
             class="rounded-folha-invertida border-2 border-verde px-6 py-6"
@@ -104,11 +120,27 @@ function mensagemDeErro(erro: unknown): string {
             <p class="mt-1 text-sm text-suave" data-pendente>
               O envio automático por e-mail ainda não está ativo: copie o link e envie à pessoa.
             </p>
+            <p id="link-senha-validade" class="mt-2 text-sm font-bold text-tinta">
+              Vale por {{ atual.validadeLinkHoras }}
+              {{ atual.validadeLinkHoras === 1 ? 'hora' : 'horas'
+              }}{{ atual.linkUsoUnico ? ' e só pode ser usado uma vez.' : '.' }}
+              Não compartilhe em grupos.
+            </p>
             <label for="link-senha" class="sr-only">Link de definição de senha</label>
             <div class="mt-3 flex flex-col gap-3 tablet:flex-row">
-              <input id="link-senha" class="campo min-w-0 flex-1" readonly [value]="link()" />
+              <input
+                id="link-senha"
+                class="campo min-w-0 flex-1 select-all"
+                readonly
+                aria-describedby="link-senha-validade"
+                [value]="atual.linkDefinicaoSenha"
+                (focus)="selecionar($event)"
+              />
               <button type="button" class="botao-contorno" (click)="copiar()">Copiar link</button>
             </div>
+            <p role="status" class="mt-2 min-h-6 text-sm font-bold text-verde-texto">
+              {{ copiado() }}
+            </p>
           </section>
         }
 
@@ -160,12 +192,14 @@ function mensagemDeErro(erro: unknown): string {
                         <div class="flex flex-wrap gap-2">
                           <button
                             type="button"
-                            class="botao-contorno"
+                            [class]="conta.ativa ? 'botao-risco' : 'botao-contorno'"
                             [attr.aria-label]="
                               (conta.ativa ? 'Desativar ' : 'Reativar ') + conta.email
                             "
                             [disabled]="ocupado()"
-                            (click)="alternar(conta)"
+                            (click)="
+                              conta.ativa ? pedirDesativacao(conta, $event) : alternar(conta)
+                            "
                           >
                             {{ conta.ativa ? 'Desativar' : 'Reativar' }}
                           </button>
@@ -189,6 +223,39 @@ function mensagemDeErro(erro: unknown): string {
         </section>
       </div>
     </div>
+
+    @if (confirmacao(); as pedido) {
+      <div class="fixed inset-0 z-50 flex items-center justify-center bg-tinta/55 p-5">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="desativar-titulo"
+          aria-describedby="desativar-descricao"
+          class="w-full max-w-[26rem] rounded-folha bg-creme-claro px-6 py-7 shadow-tela"
+          (keydown)="teclaNoDialogo($event)"
+        >
+          <h2 id="desativar-titulo" class="text-[1.4rem] wrap-anywhere">
+            Desativar {{ pedido.conta.email }}?
+          </h2>
+          <p id="desativar-descricao" class="mt-2 text-suave">
+            A pessoa perde o acesso agora. Pode reativar depois.
+          </p>
+          <div class="mt-6 flex flex-wrap justify-between gap-3">
+            <button
+              type="button"
+              class="botao-contorno"
+              appFocoInicial
+              (click)="fecharConfirmacao()"
+            >
+              Cancelar
+            </button>
+            <button type="button" class="btn btn-primario" (click)="confirmarDesativacao()">
+              Desativar
+            </button>
+          </div>
+        </div>
+      </div>
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -204,7 +271,10 @@ export class ContasEmpresa {
   protected readonly contas = signal<ContaEmpresa[]>([]);
   protected readonly carregando = signal(true);
   protected readonly ocupado = signal(false);
-  protected readonly link = signal('');
+  protected readonly link = signal<LinkSenha | null>(null);
+  protected readonly copiado = signal('');
+  protected readonly confirmacao = signal<Confirmacao | null>(null);
+  private readonly raiz = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly mensagem = signal('');
   protected readonly erro = signal('');
   private readonly tentou = signal(false);
@@ -250,12 +320,19 @@ export class ContasEmpresa {
   protected async criar(): Promise<void> {
     this.tentou.set(true);
     this.erro.set('');
-    if (this.form.invalid) return;
+    if (this.form.invalid) {
+      focarPrimeiroInvalido(
+        this.raiz,
+        ['conta-email', 'conta-empresa'],
+        [this.form.controls.email.invalid, this.form.controls.empresaId.invalid],
+      );
+      return;
+    }
     const { email, empresaId } = this.form.getRawValue();
     await this.executar(async () => {
       const criada = await firstValueFrom(this.api.criar({ email: email.trim(), empresaId }));
       this.contas.update((lista) => [...lista, criada.conta]);
-      this.link.set(criada.linkDefinicaoSenha);
+      this.mostrarLink(criada);
       this.mensagem.set(`Conta criada para ${criada.conta.email}. Envie o link abaixo à pessoa.`);
       this.form.reset();
       this.tentou.set(false);
@@ -276,18 +353,69 @@ export class ContasEmpresa {
 
   protected async novoLink(conta: ContaEmpresa): Promise<void> {
     await this.executar(async () => {
-      this.link.set(await firstValueFrom(this.api.gerarLink(conta.uid)));
+      this.mostrarLink(await firstValueFrom(this.api.gerarLink(conta.uid)));
       this.mensagem.set(`Novo link de senha gerado para ${conta.email}.`);
     });
   }
 
-  protected async copiar(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(this.link());
-      this.mensagem.set('Link copiado.');
-    } catch {
-      this.mensagem.set('Não deu para copiar automaticamente: selecione o link e copie.');
+  protected pedirDesativacao(conta: ContaEmpresa, evento: Event): void {
+    const origem = evento.currentTarget instanceof HTMLElement ? evento.currentTarget : null;
+    this.confirmacao.set({ conta, origem });
+  }
+
+  protected fecharConfirmacao(): void {
+    const origem = this.confirmacao()?.origem;
+    this.confirmacao.set(null);
+    origem?.focus();
+  }
+
+  protected async confirmarDesativacao(): Promise<void> {
+    const pedido = this.confirmacao();
+    if (!pedido) return;
+    this.fecharConfirmacao();
+    await this.alternar(pedido.conta);
+  }
+
+  /** Esc cancela; Tab e Shift+Tab ficam presos entre os botões do diálogo. */
+  protected teclaNoDialogo(evento: KeyboardEvent): void {
+    if (evento.key === 'Escape') {
+      evento.preventDefault();
+      this.fecharConfirmacao();
+      return;
     }
+    if (evento.key !== 'Tab') return;
+    const dialogo = evento.currentTarget as HTMLElement;
+    const botoes = [...dialogo.querySelectorAll<HTMLElement>('button')];
+    const primeiro = botoes[0];
+    const ultimo = botoes[botoes.length - 1];
+    if (!primeiro || !ultimo) return;
+    if (evento.shiftKey && document.activeElement === primeiro) {
+      evento.preventDefault();
+      ultimo.focus();
+    } else if (!evento.shiftKey && document.activeElement === ultimo) {
+      evento.preventDefault();
+      primeiro.focus();
+    }
+  }
+
+  protected selecionar(evento: Event): void {
+    if (evento.target instanceof HTMLInputElement) evento.target.select();
+  }
+
+  protected async copiar(): Promise<void> {
+    const atual = this.link();
+    if (!atual) return;
+    try {
+      await navigator.clipboard.writeText(atual.linkDefinicaoSenha);
+      this.copiado.set('Link copiado');
+    } catch {
+      this.copiado.set('Não deu para copiar automaticamente: selecione o link e copie.');
+    }
+  }
+
+  private mostrarLink(link: LinkSenha): void {
+    this.copiado.set('');
+    this.link.set(link);
   }
 
   private async executar(acao: () => Promise<void>): Promise<void> {

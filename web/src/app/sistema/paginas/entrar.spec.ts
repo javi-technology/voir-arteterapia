@@ -8,6 +8,7 @@ import {
   ProvedorAuthFalso,
   provideProvedorAuthFalso,
 } from '../auth/provedor-auth-falso';
+import { LINKS_PROVISORIOS } from '../../site/links';
 import { Entrar } from './entrar';
 
 async function abrir(url = '/sistema/entrar') {
@@ -202,5 +203,84 @@ describe('Entrar: avisos de sessão', () => {
     const { el } = await abrir();
 
     expect(texto(el.querySelector('[role="status"]'))).toBe('');
+  });
+});
+
+describe('Entrar: foco, senha visível e ajuda', () => {
+  it('em envio inválido, foca o primeiro campo inválido', async () => {
+    const { harness, el } = await abrir();
+
+    await preencherEEnviar(harness, el, 'sem-arroba', '');
+    expect(document.activeElement?.id).toBe('entrar-email');
+
+    await preencherEEnviar(harness, el, 'rh@empresa-a.test', '');
+    expect(document.activeElement?.id).toBe('entrar-senha');
+  });
+
+  it('a senha inválida aponta aria-describedby para a mensagem', async () => {
+    const { harness, el } = await abrir();
+
+    await preencherEEnviar(harness, el, 'rh@empresa-a.test', '');
+
+    const senha = el.querySelector('#entrar-senha');
+    expect(senha?.getAttribute('aria-invalid')).toBe('true');
+    expect(texto(el.querySelector(`#${String(senha?.getAttribute('aria-describedby'))}`))).toBe(
+      'Informe a senha.',
+    );
+  });
+
+  it('Mostrar senha alterna o tipo do campo e anuncia o estado com aria-pressed', async () => {
+    const { harness, el } = await abrir();
+    const botao = [...el.querySelectorAll('button')].find(
+      (b) => texto(b) === 'Mostrar senha',
+    ) as HTMLButtonElement;
+    const senha = el.querySelector<HTMLInputElement>('#entrar-senha');
+
+    expect(botao.type).toBe('button');
+    expect(botao.getAttribute('aria-pressed')).toBe('false');
+    expect(botao.getAttribute('aria-controls')).toBe('entrar-senha');
+    expect(botao.className).toMatch(/\bmin-h-11\b/);
+    expect(botao.className).toMatch(/\bmin-w-11\b/);
+
+    botao.click();
+    harness.detectChanges();
+    expect(botao.getAttribute('aria-pressed')).toBe('true');
+    expect(senha?.type).toBe('text');
+
+    botao.click();
+    harness.detectChanges();
+    expect(botao.getAttribute('aria-pressed')).toBe('false');
+    expect(senha?.type).toBe('password');
+  });
+
+  it('a ajuda de primeiro acesso leva ao WhatsApp da equipe (placeholder)', async () => {
+    const { el } = await abrir();
+
+    expect(texto(el)).toContain(
+      'Primeiro acesso ou esqueceu a senha? Fale com a equipe Voir pelo WhatsApp.',
+    );
+    const link = [...el.querySelectorAll('a')].find((a) => texto(a) === 'pelo WhatsApp');
+    expect(link?.getAttribute('href')).toBe(LINKS_PROVISORIOS.whatsapp);
+    expect(link?.hasAttribute('data-placeholder')).toBe(true);
+  });
+
+  it('a marca leva ao site institucional com rótulo acessível', async () => {
+    const { el } = await abrir();
+
+    expect(el.querySelector('a[href="/"]')?.getAttribute('aria-label')).toBe(
+      'Voir arteterapia, voltar ao site',
+    );
+  });
+});
+
+describe('Entrar: regiões de aviso vazias', () => {
+  it('alerta e status ficam no DOM (para anunciar) mas sem caixa visível enquanto vazios', async () => {
+    const { el } = await abrir();
+
+    for (const papel of ['alert', 'status']) {
+      const regiao = el.querySelector(`[role="${papel}"]`);
+      expect(regiao).not.toBeNull();
+      expect(regiao?.className).not.toMatch(/\bpx-4\b/);
+    }
   });
 });

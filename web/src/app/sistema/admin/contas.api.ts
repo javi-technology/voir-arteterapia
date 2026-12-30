@@ -9,10 +9,16 @@ export interface ContaEmpresa {
   ativa: boolean;
 }
 
-export interface ContaCriada {
-  conta: ContaEmpresa;
+/** Link de definição de senha com a validade informada pela api (Firebase: 1 hora, uso único). */
+export interface LinkSenha {
   /** PENDENTE (DoR #2): ainda sem envio por e-mail; o admin copia e repassa. */
   linkDefinicaoSenha: string;
+  validadeLinkHoras: number;
+  linkUsoUnico: boolean;
+}
+
+export interface ContaCriada extends LinkSenha {
+  conta: ContaEmpresa;
 }
 
 /** Cliente das rotas `/api/admin/contas` (só admin; o token vai pelo interceptor). */
@@ -35,12 +41,7 @@ export class ContasApi {
       .pipe(map((r) => r.conta));
   }
 
-  gerarLink(uid: string): Observable<string> {
-    return this.http
-      .post<{ linkDefinicaoSenha: string }>(
-        `${this.base}/${encodeURIComponent(uid)}/link-senha`,
-        {},
-      )
-      .pipe(map((r) => r.linkDefinicaoSenha));
+  gerarLink(uid: string): Observable<LinkSenha> {
+    return this.http.post<LinkSenha>(`${this.base}/${encodeURIComponent(uid)}/link-senha`, {});
   }
 }

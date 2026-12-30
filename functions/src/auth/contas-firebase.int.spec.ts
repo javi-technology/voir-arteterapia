@@ -55,6 +55,24 @@ describe('ServicoContas no Firebase Auth (emulador)', () => {
     expect(usuario.passwordHash).toBeUndefined();
   });
 
+  it('o link só pode ser usado uma vez (o segundo uso é recusado)', async () => {
+    const { linkDefinicaoSenha } = await servico().criarContaEmpresa({
+      email: 'rh@empresa-a.test',
+      empresaId: 'emp-a',
+    });
+    const oobCode = new URL(linkDefinicaoSenha).searchParams.get('oobCode');
+    const host = String(process.env['FIREBASE_AUTH_EMULATOR_HOST']);
+    const definir = (senha: string) =>
+      fetch(`http://${host}/identitytoolkit.googleapis.com/v1/accounts:resetPassword?key=demo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ oobCode, newPassword: senha }),
+      });
+
+    expect((await definir('Primeira-senha-1')).ok).toBe(true);
+    expect((await definir('Segunda-senha-2')).ok).toBe(false);
+  });
+
   it('usa a URL de continuação configurada no link, quando houver', async () => {
     const comUrl = criarServicoContasFirebase(() => auth, {
       urlContinuacao: 'https://sistema.exemplo.test/sistema/entrar',
