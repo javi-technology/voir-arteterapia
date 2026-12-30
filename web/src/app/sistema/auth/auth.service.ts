@@ -1,0 +1,101 @@
+import { DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { ErroProvedorAuth, ProvedorAuth, type UsuarioProvedor } from './provedor-auth';
+
+export type Papel = 'admin' | 'empresa';
+export type EstadoSessao = 'carregando' | 'anonimo' | 'autenticado';
+
+/** Usuário da sessão. `papel: null` = autenticado, mas sem papel válido (sem acesso). */
+export interface UsuarioSessao {
+  uid: string;
+  email: string | null;
+  papel: Papel | null;
+  empresaId?: string;
+}
+
+export type CodigoErroEntrar =
+  | 'credenciais_invalidas'
+  | 'conta_desativada'
+  | 'muitas_tentativas'
+  | 'sem_conexao'
+  | 'erro_desconhecido';
+
+export class ErroEntrar extends Error {
+  constructor(readonly codigo: CodigoErroEntrar | string) {
+    super(codigo);
+    this.name = 'ErroEntrar';
+  }
+}
+
+/** Mensagens genéricas de propósito: não revelam se o e-mail existe. */
+const ERROS_FIREBASE: Record<string, CodigoErroEntrar> = {
+  'auth/invalid-credential': 'credenciais_invalidas',
+  'auth/wrong-password': 'credenciais_invalidas',
+  'auth/user-not-found': 'credenciais_invalidas',
+  'auth/invalid-email': 'credenciais_invalidas',
+  'auth/user-disabled': 'conta_desativada',
+  'auth/too-many-requests': 'muitas_tentativas',
+  'auth/network-request-failed': 'sem_conexao',
+};
+
+function usuarioDaSessao(u: UsuarioProvedor): UsuarioSessao {
+  const { papel, empresaId } = u.claims;
+  const base = { uid: u.uid, email: u.email };
+  if (papel === 'admin') return { ...base, papel };
+  if (papel === 'empresa' && typeof empresaId === 'string' && empresaId) {
+    return { ...base, papel, empresaId };
+  }
+  return { ...base, papel: null };
+}
+
+/** Sessão do sistema (Admin e Empresa). O papel vem das custom claims do token. */
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  private readonly provedor = inject(ProvedorAuth);
+  readonly estado = signal<EstadoSessao>('carregando');
+  readonly usuario = signal<UsuarioSessao | null>(null);
+  private avisarPronto: () => void = () => undefined;
+  private readonly prontoPromessa = new Promise<void>((resolver) => {
+    this.avisarPronto = resolver;
+  });
+
+  constructor() {
+    const cancelar = this.provedor.observar((u) => {
+      this.usuario.set(u ? usuarioDaSessao(u) : null);
+      this.estado.set(u ? 'autenticado' : 'anonimo');
+      this.avisarPronto();
+    });
+    inject(DestroyRef).onDestroy(cancelar);
+  }
+
+  /** Resolve quando a primeira resposta do provedor chegar (sessão conhecida). */
+  pronto(): Promise<void> {
+    return this.prontoPromessa;
+  }
+
+  paginaInicial(): string {
+    const usuario = this.usuario();
+    if (!usuario) return '/sistema/entrar';
+    if (usuario.papel === 'admin') return '/sistema/admin';
+    if (usuario.papel === 'empresa') return '/sistema/empresa';
+    return '/sistema/acesso-negado';
+  }
+
+  async entrar(email: string, senha: string): Promise<void> {
+    try {
+      await this.provedor.entrar(email.trim(), senha);
+    } catch (erro) {
+      const codigo = erro instanceof ErroProvedorAuth ? erro.codigo : '';
+      throw new ErroEntrar(ERROS_FIREBASE[codigo] ?? 'erro_desconhecido');
+    }
+  }
+
+  async sair(): Promise<void> {
+    await this.provedor.sair();
+    this.usuario.set(null);
+    this.estado.set('anonimo');
+  }
+
+  token(): Promise<string | null> {
+    return this.provedor.obterToken();
+  }
+}

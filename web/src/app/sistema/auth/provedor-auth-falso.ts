@@ -1,0 +1,56 @@
+import { Injectable } from '@angular/core';
+import { ErroProvedorAuth, ProvedorAuth, type UsuarioProvedor } from './provedor-auth';
+
+/** Provedor em memória para testes: simula o Firebase Auth sem rede. */
+@Injectable()
+export class ProvedorAuthFalso extends ProvedorAuth {
+  private ouvinte: ((u: UsuarioProvedor | null) => void) | undefined;
+  atual: UsuarioProvedor | null = null;
+  erroAoEntrar: ErroProvedorAuth | undefined;
+  readonly entradas: { email: string; senha: string }[] = [];
+  saidas = 0;
+  token: string | null = 'id-token-teste';
+
+  override observar(ouvinte: (u: UsuarioProvedor | null) => void): () => void {
+    this.ouvinte = ouvinte;
+    return () => {
+      this.ouvinte = undefined;
+    };
+  }
+
+  /** Simula o Firebase avisando a mudança de sessão. */
+  emitir(usuario: UsuarioProvedor | null): void {
+    this.atual = usuario;
+    this.ouvinte?.(usuario);
+  }
+
+  override entrar(email: string, senha: string): Promise<void> {
+    this.entradas.push({ email, senha });
+    if (this.erroAoEntrar) return Promise.reject(this.erroAoEntrar);
+    return Promise.resolve();
+  }
+
+  override sair(): Promise<void> {
+    this.saidas++;
+    this.emitir(null);
+    return Promise.resolve();
+  }
+
+  override obterToken(): Promise<string | null> {
+    return Promise.resolve(this.atual ? this.token : null);
+  }
+}
+
+export const ADMIN_PROVEDOR: UsuarioProvedor = {
+  uid: 'uid-admin',
+  email: 'admin@voir.test',
+  claims: { papel: 'admin' },
+};
+
+export const EMPRESA_A_PROVEDOR: UsuarioProvedor = {
+  uid: 'uid-a',
+  email: 'rh@empresa-a.test',
+  claims: { papel: 'empresa', empresaId: 'emp-a' },
+};
+
+export { ErroProvedorAuth };
