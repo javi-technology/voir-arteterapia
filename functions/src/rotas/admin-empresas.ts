@@ -80,7 +80,7 @@ export function rotasAdminEmpresas(deps: DependenciasApp): Router {
         naoEncontrado(res);
         return;
       }
-      // PENDENTE (Vinicius): empresa inativa não recebe projeto novo.
+      // Decidido pelo Vinicius: empresa inativa fica só leitura e não recebe projeto novo (409).
       if (!empresa.ativa) {
         res.status(409).json({ erro: 'empresa_inativa' });
         return;
@@ -122,7 +122,7 @@ export function rotasAdminEmpresas(deps: DependenciasApp): Router {
       }
       const alteracao = validado(res, validarAlteracaoProjeto(req.body, atual));
       if (!alteracao) return;
-      // PENDENTE (Vinicius): empresa inativa não reabre projeto.
+      // Decidido pelo Vinicius: empresa inativa fica só leitura e não reabre projeto (409).
       if (!empresa.ativa && alteracao.status === 'ativo' && atual.status !== 'ativo') {
         res.status(409).json({ erro: 'empresa_inativa' });
         return;

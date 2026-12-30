@@ -208,6 +208,36 @@ describe('rotas de empresas e projetos', () => {
       expect(corpo(reativada).empresa?.ativa).toBe(true);
     });
 
+    // Decidido pelo Vinicius: encerrar empresa só marca como inativa; não encerra os projetos
+    // nem desativa as contas de acesso.
+    it('encerrar empresa não encerra os projetos nem desativa as contas', async () => {
+      const contas = {
+        criarContaEmpresa: vi.fn(),
+        listarContasEmpresa: vi.fn(),
+        definirAtiva: vi.fn(),
+        gerarLinkDefinicaoSenha: vi.fn(),
+      };
+      const comContas = createApp({
+        repositorioEmpresas: repo,
+        relogio: () => AGORA,
+        verificador: criarVerificadorFalso(),
+        contas,
+      });
+
+      const res = await request(comContas)
+        .patch(`/api/admin/empresas/${empresaA}`)
+        .set(comoAdmin)
+        .send({ ativa: false });
+
+      expect(res.status).toBe(200);
+      expect(corpo(res).empresa?.ativa).toBe(false);
+      const projetos = await request(comContas)
+        .get(`/api/admin/empresas/${empresaA}/projetos`)
+        .set(comoAdmin);
+      expect(corpo(projetos).projetos?.map((p) => p.status)).toEqual(['ativo']);
+      expect(contas.definirAtiva).not.toHaveBeenCalled();
+    });
+
     it('edição inválida responde 400 e inexistente 404', async () => {
       const invalida = await request(app)
         .patch(`/api/admin/empresas/${empresaA}`)
@@ -273,7 +303,7 @@ describe('rotas de empresas e projetos', () => {
       expect(corpo(res).campos).toEqual({ fimColeta: 'antes_do_inicio' });
     });
 
-    // PENDENTE (Vinicius): empresa inativa não pode ter projeto novo nem reabrir projeto.
+    // Decidido pelo Vinicius: empresa inativa fica só leitura, sem projeto novo nem reabrir projeto.
     it('empresa inativa não recebe projeto novo nem reabre projeto (409)', async () => {
       await repo.alterarProjeto(empresaA, projetoA, { status: 'encerrado' });
       await repo.alterarEmpresa(empresaA, { ativa: false });

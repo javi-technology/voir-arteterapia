@@ -1,6 +1,11 @@
 import { ehObjeto, lerTexto, TAMANHO_MAXIMO_TEXTO, type Validacao } from './validacao';
 
-/** Documento `empresas/{empresaId}` (contrato da issue #3). */
+/**
+ * Documento `empresas/{empresaId}` (contrato da issue #3).
+ * Decidido pelo Vinicius: campos mínimos são nome fantasia, razão social, CNPJ opcional e
+ * contato (nome e e-mail). Empresa inativa fica só leitura, sem projeto novo (409); encerrar
+ * empresa só marca como inativa, sem encerrar os projetos nem desativar as contas.
+ */
 export interface Empresa {
   id: string;
   nomeFantasia: string;

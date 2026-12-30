@@ -64,6 +64,13 @@ clientes, projetos e relatórios COPSOQ. Projeto Firebase: `voirarteterapia`.
 | GET        | `/api/empresa`                                       | empresa | `{ empresa }` (a do token)     |
 | GET        | `/api/empresa/projetos[/:projetoId]`                 | empresa | `{ projetos }` / `{ projeto }` |
 
+Regras de empresa (decidido pelo Vinicius):
+
+- campos mínimos: nome fantasia, razão social, CNPJ opcional e contato (nome e e-mail);
+- empresa inativa fica só leitura: continua vendo os próprios projetos, mas não recebe projeto
+  novo nem reabre projeto (`409 empresa_inativa`);
+- encerrar empresa só a marca como inativa: não encerra os projetos nem desativa as contas.
+
 O projeto grava só o `status` manual (`ativo` | `encerrado`). A `api` devolve também a
 **situação derivada** (`functions/src/dominio/situacao-projeto.ts`), calculada pelo dia em
 America/Sao_Paulo segundo o `relogio` das dependências:
