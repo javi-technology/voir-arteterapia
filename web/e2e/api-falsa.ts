@@ -28,6 +28,8 @@ interface Projeto {
 export interface EstadoApiFalsa {
   empresas: Empresa[];
   projetos: Projeto[];
+  /** Issue #4: link de coleta por projeto (id do projeto → estado). */
+  coletas?: Record<string, { token: string; aberta: boolean }>;
 }
 
 export function estadoInicial(): EstadoApiFalsa {
@@ -118,6 +120,44 @@ export async function instalarApiFalsa(
     const json = (status: number, body: unknown) =>
       route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (!papel) return json(401, { erro: 'nao_autenticado' });
+
+    // Issue #4: link de coleta (admin gera, encerra e reabre; empresa só vê).
+    const coletaAdm =
+      /^\/api\/admin\/empresas\/([^/]+)\/projetos\/([^/]+)\/coleta(?:\/(abrir|encerrar))?$/.exec(
+        caminho,
+      );
+    const coletaEmp = /^\/api\/empresa\/projetos\/([^/]+)\/coleta$/.exec(caminho);
+    if (coletaAdm || coletaEmp) {
+      if (coletaAdm && papel !== 'admin') return json(403, { erro: 'sem_permissao' });
+      if (coletaEmp && papel !== 'empresa') return json(403, { erro: 'sem_permissao' });
+      const eId = coletaAdm ? coletaAdm[1] : empresaId;
+      const pId = coletaAdm ? coletaAdm[2] : coletaEmp?.[1];
+      const projeto = estado.projetos.find((p) => p.id === pId && p.empresaId === eId);
+      if (!projeto) return json(404, { erro: 'projeto_nao_encontrado' });
+      const coletas = (estado.coletas ??= {});
+      const acao = coletaAdm?.[3];
+      if (acao === 'abrir') {
+        coletas[projeto.id] = { token: coletas[projeto.id]?.token ?? 'T'.repeat(43), aberta: true };
+      } else if (acao === 'encerrar') {
+        const atual = coletas[projeto.id];
+        if (!atual) return json(409, { erro: 'sem_link' });
+        atual.aberta = false;
+      }
+      const c = coletas[projeto.id];
+      const situacao = !c
+        ? 'sem_link'
+        : projeto.status === 'encerrado'
+          ? 'encerrada'
+          : c.aberta
+            ? 'aberta'
+            : 'fechada';
+      return json(200, {
+        token: c?.token ?? null,
+        aberta: c?.aberta ?? false,
+        situacao,
+        caminho: c ? `/responder/${c.token}` : null,
+      });
+    }
 
     const adm = /^\/api\/admin\/empresas(?:\/([^/]+))?(?:\/projetos(?:\/([^/]+))?)?$/.exec(caminho);
     if (adm) {
