@@ -4,6 +4,7 @@ import type { DependenciasApp } from '../dependencias';
 import { QUESTIONARIO } from '../questionario/definicao';
 import { validarRespostas } from '../questionario/validacao';
 import { diaEmSaoPaulo, situacaoColeta, type ProjetoColeta, type SituacaoColeta } from './situacao';
+import { MINIMO_RESPONDENTES } from './anonimato';
 import { FORMATO_TOKEN } from './token';
 
 type Deps = Pick<DependenciasApp, 'verificador' | 'relogio' | 'repositorioColeta' | 'gerarToken'>;
@@ -161,7 +162,8 @@ export function criarRotasColeta(deps: Deps): Router {
     }
     const situacao = situacaoColeta(alvo.projeto, alvo.empresa.ativa, deps.relogio());
     if (situacao === 'nao_iniciada') {
-      erro(res, 409, 'coleta_nao_iniciada');
+      // Só a data de início: nada que identifique a empresa ou o projeto.
+      erro(res, 409, 'coleta_nao_iniciada', { inicioColeta: alvo.projeto.inicioColeta });
       return null;
     }
     if (situacao !== 'aberta') {
@@ -178,6 +180,7 @@ export function criarRotasColeta(deps: Deps): Router {
       empresa: alvo.empresa.nomeFantasia,
       projeto: alvo.projeto.nome,
       questionario: QUESTIONARIO,
+      minimoRespondentes: MINIMO_RESPONDENTES,
     });
   });
 
