@@ -49,6 +49,25 @@ for (const largura of LARGURAS) {
       }
     });
 
+    test('a curva suave não cobre a espiral nem as figuras da marca', async ({ page }) => {
+      const pares: [string, string][] = [
+        ['footer > app-transicao', 'footer > app-espiral'],
+        ['#topo > app-transicao', 'app-heroi app-espiral'],
+        ['#topo > app-transicao', 'app-heroi app-figuras'],
+      ];
+      for (const [curva, ativo] of pares) {
+        const a = await page.locator(curva).boundingBox();
+        const b = await page.locator(ativo).boundingBox();
+        if (!a || !b) throw new Error(`${curva} ou ${ativo} não renderizado`);
+        const sobrepoe =
+          a.x < b.x + b.width &&
+          b.x < a.x + a.width &&
+          a.y < b.y + b.height &&
+          b.y < a.y + a.height;
+        expect(sobrepoe, `${curva} cobre ${ativo}`).toBe(false);
+      }
+    });
+
     test('a curva suave ocupa a largura toda embaixo do herói e no topo do rodapé', async ({
       page,
     }) => {

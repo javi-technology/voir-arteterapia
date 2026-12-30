@@ -315,7 +315,7 @@ describe('site institucional: alinhamento e figuras', () => {
 
     expect(comTexto.length).toBeGreaterThan(0);
     comTexto.forEach((figuras) => {
-      const largura = Number(/\bw-\[(\d+)px\]/.exec(figuras.className)?.[1] ?? NaN);
+      const largura = Number(/(?:^|\s)w-\[(\d+)px\]/.exec(figuras.className)?.[1] ?? NaN);
       const pai = figuras.parentElement?.className ?? '';
       const embaixo = Number(/(?:^|\s)pb-\[(\d+)px\]/.exec(pai)?.[1] ?? 0);
       const aDireita = Number(/(?:^|\s)pr-\[(\d+)px\]/.exec(pai)?.[1] ?? 0);
