@@ -1,0 +1,35 @@
+{
+  "name": "voir-arteterapia",
+  "private": true,
+  "packageManager": "npm@10.9.9",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "functions",
+    "web"
+  ],
+  "scripts": {
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc -p tsconfig.rules.json && npm run typecheck --workspaces --if-present",
+    "test": "npm test --workspaces --if-present && npm run test:rules",
+    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-voirarteterapia \"vitest run --config vitest.rules.config.ts\"",
+    "build": "npm run build --workspaces --if-present",
+    "emulators": "npm run build && firebase emulators:start --project demo-voirarteterapia"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "angular-eslint": "^22.9.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "firebase": "^13.5.1",
+    "firebase-tools": "^16.0.1",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "^8.79.0",
+    "vitest": "^5.1.2"
+  }
+}
