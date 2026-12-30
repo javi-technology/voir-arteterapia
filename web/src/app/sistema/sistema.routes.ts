@@ -2,7 +2,7 @@ import type { Routes } from '@angular/router';
 import { ContasEmpresa } from './admin/contas-empresa';
 import { PainelAdmin } from './admin/painel-admin';
 import { adminGuard, empresaGuard, entradaGuard, inicioSistemaGuard } from './auth/auth.guards';
-import { PainelEmpresa } from './empresa/painel-empresa';
+import { ROTAS_ADMIN_EMPRESAS, ROTAS_EMPRESA_PROJETOS } from './empresas/empresas.routes';
 import { CascaSistema } from './layout/casca-sistema';
 import { AcessoNegado } from './paginas/acesso-negado';
 import { Entrar } from './paginas/entrar';
@@ -25,6 +25,7 @@ export const SISTEMA_ROUTES: Routes = [
     children: [
       { path: '', component: PainelAdmin, title: titulo('Painel da equipe') },
       { path: 'contas', component: ContasEmpresa, title: titulo('Contas de acesso') },
+      ...ROTAS_ADMIN_EMPRESAS,
     ],
   },
   {
@@ -32,7 +33,8 @@ export const SISTEMA_ROUTES: Routes = [
     component: CascaSistema,
     canActivate: [empresaGuard],
     canActivateChild: [empresaGuard],
-    children: [{ path: '', component: PainelEmpresa, title: titulo('Painel da empresa') }],
+    // Issue #3: o painel da empresa lista os próprios projetos (substitui o provisório da #2).
+    children: ROTAS_EMPRESA_PROJETOS,
   },
   { path: '**', redirectTo: '' },
 ];

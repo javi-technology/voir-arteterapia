@@ -21,7 +21,7 @@ import { AvisoCarga, SeloStatus } from './ui';
   selector: 'app-admin-empresa-detalhe',
   imports: [RouterLink, SeloStatus, AvisoCarga, ListaProjetos],
   template: `
-    <div class="conteiner py-8 tablet:py-12">
+    <div>
       <a
         class="inline-flex min-h-11 items-center text-verde-texto underline"
         routerLink="/sistema/admin/empresas"
@@ -32,13 +32,14 @@ import { AvisoCarga, SeloStatus } from './ui';
 
       @if (empresa(); as e) {
         <div class="mt-2 flex flex-wrap items-center gap-3">
-          <h1 class="m-0 text-4xl text-verde-profundo">{{ e.nomeFantasia }}</h1>
+          <span class="rotulo mt-4 text-verde-texto">Empresa cliente</span>
+          <h1 class="titulo-secao m-0 text-tinta">{{ e.nomeFantasia }}</h1>
           <app-selo-status [ativo]="e.ativa" />
         </div>
 
         <div class="mt-6 grid gap-6 desktop:grid-cols-[2fr_3fr]">
           <div class="flex flex-col gap-4 rounded-folha bg-branco p-5 shadow-tela tablet:p-6">
-            <h2 class="m-0 text-2xl text-verde-profundo">Dados da empresa</h2>
+            <h2 class="m-0 text-[1.5rem] text-tinta">Dados da empresa</h2>
             <dl class="m-0 grid gap-3">
               <div>
                 <dt class="text-sm font-bold text-suave">Razão social</dt>
@@ -117,7 +118,7 @@ import { AvisoCarga, SeloStatus } from './ui';
 
           <section aria-labelledby="titulo-projetos" class="flex flex-col gap-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
-              <h2 id="titulo-projetos" class="m-0 text-2xl text-verde-profundo">Projetos</h2>
+              <h2 id="titulo-projetos" class="m-0 text-[1.5rem] text-tinta">Projetos</h2>
               @if (e.ativa) {
                 <a
                   class="btn btn-primario"
