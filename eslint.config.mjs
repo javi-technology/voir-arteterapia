@@ -41,6 +41,14 @@ export default defineConfig(
     extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
   },
   {
+    files: ['tests/rules/**/*.ts'],
+    rules: {
+      // O @firebase/rules-unit-testing entrega instâncias compat que a API modular aceita
+      // (padrão documentado pelo Firebase); a checagem de construtor não se aplica aqui.
+      '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
+    },
+  },
+  {
     files: ['**/*.mjs', '**/*.js'],
     extends: [eslint.configs.recommended, prettier],
   },

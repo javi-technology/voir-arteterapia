@@ -13,7 +13,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc -p tsconfig.rules.json && npm run typecheck --workspaces --if-present",
+    "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspaces --if-present",
     "test": "npm test --workspaces --if-present && npm run test:rules",
     "test:rules": "firebase emulators:exec --only firestore,storage --project demo-voirarteterapia \"vitest run --config vitest.rules.config.ts\"",
     "build": "npm run build --workspaces --if-present",
