@@ -88,3 +88,9 @@ export async function entrarComo(page: Page, papel: PapelTeste, url: string): Pr
   await page.getByRole('button', { name: 'Entrar' }).click();
   await page.waitForURL((destino) => destino.pathname === url);
 }
+
+/** Claims do JWT enviado em `Authorization: Bearer <token>` (para conferir o papel). */
+export function claimsDoBearer(cabecalho: string | undefined): unknown {
+  const corpo = /^Bearer [^.]+\.([^.]+)\./.exec(cabecalho ?? '')?.[1];
+  return corpo ? JSON.parse(Buffer.from(corpo, 'base64url').toString('utf8')) : null;
+}

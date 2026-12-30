@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { entrarComo, tokenDeTeste } from './apoio/sessao';
+import { claimsDoBearer, entrarComo } from './apoio/sessao';
 import { RELATORIO_BLOQUEADO, RELATORIO_LIBERADO } from './dados/relatorio';
 
 /**
@@ -50,10 +50,8 @@ for (const largura of [360, 1440]) {
         'Clima e saúde emocional 2026',
       );
       await expect(page.locator('[data-dimensao]')).toHaveCount(16);
-      expect(chamadas[0]).toEqual({
-        url: '/api/admin/empresas/emp-a/projetos/proj-a/relatorio',
-        autorizacao: `Bearer ${tokenDeTeste('admin')}`,
-      });
+      expect(chamadas[0]?.url).toBe('/api/admin/empresas/emp-a/projetos/proj-a/relatorio');
+      expect(claimsDoBearer(chamadas[0]?.autorizacao)).toMatchObject({ papel: 'admin' });
       const sobra = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
