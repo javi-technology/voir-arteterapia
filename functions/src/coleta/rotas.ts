@@ -1,4 +1,10 @@
-import express, { Router, type ErrorRequestHandler, type Request, type Response } from 'express';
+import express, {
+  Router,
+  type ErrorRequestHandler,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from 'express';
 import { exigirAutenticacao, exigirPapel } from '../auth/middlewares';
 import type { DependenciasApp } from '../dependencias';
 import { QUESTIONARIO } from '../questionario/definicao';
@@ -7,11 +13,13 @@ import { diaEmSaoPaulo, situacaoColeta, type ProjetoColeta, type SituacaoColeta 
 import { situacaoProjeto } from '../dominio/situacao-projeto';
 import { MINIMO_RESPONDENTES } from './anonimato';
 import { FORMATO_TOKEN } from './token';
+import { idSeguro } from './id';
 
 type Deps = Pick<DependenciasApp, 'verificador' | 'relogio' | 'repositorioColeta' | 'gerarToken'>;
 
 /** Limite do corpo do envio público: o questionário completo cabe com folga. */
 const LIMITE_CORPO = '16kb';
+const LIMITE_CORPO_BYTES = 16 * 1024;
 
 /** Resposta das rotas de link (admin e empresa). */
 interface VisaoColeta {
@@ -54,6 +62,25 @@ const errosDoCorpo: ErrorRequestHandler = (err: { type?: string }, _req, res, ne
 };
 
 /**
+ * No Cloud Functions v2 o corpo chega já lido (`rawBody`) e o express.json não aplica o limite;
+ * confere o tamanho antes de qualquer acesso ao banco.
+ */
+const limiteDoCorpoPreLido: RequestHandler = (req, res, next) => {
+  const bruto = (req as Request & { rawBody?: Buffer }).rawBody;
+  if (bruto && bruto.byteLength > LIMITE_CORPO_BYTES) {
+    erro(res, 413, 'corpo_grande_demais');
+    return;
+  }
+  next();
+};
+
+/** O token da coleta é segredo (libera o envio sem login): nada de cache, nem no navegador. */
+const semCache: RequestHandler = (_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+};
+
+/**
  * Rotas da coleta (issue #4):
  * - admin gera/reabre (`POST .../coleta/abrir`), encerra (`POST .../coleta/encerrar`) e consulta;
  * - empresa só consulta o link do próprio projeto (o empresaId vem do token, nunca da rota);
@@ -67,6 +94,15 @@ export function criarRotasColeta(deps: Deps): Router {
   const repo = deps.repositorioColeta;
   const autenticado = exigirAutenticacao(deps.verificador);
 
+  rotas.use(
+    [
+      '/admin/empresas/:empresaId/projetos/:projetoId/coleta',
+      '/empresa/projetos/:projetoId/coleta',
+      '/coleta/:token',
+    ],
+    semCache,
+  );
+
   async function carregar(empresaId: string, projetoId: string) {
     const [projeto, empresa] = await Promise.all([
       repo.obterProjeto(empresaId, projetoId),
@@ -77,7 +113,14 @@ export function criarRotasColeta(deps: Deps): Router {
 
   // Admin
   const admin = Router({ mergeParams: true });
-  admin.use(autenticado, exigirPapel('admin'));
+  admin.use(autenticado, exigirPapel('admin'), (req, res, next) => {
+    // IDs fora do formato nunca chegam ao Firestore (evita caminhos com `/`, `..` etc.).
+    if (!idSeguro(parametro(req, 'empresaId')) || !idSeguro(parametro(req, 'projetoId'))) {
+      erro(res, 404, 'projeto_nao_encontrado');
+      return;
+    }
+    next();
+  });
 
   admin.get('/', async (req, res) => {
     const alvo = await carregar(parametro(req, 'empresaId'), parametro(req, 'projetoId'));
@@ -104,10 +147,8 @@ export function criarRotasColeta(deps: Deps): Router {
     const agora = deps.relogio();
     const { projeto } = alvo;
     if (situacaoProjeto(projeto, agora).situacao === 'encerrado') {
-      {
-        erro(res, 409, 'projeto_encerrado');
-        return;
-      }
+      erro(res, 409, 'projeto_encerrado');
+      return;
     }
     const coleta = await repo.abrirColeta(empresaId, projetoId, deps.gerarToken());
     res.json(visao({ ...projeto, coleta }, true, agora));
@@ -137,7 +178,14 @@ export function criarRotasColeta(deps: Deps): Router {
     autenticado,
     exigirPapel('empresa'),
     async (req, res) => {
-      const alvo = await carregar(req.usuario?.empresaId ?? '', parametro(req, 'projetoId'));
+      const empresaId = req.usuario?.empresaId;
+      if (!empresaId) {
+        erro(res, 403, 'sem_empresa');
+        return;
+      }
+      const projetoId = parametro(req, 'projetoId');
+      const alvo =
+        idSeguro(empresaId) && idSeguro(projetoId) && (await carregar(empresaId, projetoId));
       if (!alvo) {
         erro(res, 404, 'projeto_nao_encontrado');
         return;
@@ -148,10 +196,6 @@ export function criarRotasColeta(deps: Deps): Router {
 
   // Público (sem login)
   const publico = Router({ mergeParams: true });
-  publico.use((_req, res, next) => {
-    res.set('Cache-Control', 'no-store');
-    next();
-  });
 
   /** Resolve o link e confere se a coleta aceita respostas; responde o erro se não aceitar. */
   async function coletaAberta(token: string, res: Response) {
@@ -185,7 +229,12 @@ export function criarRotasColeta(deps: Deps): Router {
     });
   });
 
-  publico.use('/respostas', express.json({ limit: LIMITE_CORPO, strict: false }), errosDoCorpo);
+  publico.use(
+    '/respostas',
+    limiteDoCorpoPreLido,
+    express.json({ limit: LIMITE_CORPO, strict: false }),
+    errosDoCorpo,
+  );
   publico.post('/respostas', async (req, res) => {
     const alvo = await coletaAberta(parametro(req, 'token'), res);
     if (!alvo) return;

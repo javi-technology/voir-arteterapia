@@ -464,9 +464,7 @@ describe('rotas da coleta: cabeçalhos, IDs e limite do corpo (Prumo r1)', () =>
       ['GET', '/api/empresa/projetos/projeto-a/coleta', 'tk-empresa-a'],
       ['GET', ADMIN_A, 'tk-invalido'],
     ])('%s %s (%s) responde Cache-Control: no-store', async (metodo, url, token) => {
-      const res = await request(app)
-        [metodo === 'GET' ? 'get' : 'post'](url)
-        .set(bearer(token));
+      const res = await request(app)[metodo === 'GET' ? 'get' : 'post'](url).set(bearer(token));
 
       expect(res.headers['cache-control']).toBe('no-store');
     });
@@ -536,7 +534,16 @@ describe('rotas da coleta: cabeçalhos, IDs e limite do corpo (Prumo r1)', () =>
       const id = `p_${'x'.repeat(126)}`;
       const proprio = criarRepositorioColetaMemoria({
         ...SEMENTE,
-        projetos: { 'empresa-a': { [id]: { ...SEMENTE.projetos['empresa-a']!['projeto-a']! } } },
+        projetos: {
+          'empresa-a': {
+            [id]: {
+              nome: 'P',
+              inicioColeta: '2027-03-01',
+              fimColeta: '2027-03-31',
+              status: 'ativo',
+            },
+          },
+        },
       });
       app = createApp({ verificador, relogio: () => DENTRO, repositorioColeta: proprio });
 
