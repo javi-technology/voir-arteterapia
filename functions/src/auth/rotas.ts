@@ -1,4 +1,10 @@
-import { type NextFunction, type Request, type Response, Router } from 'express';
+import {
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+  Router,
+} from 'express';
 import type { DependenciasApp } from '../dependencias';
 import { ErroContas, LINK_USO_UNICO, VALIDADE_LINK_HORAS } from './contas';
 
@@ -15,6 +21,10 @@ type Handler = (req: Request, res: Response) => Promise<void>;
 function tratar(handler: Handler) {
   return (req: Request, res: Response, next: NextFunction): void => {
     handler(req, res).catch((erro: unknown) => {
+      if (erro instanceof ErroContas && erro.codigo === 'email_invalido') {
+        res.status(400).json({ erro: 'dados_invalidos', campos: ['email'] });
+        return;
+      }
       if (erro instanceof ErroContas) {
         const status = erro.codigo === 'email_em_uso' ? 409 : 404;
         res.status(status).json({ erro: erro.codigo });
@@ -25,6 +35,12 @@ function tratar(handler: Handler) {
   };
 }
 
+/** Respostas com dados pessoais e links de senha nunca vão para cache. */
+const semCache: RequestHandler = (_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+};
+
 function corpo(req: Request): Record<string, unknown> {
   const valor: unknown = req.body;
   return typeof valor === 'object' && valor !== null ? (valor as Record<string, unknown>) : {};
@@ -33,7 +49,7 @@ function corpo(req: Request): Record<string, unknown> {
 /** Rotas de sessão: quem sou eu (papel e empresa), a partir do token. */
 export function rotasAuth(deps: DependenciasApp): Router {
   const rotas = Router();
-  rotas.get('/auth/eu', exigirAutenticacao(deps.verificador), (req, res) => {
+  rotas.get('/auth/eu', semCache, exigirAutenticacao(deps.verificador), (req, res) => {
     res.json(req.usuario);
   });
   return rotas;
@@ -42,7 +58,7 @@ export function rotasAuth(deps: DependenciasApp): Router {
 /** Gestão de contas de empresa, só para o admin. Não há rota que crie admin. */
 export function rotasAdminContas(deps: DependenciasApp): Router {
   const rotas = Router();
-  rotas.use('/admin/contas', exigirAutenticacao(deps.verificador), exigirPapel('admin'));
+  rotas.use('/admin/contas', semCache, exigirAutenticacao(deps.verificador), exigirPapel('admin'));
 
   rotas.get(
     '/admin/contas',
@@ -59,7 +75,7 @@ export function rotasAdminContas(deps: DependenciasApp): Router {
       const { email, empresaId } = corpo(req);
       const emailNormalizado = typeof email === 'string' ? email.trim().toLowerCase() : '';
       const campos: string[] = [];
-      if (!EMAIL.test(emailNormalizado)) campos.push('email');
+      if (emailNormalizado.length > 254 || !EMAIL.test(emailNormalizado)) campos.push('email');
       if (typeof empresaId !== 'string' || !ID_EMPRESA.test(empresaId)) campos.push('empresaId');
       if (campos.length || typeof empresaId !== 'string') {
         res.status(400).json({ erro: 'dados_invalidos', campos });

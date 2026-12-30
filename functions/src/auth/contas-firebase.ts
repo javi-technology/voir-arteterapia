@@ -7,6 +7,33 @@ export interface OpcoesContasFirebase {
    * PENDENTE: domínio do sistema ainda não definido; sem ele, o link usa a página padrão do Firebase.
    */
   urlContinuacao?: string | undefined;
+  /** Emulador do Auth em uso (aceita http em localhost). Padrão: FIREBASE_AUTH_EMULATOR_HOST definido. */
+  emulador?: boolean;
+}
+
+const HOSTS_LOCAIS = new Set(['localhost', '127.0.0.1']);
+
+/**
+ * Valida a URL de volta depois de definir a senha (`URL_DEFINICAO_SENHA`): vazia vira ausente;
+ * só `https:`, ou `http:` em localhost/127.0.0.1 quando o emulador do Auth está em uso.
+ */
+export function validarUrlContinuacao(
+  valor: string | undefined,
+  emulador: boolean,
+): string | undefined {
+  const limpo = valor?.trim();
+  if (!limpo) return undefined;
+  let url: URL;
+  try {
+    url = new URL(limpo);
+  } catch {
+    throw new Error('URL_DEFINICAO_SENHA inválida.');
+  }
+  const local = url.protocol === 'http:' && emulador && HOSTS_LOCAIS.has(url.hostname);
+  if (url.protocol !== 'https:' && !local) {
+    throw new Error('URL_DEFINICAO_SENHA precisa ser https.');
+  }
+  return limpo;
 }
 
 type AuthContas = Pick<
@@ -18,6 +45,7 @@ type AuthContas = Pick<
   | 'getUser'
   | 'updateUser'
   | 'revokeRefreshTokens'
+  | 'deleteUser'
 >;
 
 function codigoFirebase(erro: unknown): string | undefined {
@@ -29,7 +57,12 @@ function codigoFirebase(erro: unknown): string | undefined {
 function comoContaEmpresa(usuario: UserRecord): ContaEmpresa | null {
   const claims = usuario.customClaims ?? {};
   const empresaId: unknown = claims['empresaId'];
-  if (claims['papel'] !== 'empresa' || typeof empresaId !== 'string' || !usuario.email) {
+  if (
+    claims['papel'] !== 'empresa' ||
+    typeof empresaId !== 'string' ||
+    !empresaId.trim() ||
+    !usuario.email
+  ) {
     return null;
   }
   return { uid: usuario.uid, email: usuario.email, empresaId, ativa: !usuario.disabled };
@@ -42,12 +75,15 @@ export function criarServicoContasFirebase(
 ): ServicoContas {
   let auth: AuthContas | undefined;
   const obter = (): AuthContas => (auth ??= obterAuth());
-  const configuracaoLink: ActionCodeSettings | undefined = opcoes.urlContinuacao
-    ? { url: opcoes.urlContinuacao }
-    : undefined;
+  const emulador = opcoes.emulador ?? !!process.env['FIREBASE_AUTH_EMULATOR_HOST'];
+  // Validada no uso (não no boot), para uma configuração errada não derrubar a api inteira.
+  const configuracaoLink = (): ActionCodeSettings | undefined => {
+    const url = validarUrlContinuacao(opcoes.urlContinuacao, emulador);
+    return url ? { url } : undefined;
+  };
 
   const gerarLink = (email: string): Promise<string> =>
-    obter().generatePasswordResetLink(email, configuracaoLink);
+    obter().generatePasswordResetLink(email, configuracaoLink());
 
   async function obterContaEmpresa(uid: string): Promise<ContaEmpresa> {
     let usuario: UserRecord;
@@ -66,6 +102,7 @@ export function criarServicoContasFirebase(
 
   return {
     async criarContaEmpresa({ email, empresaId }) {
+      configuracaoLink(); // falha antes de criar o usuário se a URL estiver errada
       let usuario: UserRecord;
       try {
         // Sem senha: a pessoa define a própria pelo link. Até lá, a conta não entra.
@@ -74,10 +111,22 @@ export function criarServicoContasFirebase(
         if (codigoFirebase(erro) === 'auth/email-already-exists') {
           throw new ErroContas('email_em_uso');
         }
+        if (codigoFirebase(erro) === 'auth/invalid-email') {
+          throw new ErroContas('email_invalido');
+        }
         throw erro;
       }
-      await obter().setCustomUserClaims(usuario.uid, { papel: 'empresa', empresaId });
-      const linkDefinicaoSenha = await gerarLink(email);
+      let linkDefinicaoSenha: string;
+      try {
+        await obter().setCustomUserClaims(usuario.uid, { papel: 'empresa', empresaId });
+        linkDefinicaoSenha = await gerarLink(email);
+      } catch (erro) {
+        // Sem claims ou sem link, a conta ficaria órfã e bloquearia o e-mail: desfaz.
+        await obter()
+          .deleteUser(usuario.uid)
+          .catch(() => undefined);
+        throw erro;
+      }
       return {
         conta: { uid: usuario.uid, email, empresaId, ativa: true },
         linkDefinicaoSenha,

@@ -28,7 +28,7 @@ export interface ContaCriada {
 export const VALIDADE_LINK_HORAS = 1;
 export const LINK_USO_UNICO = true;
 
-export type CodigoErroContas = 'email_em_uso' | 'conta_nao_encontrada';
+export type CodigoErroContas = 'email_em_uso' | 'email_invalido' | 'conta_nao_encontrada';
 
 export class ErroContas extends Error {
   constructor(readonly codigo: CodigoErroContas) {
