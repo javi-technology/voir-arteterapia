@@ -55,7 +55,7 @@ describe('site institucional: estrutura e landmarks', () => {
 
     expect(h1).toHaveLength(1);
     expect(el.querySelector('main h1')).toBe(h1[0]);
-    expect(texto(h1[0])).toBe('Um espaço para ver o que você sente');
+    expect(texto(h1[0])).toBe('Arte para ver o que importa');
   });
 
   it('mostra o nome da marca com espaço entre as palavras no cabeçalho e no rodapé', async () => {
@@ -421,7 +421,7 @@ describe('issue 14: Para empresas é o foco, Para pessoas é secundário', () =>
     expect(ordem).toEqual(['caminhos', 'empresas', 'pessoas', 'galeria']);
   });
 
-  it('o texto do herói vem de um ponto único (TEXTO_HEROI), marcado como a validar', async () => {
+  it('o texto do herói vem de um ponto único (TEXTO_HEROI), com a redação aprovada', async () => {
     const el = await render();
     const heroi = el.querySelector('app-heroi') as HTMLElement;
 
@@ -430,7 +430,10 @@ describe('issue 14: Para empresas é o foco, Para pessoas é secundário', () =>
     );
     expect(texto(heroi.querySelector('h1 strong'))).toBe(TEXTO_HEROI.titulo.destaque);
     expect(texto(heroi.querySelector('h1 + p'))).toContain(TEXTO_HEROI.apoio);
-    expect(heroi.querySelector('h1 + p [data-placeholder]')).not.toBeNull();
+    expect(texto(heroi.querySelector('h1 + p'))).toBe(
+      'Arteterapia para pessoas e equipes: cor, forma e criação para olhar com calma, sem precisar saber desenhar.',
+    );
+    expect(heroi.querySelector('h1 + p [data-placeholder]')).toBeNull();
   });
 });
 
