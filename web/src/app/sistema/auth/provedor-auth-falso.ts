@@ -46,8 +46,35 @@ export class ProvedorAuthFalso extends ProvedorAuth {
     return Promise.resolve(usuario);
   }
 
+  private filaSaidas: { resolver: () => void; rejeitar: (erro: Error) => void }[] | undefined;
+
+  /**
+   * A partir daqui, cada sair() fica pendente até o teste chamar concluirSaida() ou
+   * falharSaida() (na ordem das chamadas). Não avisa `null`: como no Firebase, um login que
+   * chega depois de um signOut pendente prevalece sobre ele.
+   */
+  segurarSaidas(): void {
+    this.filaSaidas = [];
+  }
+
+  /** Conclui a saída pendente mais antiga (ou a da posição dada, para fugir da ordem). */
+  concluirSaida(posicao = 0): void {
+    this.filaSaidas?.splice(posicao, 1)[0]?.resolver();
+  }
+
+  /** Faz a saída pendente mais antiga falhar. */
+  falharSaida(erro: Error): void {
+    this.filaSaidas?.shift()?.rejeitar(erro);
+  }
+
   override sair(): Promise<void> {
     this.saidas++;
+    const fila = this.filaSaidas;
+    if (fila) {
+      return new Promise<void>((resolver, rejeitar) => {
+        fila.push({ resolver, rejeitar });
+      });
+    }
     this.emitir(null);
     return Promise.resolve();
   }
