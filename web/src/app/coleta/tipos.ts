@@ -32,6 +32,8 @@ export interface Questionario {
 
 /** `GET /api/coleta/:token` */
 export interface ColetaPublica {
+  /** Tamanho mínimo dos grupos nos resultados que a empresa vê. */
+  minimoRespondentes: number;
   empresa: string;
   projeto: string;
   questionario: Questionario;

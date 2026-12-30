@@ -8,19 +8,23 @@ export interface ErroColeta {
   codigo: string;
   /** Itens sem resposta, quando o código é `respostas_incompletas`. */
   faltando: string[];
+  /** Início da coleta (YYYY-MM-DD), quando o código é `coleta_nao_iniciada`. */
+  inicioColeta?: string;
 }
 
 export function erroDaColeta(erro: unknown): ErroColeta {
   if (!(erro instanceof HttpErrorResponse)) return { codigo: 'erro_inesperado', faltando: [] };
   if (erro.status === 0) return { codigo: 'falha_de_rede', faltando: [] };
-  const corpo = erro.error as { erro?: unknown; faltando?: unknown } | null;
+  const corpo = erro.error as { erro?: unknown; faltando?: unknown; inicioColeta?: unknown } | null;
   if (typeof corpo !== 'object' || corpo === null || typeof corpo.erro !== 'string') {
     return { codigo: 'erro_inesperado', faltando: [] };
   }
   const faltando = Array.isArray(corpo.faltando)
     ? corpo.faltando.filter((id): id is string => typeof id === 'string')
     : [];
-  return { codigo: corpo.erro, faltando };
+  return typeof corpo.inicioColeta === 'string'
+    ? { codigo: corpo.erro, faltando, inicioColeta: corpo.inicioColeta }
+    : { codigo: corpo.erro, faltando };
 }
 
 const seg = encodeURIComponent;

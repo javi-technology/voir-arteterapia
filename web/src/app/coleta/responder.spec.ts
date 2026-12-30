@@ -180,7 +180,7 @@ describe('Responder (página pública /responder/:token)', () => {
     await estabilizar();
 
     const marcada = el.querySelector<HTMLInputElement>('#item-r1 input:checked');
-    expect(marcada?.closest('label')?.textContent?.trim()).toBe('Sempre');
+    expect(marcada?.closest('label')?.textContent.trim()).toBe('Sempre');
     expect(marcada?.closest('label')?.getAttribute('data-marcada')).toBe('true');
   });
 
