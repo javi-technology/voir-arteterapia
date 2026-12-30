@@ -10,7 +10,8 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "build": "tsup"
+    "build": "tsup",
+    "test:emulador": "vitest run src/dominio/repositorio-firestore.spec.ts"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
