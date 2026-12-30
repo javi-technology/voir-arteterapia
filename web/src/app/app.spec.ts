@@ -56,6 +56,13 @@ describe('site institucional: estrutura e landmarks', () => {
     expect(texto(h1[0])).toBe('Um espaço para ver o que você sente');
   });
 
+  it('mostra o nome da marca com espaço entre as palavras no cabeçalho e no rodapé', async () => {
+    const el = await render();
+    const marcas = [...el.querySelectorAll('app-logo a')].map((a) => a.textContent);
+
+    expect(marcas).toEqual(['Voir arteterapia', 'Voir arteterapia']);
+  });
+
   it('não pula níveis de título', async () => {
     const el = await render();
     const niveis = [...el.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((h) =>
