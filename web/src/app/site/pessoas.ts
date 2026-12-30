@@ -19,7 +19,7 @@ import { PlaceholderTag } from './placeholder-tag';
         </p>
         <div data-layout="cartoes" class="mt-5 grid gap-4 tablet:grid-cols-3">
           <article class="cartao rounded-folha">
-            <app-espiral class="w-10" />
+            <app-espiral class="w-10" cor="preto" />
             <h3 class="text-[1.45rem]">Atendimento individual</h3>
             <p class="text-suave">
               Encontros a dois, no seu ritmo, para dar forma ao que ainda não tem palavra.

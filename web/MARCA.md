@@ -17,8 +17,10 @@ escala não uniforme, `border-radius`, `clip-path`, `mask` ou `overflow` que cor
   `src/app/site/figuras.ts` para ele e ajuste `width`/`height` da `<img>` para a proporção do
   viewBox oficial. O recorte tem 463 px de largura; o maior uso exibe 150 px (3x, suficiente
   para telas retina).
-- Logo em preto: permitida pelo Vinicius só em fundo claro. Hoje a logo aparece só no cabeçalho e
-  no rodapé, ambos em fundo verde escuro, então a variante preta não existe. Os testes `src/marca.spec.ts` e `e2e/marca.e2e.ts` conferem a
+- `logo-voir-preto.svg`: cópia do `logo-voir.svg` oficial com só o fill trocado para `#000000`
+  (`sed 's/fill: #eee5dd;/fill: #000000;/' logo-voir.svg > logo-voir-preto.svg`); paths, viewBox e
+  dimensões idênticos (testado em `src/marca.spec.ts`). Liberada pelo Vinicius para fundo claro;
+  usada só no cartão "Atendimento individual". Cabeçalho, rodapé e herói usam o creme oficial. Os testes `src/marca.spec.ts` e `e2e/marca.e2e.ts` conferem a
   proporção.
 - A cor não é trocada (nada de recolorir por CSS). A opacidade de 16% da espiral decorativa do
   herói e do rodapé não muda forma, proporção nem arquivo.
