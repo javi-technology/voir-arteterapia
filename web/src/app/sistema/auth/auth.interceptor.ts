@@ -3,6 +3,7 @@ import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, from, switchMap, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
+import { REQUISICAO_PUBLICA } from './requisicao-publica';
 
 /** Só chamadas relativas para a nossa `api` levam o token (nunca outros domínios). */
 function ehApi(url: string): boolean {
@@ -16,6 +17,8 @@ function ehApi(url: string): boolean {
  */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   if (!ehApi(req.url)) return next(req);
+  // Coleta anônima: sem token, sem renovar sessão e sem redirecionar (nem cria o AuthService).
+  if (req.context.get(REQUISICAO_PUBLICA) || req.url.startsWith('/api/coleta/')) return next(req);
   const auth = inject(AuthService);
   const router = inject(Router);
   /** Só age com sessão ativa (não sobrescreve ?motivo=saiu) e uma vez por expiração. */
