@@ -29,12 +29,17 @@ const AVISOS: Record<string, string> = {
   saiu: 'Você saiu do sistema.',
 };
 
+const AREAS_COM_RETORNO = new Set(['/sistema/admin', '/sistema/empresa']);
+
 /**
- * Só aceita retorno para dentro da área do próprio papel (evita redirecionamento aberto e
- * mandar a empresa para a área do admin).
+ * Só aceita retorno para dentro da área autenticada do próprio papel (`/sistema/admin` ou
+ * `/sistema/empresa`). Recusa URL externa, `//`, barra invertida, caracteres de controle e
+ * áreas como login ou acesso negado (evita redirecionamento aberto e laço de login).
  */
-function retornoSeguro(valor: string | null, area: string): string | null {
-  if (!valor?.startsWith('/sistema/') || valor.startsWith('//')) return null;
+export function retornoSeguro(valor: string | null, area: string): string | null {
+  if (!valor || !AREAS_COM_RETORNO.has(area)) return null;
+  // eslint-disable-next-line no-control-regex -- recusar caracteres de controle é o objetivo
+  if (valor.includes('\\') || /[\u0000-\u001f\u007f]/.test(valor)) return null;
   return valor === area || valor.startsWith(`${area}/`) || valor.startsWith(`${area}?`)
     ? valor
     : null;

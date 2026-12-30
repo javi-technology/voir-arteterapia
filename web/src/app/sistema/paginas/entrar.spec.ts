@@ -9,7 +9,7 @@ import {
   provideProvedorAuthFalso,
 } from '../auth/provedor-auth-falso';
 import { LINKS_PROVISORIOS } from '../../site/links';
-import { Entrar } from './entrar';
+import { Entrar, retornoSeguro } from './entrar';
 
 async function abrir(url = '/sistema/entrar') {
   TestBed.configureTestingModule({
@@ -289,5 +289,41 @@ describe('Entrar: login sem corrida com o aviso do provedor (B1)', () => {
     await preencherEEnviar(harness, el, 'rh@empresa-a.test', 'senha-forte');
 
     expect(TestBed.inject(Router).url).toBe('/sistema/empresa');
+  });
+});
+
+describe('Entrar: retorno seguro contra redirecionamento aberto (I3)', () => {
+  it.each([
+    'https://malicioso.test',
+    '//malicioso.test',
+    '\\\\malicioso.test',
+    'javascript:alert(1)',
+    '/%2f%2fmalicioso.test',
+    '/sistema/admin-falso',
+    '/sistema/entrar',
+    '/sistema/entrar?retorno=%2Fsistema%2Fadmin',
+    '/sistema/admin\\..\\x',
+    '/sistema/admin/\u0000x',
+  ])('login com retorno=%j vai para a área do papel', async (retorno) => {
+    const { harness, el, provedor } = await abrir(
+      `/sistema/entrar?retorno=${encodeURIComponent(retorno)}`,
+    );
+    provedor.usuarioAoEntrar = ADMIN_PROVEDOR;
+
+    await preencherEEnviar(harness, el, 'admin@voir.test', 'senha-forte');
+
+    expect(TestBed.inject(Router).url).toBe('/sistema/admin');
+  });
+
+  it.each([
+    ['/sistema/admin/contas', '/sistema/admin', '/sistema/admin/contas'],
+    ['/sistema/admin?x=1', '/sistema/admin', '/sistema/admin?x=1'],
+    ['/sistema/empresa', '/sistema/empresa', '/sistema/empresa'],
+    ['/sistema/entrar?retorno=x', '/sistema/entrar', null],
+    ['/sistema/acesso-negado', '/sistema/acesso-negado', null],
+    ['/sistema/admin/x\\y', '/sistema/admin', null],
+    ['/sistema/admin/\tx', '/sistema/admin', null],
+  ])('retornoSeguro(%j, %j) = %j', (valor, area, esperado) => {
+    expect(retornoSeguro(valor, area)).toBe(esperado);
   });
 });
