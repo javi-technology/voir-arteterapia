@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 /** Proporção (largura / altura) do viewBox de cada arquivo da marca. */
 const PROPORCAO = {
   espiral: 328.93 / 296.28, // logo-voir.svg oficial
+  'espiral-preta': 328.93 / 296.28, // logo-voir-preto.svg: mesma geometria, só o fill preto
   figuras: 463 / 446, // figuras-referencia.png (recorte do PNG de referência; SVG oficial pendente)
 } as const;
 
@@ -20,7 +21,7 @@ const PONTOS = [
   ['app-rodape app-logo app-espiral', 'espiral', 1],
   ['app-heroi app-espiral', 'espiral', 1],
   ['app-rodape > footer > app-espiral', 'espiral', 1],
-  ['app-pessoas app-espiral', 'espiral', 1],
+  ['app-pessoas app-espiral', 'espiral-preta', 1],
   ['app-heroi app-figuras', 'figuras', 1],
   ['app-caminhos app-figuras', 'figuras', 1],
 ] as const;
@@ -122,7 +123,11 @@ for (const largura of LARGURAS) {
         expect(medidas.length).toBeGreaterThanOrEqual(minimo);
         for (const m of medidas) {
           expect(m.src).toBe(
-            tipo === 'espiral' ? '/marca/logo-voir.svg' : '/marca/figuras-referencia.png',
+            {
+              espiral: '/marca/logo-voir.svg',
+              'espiral-preta': '/marca/logo-voir-preto.svg',
+              figuras: '/marca/figuras-referencia.png',
+            }[tipo],
           );
           expect(m.largura).toBeGreaterThan(0);
           expect(m.altura).toBeGreaterThan(0);

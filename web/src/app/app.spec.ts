@@ -235,7 +235,13 @@ describe('site institucional: placeholders e imagens', () => {
     const fontes = [...el.querySelectorAll('img')].map((img) => img.getAttribute('src') ?? '');
 
     expect(el.querySelectorAll('app-espiral img[src="/marca/logo-voir.svg"]').length).toBe(
-      el.querySelectorAll('app-espiral').length,
+      el.querySelectorAll('app-espiral').length - 1,
+    );
+    // Só o cartão claro "Atendimento individual" usa a variante preta (decisão do Vinicius).
+    const pretas = [...el.querySelectorAll('app-espiral img[src="/marca/logo-voir-preto.svg"]')];
+    expect(pretas.length).toBe(1);
+    expect(pretas[0]?.closest('#pessoas article')?.querySelector('h3')?.textContent).toContain(
+      'Atendimento individual',
     );
     expect(el.querySelectorAll('app-espiral').length).toBeGreaterThan(0);
     expect(fontes).toContain('/marca/figuras-referencia.png');

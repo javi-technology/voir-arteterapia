@@ -40,6 +40,24 @@ describe('ativos da marca (SVG oficiais)', () => {
     expect(atributo(svg.toString('utf8'), 'height')).toBeUndefined();
   });
 
+  it('serve a variante preta logo-voir-preto.svg idêntica à oficial exceto pelo fill (#000000)', () => {
+    const oficial = ler('logo-voir.svg').toString('utf8');
+    const preta = ler('logo-voir-preto.svg').toString('utf8');
+    const caminhos = (svg: string) => [...svg.matchAll(/\sd="([^"]*)"/g)].map((m) => m[1]);
+    const fills = (svg: string) =>
+      [...svg.matchAll(/fill\s*:\s*([^;]+);|fill="([^"]*)"/g)].map((m) => m[1] ?? m[2]);
+
+    expect(atributo(preta, 'viewBox')).toBe(atributo(oficial, 'viewBox'));
+    expect(atributo(preta, 'width')).toBe(atributo(oficial, 'width'));
+    expect(atributo(preta, 'height')).toBe(atributo(oficial, 'height'));
+    expect(caminhos(preta)).toEqual(caminhos(oficial));
+    expect(caminhos(preta).length).toBe(31);
+    expect(fills(oficial)).toEqual(['#eee5dd']);
+    expect(fills(preta)).toEqual(['#000000']);
+    // Trocando o fill de volta, o arquivo volta a ser o oficial byte a byte: nada mais difere.
+    expect(preta.replace('fill: #000000;', 'fill: #eee5dd;')).toBe(oficial);
+  });
+
   it('não serve mais a espiral placeholder', () => {
     expect(existsSync(join(pastaMarca, 'espiral-placeholder.svg'))).toBe(false);
     expect(fontes()).not.toContain('espiral-placeholder');
@@ -94,7 +112,11 @@ describe('ativos da marca (SVG oficiais)', () => {
       return w / h;
     };
 
-    expect(imgs.map((m) => m[1]).sort()).toEqual(['figuras-referencia.png', 'logo-voir.svg']);
+    expect(imgs.map((m) => m[1]).sort()).toEqual([
+      'figuras-referencia.png',
+      'logo-voir-preto.svg',
+      'logo-voir.svg',
+    ]);
     for (const [img, arquivo = ''] of imgs) {
       const w = Number(/\swidth="([\d.]+)"/.exec(img)?.[1]);
       const h = Number(/\sheight="([\d.]+)"/.exec(img)?.[1]);
