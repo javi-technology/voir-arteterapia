@@ -51,6 +51,12 @@ describe('rotas de empresas e projetos', () => {
   const comoA = { Authorization: `Bearer ${TOKENS_TESTE.empresaA}` };
   const comoB = { Authorization: `Bearer ${TOKENS_TESTE.empresaB}` };
 
+  const criarProjetoId = async (empresaId: string, nome: string): Promise<string> => {
+    const r = await repo.criarProjeto(empresaId, { ...novoProjeto, nome });
+    if (!r.ok) throw new Error(r.erro);
+    return r.valor.id;
+  };
+
   beforeEach(async () => {
     repo = new RepositorioEmpresasEmMemoria(() => AGORA);
     // Ids fixos dos TOKENS_TESTE da #2 (empresa A = emp-a, empresa B = emp-b).
@@ -68,8 +74,8 @@ describe('rotas de empresas e projetos', () => {
         criadaEm: AGORA.toISOString(),
       });
     }
-    projetoA = (await repo.criarProjeto(empresaA, { ...novoProjeto, nome: 'Projeto A' })).id;
-    projetoB = (await repo.criarProjeto(empresaB, { ...novoProjeto, nome: 'Projeto B' })).id;
+    projetoA = await criarProjetoId(empresaA, 'Projeto A');
+    projetoB = await criarProjetoId(empresaB, 'Projeto B');
     app = createApp({
       repositorioEmpresas: repo,
       relogio: () => AGORA,
@@ -320,12 +326,48 @@ describe('rotas de empresas e projetos', () => {
         .set(comoAdmin)
         .send({ status: 'ativo' });
       expect(reabre.status).toBe(409);
+      expect(reabre.body).toEqual({ erro: 'empresa_inativa' });
+    });
 
-      const renomeia = await request(app)
+    // B3: só leitura de verdade. Editar dados, estender o prazo ou reabrir dá 409; encerrar pode.
+    it('projeto de empresa inativa: editar ou estender o prazo dá 409, encerrar continua possível', async () => {
+      await repo.alterarEmpresa(empresaA, { ativa: false });
+
+      for (const alteracao of [{ nome: 'Renomeado' }, { fimColeta: '2028-12-31' }]) {
+        const res = await request(app)
+          .patch(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`)
+          .set(comoAdmin)
+          .send(alteracao);
+        expect(res.status).toBe(409);
+        expect(res.body).toEqual({ erro: 'empresa_inativa' });
+      }
+      expect((await repo.obterProjeto(empresaA, projetoA))?.nome).toBe('Projeto A');
+
+      const encerra = await request(app)
         .patch(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`)
         .set(comoAdmin)
-        .send({ nome: 'Renomeado' });
-      expect(renomeia.status).toBe(200);
+        .send({ status: 'encerrado' });
+      expect(encerra.status).toBe(200);
+      expect(corpo(encerra).projeto?.status).toBe('encerrado');
+    });
+
+    it('empresa inativa: editar dados dá 409; reativar continua possível', async () => {
+      await repo.alterarEmpresa(empresaA, { ativa: false });
+
+      const edita = await request(app)
+        .patch(`/api/admin/empresas/${empresaA}`)
+        .set(comoAdmin)
+        .send({ nomeFantasia: 'Nova' });
+      expect(edita.status).toBe(409);
+      expect(edita.body).toEqual({ erro: 'empresa_inativa' });
+      expect((await repo.obterEmpresa(empresaA))?.nomeFantasia).toBe('Alfa');
+
+      const reativa = await request(app)
+        .patch(`/api/admin/empresas/${empresaA}`)
+        .set(comoAdmin)
+        .send({ ativa: true });
+      expect(reativa.status).toBe(200);
+      expect(corpo(reativa).empresa?.ativa).toBe(true);
     });
 
     it('consulta, edita e encerra projeto', async () => {
@@ -365,6 +407,79 @@ describe('rotas de empresas e projetos', () => {
         .send({ status: 'encerrado' });
       expect(patch.status).toBe(404);
       expect((await repo.obterProjeto(empresaB, projetoB))?.status).toBe('ativo');
+    });
+  });
+
+  describe('ids de rota malformados (B1) respondem 404 antes do repositório', () => {
+    const MALFORMADOS = ['e1%2Fprojetos%2Fp1', 'a%2Fb', '%2E%2E', '.', '__name__', 'x'.repeat(129)];
+
+    const espiarRepositorio = () =>
+      (
+        [
+          'obterEmpresa',
+          'alterarEmpresa',
+          'listarProjetos',
+          'criarProjeto',
+          'obterProjeto',
+          'alterarProjeto',
+        ] as const
+      ).map((m) => vi.spyOn(repo, m));
+
+    it.each(MALFORMADOS)('admin: empresaId %j', async (id) => {
+      const espioes = espiarRepositorio();
+      const respostas = await Promise.all([
+        request(app).get(`/api/admin/empresas/${id}`).set(comoAdmin),
+        request(app).patch(`/api/admin/empresas/${id}`).set(comoAdmin).send({ contatoNome: 'X' }),
+        request(app).get(`/api/admin/empresas/${id}/projetos`).set(comoAdmin),
+        request(app).post(`/api/admin/empresas/${id}/projetos`).set(comoAdmin).send(novoProjeto),
+        request(app).get(`/api/admin/empresas/${id}/projetos/${projetoA}`).set(comoAdmin),
+        request(app)
+          .patch(`/api/admin/empresas/${id}/projetos/${projetoA}`)
+          .set(comoAdmin)
+          .send({ nome: 'X' }),
+      ]);
+
+      for (const res of respostas) {
+        expect(res.status).toBe(404);
+        expect(res.body).toEqual({ erro: 'nao_encontrado' });
+      }
+      for (const espiao of espioes) expect(espiao).not.toHaveBeenCalled();
+    });
+
+    it.each(MALFORMADOS)('admin e empresa: projetoId %j', async (id) => {
+      const espioes = espiarRepositorio();
+      const respostas = await Promise.all([
+        request(app).get(`/api/admin/empresas/${empresaA}/projetos/${id}`).set(comoAdmin),
+        request(app)
+          .patch(`/api/admin/empresas/${empresaA}/projetos/${id}`)
+          .set(comoAdmin)
+          .send({ nome: 'X' }),
+        request(app).get(`/api/empresa/projetos/${id}`).set(comoA),
+      ]);
+
+      for (const res of respostas) {
+        expect(res.status).toBe(404);
+        expect(res.body).toEqual({ erro: 'nao_encontrado' });
+      }
+      for (const espiao of espioes) expect(espiao).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('dados autenticados nunca vão para cache (I1)', () => {
+    it('rotas do admin e da empresa respondem Cache-Control: no-store', async () => {
+      const respostas = await Promise.all([
+        request(app).get('/api/admin/empresas').set(comoAdmin),
+        request(app).get(`/api/admin/empresas/${empresaA}`).set(comoAdmin),
+        request(app).get(`/api/admin/empresas/${empresaA}/projetos`).set(comoAdmin),
+        request(app).get(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`).set(comoAdmin),
+        request(app).get('/api/empresa').set(comoA),
+        request(app).get('/api/empresa/projetos').set(comoA),
+        request(app).get(`/api/empresa/projetos/${projetoA}`).set(comoA),
+        request(app).get('/api/empresa/projetos/nao-existe').set(comoA),
+        request(app).get('/api/admin/empresas'),
+      ]);
+
+      for (const res of respostas) expect(res.headers['cache-control']).toBe('no-store');
     });
   });
 

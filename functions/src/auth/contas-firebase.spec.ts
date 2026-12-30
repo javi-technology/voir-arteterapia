@@ -41,6 +41,14 @@ describe('validarUrlContinuacao', () => {
     },
   );
 
+  it.each([
+    'https://u:p@sistema.voir.test/sistema/entrar',
+    'https://usuario@sistema.voir.test/sistema/entrar',
+    'http://u:p@localhost:5210/sistema/entrar',
+  ])('recusa %j com usuário ou senha embutidos', (valor) => {
+    expect(() => validarUrlContinuacao(valor, true)).toThrow(/URL_DEFINICAO_SENHA/);
+  });
+
   it('mesmo com o emulador, recusa http para outros hosts', () => {
     expect(() => validarUrlContinuacao('http://malicioso.test', true)).toThrow();
   });

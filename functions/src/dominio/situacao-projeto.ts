@@ -22,7 +22,7 @@ export interface Situacao {
   motivoEncerramento: MotivoEncerramento | null;
 }
 
-const DIA_SP = new Intl.DateTimeFormat('en-CA', {
+const DIA_SP = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/Sao_Paulo',
   year: 'numeric',
   month: '2-digit',
@@ -31,7 +31,10 @@ const DIA_SP = new Intl.DateTimeFormat('en-CA', {
 
 /** Dia (YYYY-MM-DD) do instante no fuso America/Sao_Paulo. */
 export function diaEmSaoPaulo(agora: Date): string {
-  return DIA_SP.format(agora);
+  const partes = Object.fromEntries(
+    DIA_SP.formatToParts(agora).map((p) => [p.type, p.value] as const),
+  ) as Partial<Record<Intl.DateTimeFormatPartTypes, string>>;
+  return `${partes.year ?? ''}-${partes.month ?? ''}-${partes.day ?? ''}`;
 }
 
 export function situacaoProjeto(

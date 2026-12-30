@@ -201,7 +201,12 @@ export async function instalarApiFalsa(
       const empresa = estado.empresas.find((e) => e.id === eId);
       if (!empresa) return json(404, { erro: 'nao_encontrado' });
       if (!temProjetos) {
-        if (metodo === 'PATCH') Object.assign(empresa, corpo);
+        if (metodo === 'PATCH') {
+          // Mesma regra da api: empresa inativa só aceita reativar.
+          if (!empresa.ativa && corpo['ativa'] !== true)
+            return json(409, { erro: 'empresa_inativa' });
+          Object.assign(empresa, corpo);
+        }
         return json(200, { empresa });
       }
       if (!pId) {
@@ -223,7 +228,12 @@ export async function instalarApiFalsa(
       }
       const projeto = estado.projetos.find((p) => p.id === pId && p.empresaId === eId);
       if (!projeto) return json(404, { erro: 'nao_encontrado' });
-      if (metodo === 'PATCH') Object.assign(projeto, corpo);
+      if (metodo === 'PATCH') {
+        // Mesma regra da api: projeto de empresa inativa só pode ser encerrado.
+        const soEncerra = Object.keys(corpo).length === 1 && corpo['status'] === 'encerrado';
+        if (!empresa.ativa && !soEncerra) return json(409, { erro: 'empresa_inativa' });
+        Object.assign(projeto, corpo);
+      }
       return json(200, { projeto: comSituacao(projeto) });
     }
 

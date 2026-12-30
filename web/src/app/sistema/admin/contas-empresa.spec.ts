@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of, Subject, throwError } from 'rxjs';
+import { type Observable, of, Subject, throwError } from 'rxjs';
 import { EmpresasApi, type Empresa } from '../empresas/empresas.api';
 import { EMPRESA } from '../empresas/testes';
 import { ContasApi, type ContaEmpresa } from './contas.api';
@@ -40,13 +40,17 @@ const EMPRESAS: Empresa[] = [
   { ...EMPRESA, id: 'emp-d', nomeFantasia: 'Delta', ativa: false },
 ];
 
-async function abrir(api = apiFalsa(), empresas = EMPRESAS) {
+async function abrir(
+  api = apiFalsa(),
+  empresas: Empresa[] | (() => Observable<Empresa[]>) = EMPRESAS,
+) {
+  const listarEmpresas = typeof empresas === 'function' ? empresas : () => of(empresas);
   TestBed.configureTestingModule({
     imports: [ContasEmpresa],
     providers: [
       provideRouter([]),
       { provide: ContasApi, useValue: api },
-      { provide: EmpresasApi, useValue: { listarEmpresas: () => of(empresas) } },
+      { provide: EmpresasApi, useValue: { listarEmpresas } },
     ],
   });
   const fixture = TestBed.createComponent(ContasEmpresa);
@@ -164,6 +168,22 @@ describe('ContasEmpresa (admin habilita acessos de empresas)', () => {
     expect(link?.getAttribute('href')).toBe('/sistema/admin/empresas/nova');
   });
 
+  it('sem empresa ativa: Criar conta perde o vinho cheio e aparece desativado (contorno tracejado e texto suave)', async () => {
+    const { el } = await abrir(apiFalsa(), [{ ...EMPRESA, id: 'emp-d', ativa: false }]);
+
+    const criar = botao(el, 'Criar conta');
+    expect(criar?.classList).not.toContain('btn-primario');
+    expect([...(criar?.classList ?? [])]).toEqual(expect.arrayContaining(['btn-desativado']));
+  });
+
+  it('com empresa ativa: Criar conta continua como botão primário', async () => {
+    const { el } = await abrir(apiFalsa());
+
+    const criar = botao(el, 'Criar conta');
+    expect(criar?.classList).toContain('btn-primario');
+    expect(criar?.classList).not.toContain('btn-desativado');
+  });
+
   it('avisa quando a empresa não está mais cadastrada', async () => {
     const api = apiFalsa();
     api.criar.mockReturnValue(
@@ -176,6 +196,57 @@ describe('ContasEmpresa (admin habilita acessos de empresas)', () => {
     await preencher(fixture, el, 'novo@c.test', 'emp-c');
 
     expect(texto(el.querySelector('[role="alert"]'))).toContain('Empresa não encontrada');
+  });
+
+  it('empresa encerrada (409 empresa_inativa) explica o motivo, não "e-mail já tem conta" (B3)', async () => {
+    const api = apiFalsa();
+    api.criar.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 409, error: { erro: 'empresa_inativa' } })),
+    );
+    const { el, fixture } = await abrir(api);
+
+    await preencher(fixture, el, 'novo@c.test', 'emp-c');
+
+    expect(texto(el.querySelector('[role="alert"]'))).toBe(
+      'Esta empresa está encerrada. Reative a empresa antes de criar uma conta para ela.',
+    );
+  });
+
+  it('enquanto as empresas carregam, Criar conta fica desabilitado com o motivo em texto (S2)', async () => {
+    const empresas = new Subject<Empresa[]>();
+    const { el, fixture } = await abrir(apiFalsa(), () => empresas);
+
+    const criar = botao(el, 'Criar conta');
+    expect(criar?.disabled).toBe(true);
+    expect(criar?.classList).toContain('btn-desativado');
+    expect(texto(el.querySelector(`#${criar?.getAttribute('aria-describedby') ?? '_'}`))).toBe(
+      'Carregando empresas…',
+    );
+
+    empresas.next(EMPRESAS);
+    empresas.complete();
+    await fixture.whenStable();
+    expect(botao(el, 'Criar conta')?.disabled).toBe(false);
+  });
+
+  it('falha ao carregar as empresas: mostra o motivo e "Tentar de novo" recarrega (S2)', async () => {
+    let chamadas = 0;
+    const { el, fixture } = await abrir(apiFalsa(), () =>
+      ++chamadas === 1 ? throwError(() => new HttpErrorResponse({ status: 0 })) : of(EMPRESAS),
+    );
+
+    const criar = botao(el, 'Criar conta');
+    expect(criar?.disabled).toBe(true);
+    expect(texto(el.querySelector(`#${criar?.getAttribute('aria-describedby') ?? '_'}`))).toBe(
+      'Não foi possível carregar as empresas.',
+    );
+
+    botao(el, 'Tentar de novo')?.click();
+    await fixture.whenStable();
+
+    expect(chamadas).toBe(2);
+    expect(botao(el, 'Criar conta')?.disabled).toBe(false);
+    expect(botao(el, 'Tentar de novo')).toBeUndefined();
   });
 
   it('avisa quando o e-mail já tem conta', async () => {

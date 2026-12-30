@@ -64,6 +64,23 @@ async function semRolagemHorizontal(page: Page): Promise<void> {
   expect(sobra).toBeLessThanOrEqual(0);
 }
 
+/** Razão de contraste WCAG entre duas cores `rgb(...)` do getComputedStyle. */
+function contraste(a: string, b: string): number {
+  const lum = (cor: string): number => {
+    const canais = (cor.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map((v) => {
+      const c = Number(v) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    const pesos = [0.2126, 0.7152, 0.0722];
+    return canais.reduce((soma, c, i) => soma + c * (pesos[i] ?? 0), 0);
+  };
+  const maior = Math.max(lum(a), lum(b));
+  const menor = Math.min(lum(a), lum(b));
+  const razao = (maior + 0.05) / (menor + 0.05);
+  console.log(`contraste Criar conta desativado: ${a} sobre ${b} = ${razao.toFixed(2)}:1`);
+  return razao;
+}
+
 const sufixo = Date.now().toString(36);
 const ADMIN = `admin-${sufixo}@voir.test`;
 const EMPRESA_A = `rh-${sufixo}@horizonte.test`;
@@ -145,6 +162,13 @@ for (const largura of [1440, 360]) {
       await page.getByRole('button', { name: 'Cancelar' }).click();
       await expect(page.getByRole('button', { name: 'Encerrar projeto' })).toBeFocused();
 
+      // I5: Escape também cancela e devolve o foco.
+      await page.getByRole('button', { name: 'Encerrar projeto' }).click();
+      await expect(page.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('group')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Encerrar projeto' })).toBeFocused();
+
       await page.getByRole('button', { name: 'Encerrar projeto' }).click();
       await page.getByRole('button', { name: 'Confirmar encerramento' }).click();
       await expect(page.getByRole('status').first()).toHaveText('Projeto encerrado.');
@@ -171,9 +195,30 @@ for (const largura of [1440, 360]) {
       await page.getByRole('button', { name: 'Confirmar encerramento' }).click();
       await expect(page.getByRole('status')).toHaveText('Empresa encerrada.');
       await expect(
-        page.getByText('Reative a empresa para criar ou reabrir projetos.'),
+        page.getByText(
+          'Reative a empresa para editar os dados ou criar, editar e reabrir projetos.',
+        ),
       ).toBeVisible();
       await expect(page.getByRole('link', { name: 'Novo projeto' })).toHaveCount(0);
+      // B3: empresa inativa fica só leitura.
+      await expect(page.getByRole('link', { name: 'Editar dados' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Reativar empresa' })).toBeFocused();
+      await semRolagemHorizontal(page);
+      await print(page, '05b-admin-empresa-encerrada');
+    });
+
+    test('projeto encerrado por prazo não oferece Encerrar e orienta editar o período', async ({
+      page,
+    }) => {
+      await entrar(page, ADMIN, '/sistema/admin/empresas/emp-a/projetos/p-2');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Diagnóstico inicial 2026');
+      await expect(page.locator('[data-situacao]')).toContainText('Encerrado');
+      await expect(page.getByText(/^Coleta terminou em /)).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Encerrar projeto' })).toHaveCount(0);
+      await expect(page.getByText('Para retomar a coleta, edite o período.')).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Editar projeto' })).toBeVisible();
+      await semRolagemHorizontal(page);
+      await print(page, '04e-admin-projeto-encerrado-prazo');
     });
 
     test('contas de acesso: empresa escolhida entre as ativas', async ({ page }) => {
@@ -186,6 +231,36 @@ for (const largura of [1440, 360]) {
       ]);
       await expect(page.getByRole('link', { name: 'Empresas', exact: true }).last()).toBeVisible();
       await print(page, '07-admin-contas');
+    });
+
+    test('contas: falha ao carregar as empresas desabilita Criar conta e oferece Tentar de novo', async ({
+      page,
+    }) => {
+      await entrar(page, ADMIN, '/sistema/admin/empresas');
+      // A lista de empresas desta tela já carregou: a falha vale só para a tela de contas.
+      await expect(page.getByRole('link', { name: /^Ateliê Horizonte/ })).toBeVisible();
+      let falhas = 0;
+      await page.route('**/api/admin/empresas', async (route) => {
+        if (falhas++ === 0) {
+          await route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
+          return;
+        }
+        await route.fallback();
+      });
+      await page
+        .getByRole('navigation', { name: 'Sistema' })
+        .getByRole('link', { name: 'Contas de acesso' })
+        .click();
+
+      const criar = page.getByRole('button', { name: 'Criar conta' });
+      await expect(page.getByText('Não foi possível carregar as empresas.')).toBeVisible();
+      await expect(criar).toBeDisabled();
+      await semRolagemHorizontal(page);
+      await print(page, '11b-admin-contas-erro-empresas');
+
+      await page.getByRole('button', { name: 'Tentar de novo' }).click();
+      await expect(criar).toBeEnabled();
+      await expect(page.getByRole('button', { name: 'Tentar de novo' })).toHaveCount(0);
     });
 
     test('estados vazios do admin: sem empresas e contas sem empresa ativa', async ({ page }) => {
@@ -201,7 +276,23 @@ for (const largura of [1440, 360]) {
       await expect(
         page.getByText('Ainda não há empresa ativa. Cadastre uma empresa antes de criar a conta.'),
       ).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Criar conta' })).toBeDisabled();
+      const criar = page.getByRole('button', { name: 'Criar conta' });
+      await expect(criar).toBeDisabled();
+      // Desativado não usa o vinho cheio do primário e mantém o texto legível (>= 4.5:1).
+      const cores = await criar.evaluate((el) => {
+        const fundoProprio = getComputedStyle(el).backgroundColor;
+        let fundo = fundoProprio;
+        for (let n: Element | null = el; n; n = n.parentElement) {
+          const bg = getComputedStyle(n).backgroundColor;
+          if (bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
+            fundo = bg;
+            break;
+          }
+        }
+        return { texto: getComputedStyle(el).color, fundo, fundoProprio };
+      });
+      expect(cores.fundoProprio).not.toBe('rgb(134, 49, 70)');
+      expect(contraste(cores.texto, cores.fundo)).toBeGreaterThanOrEqual(4.5);
       await semRolagemHorizontal(page);
       await print(page, '11-admin-contas-sem-empresa');
     });

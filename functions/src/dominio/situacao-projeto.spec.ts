@@ -9,6 +9,19 @@ describe('diaEmSaoPaulo', () => {
     expect(diaEmSaoPaulo(new Date('2027-03-01T02:59:59.999Z'))).toBe('2027-02-28');
     expect(diaEmSaoPaulo(new Date('2027-03-01T03:00:00.000Z'))).toBe('2027-03-01');
   });
+
+  it('chega a 29/02 em ano bissexto (S3)', () => {
+    expect(diaEmSaoPaulo(new Date('2028-03-01T02:59:59.999Z'))).toBe('2028-02-29');
+    expect(diaEmSaoPaulo(sp('2028-02-29T23:59:59'))).toBe('2028-02-29');
+  });
+
+  it('monta YYYY-MM-DD pelas partes da data, sem depender do formato da locale (S3)', () => {
+    const partes = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+
+    expect(diaEmSaoPaulo(sp('2027-01-05T10:00:00'))).toBe('2027-01-05');
+    expect(partes).toHaveBeenCalled();
+    partes.mockRestore();
+  });
 });
 
 describe('situacaoProjeto', () => {

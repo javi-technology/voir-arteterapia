@@ -194,6 +194,16 @@
   color: inherit;
 }
 
+/* Botão desativado por falta de pré-requisito: sem preenchimento, contorno tracejado e texto
+   suave (6.52:1 sobre creme-claro). O motivo fica sempre em texto, ligado por aria-describedby. */
+@utility btn-desativado {
+  border-color: var(--color-suave);
+  border-style: dashed;
+  background-color: transparent;
+  color: var(--color-suave);
+  cursor: not-allowed;
+}
+
 /* Botão secundário com contorno, usado nos controles da galeria. */
 @utility botao-contorno {
   min-height: 44px;

@@ -1,12 +1,19 @@
-import { ChangeDetectionStrategy, Component, ElementRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Carga } from './carga';
 import { EmpresasApi, type Empresa } from './empresas.api';
 import { cnpjFormatado, errosDeCampo, mensagemDeErro } from './formatos';
 import { Campo, type DefinicaoCampo, erroDoControle, validadores } from './formulario';
-import { tituloDaAba } from './pagina';
+import { aoMudarParametros, tituloDaAba } from './pagina';
 import { AvisoCarga } from './ui';
 
 const CAMPOS: DefinicaoCampo[] = [
@@ -53,12 +60,12 @@ type NomeCampo = 'nomeFantasia' | 'razaoSocial' | 'cnpj' | 'contatoNome' | 'cont
         class="inline-flex min-h-11 items-center text-verde-texto underline"
         [routerLink]="voltar()"
       >
-        ← {{ empresaId ? 'Voltar para a empresa' : 'Todas as empresas' }}
+        ← {{ empresaId() ? 'Voltar para a empresa' : 'Todas as empresas' }}
       </a>
       <span class="rotulo mt-4 text-verde-texto">Equipe Voir</span>
       <h1 class="titulo-secao m-0 text-tinta">{{ titulo() }}</h1>
 
-      @if (empresaId && carga.estado().tipo !== 'ok') {
+      @if (empresaId() && carga.estado().tipo !== 'ok') {
         <app-aviso-carga
           textoCarregando="Carregando dados da empresa…"
           [erro]="erroCarga()"
@@ -87,7 +94,9 @@ type NomeCampo = 'nomeFantasia' | 'razaoSocial' | 'cnpj' | 'contatoNome' | 'cont
           }
           <div class="flex flex-wrap items-center gap-3">
             <button type="submit" class="btn btn-primario" [disabled]="salvando()">
-              {{ salvando() ? 'Salvando…' : empresaId ? 'Salvar alterações' : 'Cadastrar empresa' }}
+              {{
+                salvando() ? 'Salvando…' : empresaId() ? 'Salvar alterações' : 'Cadastrar empresa'
+              }}
             </button>
             <a class="btn btn-secundario text-verde-texto" [routerLink]="voltar()">Cancelar</a>
           </div>
@@ -101,7 +110,8 @@ export class EmpresaFormulario {
   private readonly api = inject(EmpresasApi);
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  protected readonly empresaId = inject(ActivatedRoute).snapshot.paramMap.get('empresaId');
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly empresaId = signal<string | null>(null);
   protected readonly campos = CAMPOS;
 
   protected readonly form = new FormGroup({
@@ -130,17 +140,27 @@ export class EmpresaFormulario {
   protected readonly errosServidor = signal<Record<string, string>>({});
   protected readonly erroGeral = signal<string | null>(null);
   private readonly tituloAba = tituloDaAba();
-  protected readonly titulo = signal(this.empresaId ? 'Editar empresa' : 'Cadastrar empresa');
+  protected readonly titulo = signal('Cadastrar empresa');
 
   protected readonly carga = new Carga<Empresa>(
-    () => this.api.obterEmpresa(this.empresaId ?? ''),
+    () => this.api.obterEmpresa(this.empresaId() ?? ''),
     (e) => {
       this.preencher(e);
     },
   );
 
   constructor() {
-    if (this.empresaId) this.carga.carregar();
+    aoMudarParametros((params) => {
+      const id = params.get('empresaId');
+      this.empresaId.set(id);
+      this.titulo.set(id ? 'Editar empresa' : 'Cadastrar empresa');
+      this.form.reset();
+      this.tentouEnviar.set(false);
+      this.salvando.set(false);
+      this.errosServidor.set({});
+      this.erroGeral.set(null);
+      if (id) this.carga.carregar();
+    });
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       if (Object.keys(this.errosServidor()).length) this.errosServidor.set({});
     });
@@ -159,7 +179,8 @@ export class EmpresaFormulario {
   }
 
   protected voltar(): string {
-    return this.empresaId ? `/sistema/admin/empresas/${this.empresaId}` : '/sistema/admin/empresas';
+    const id = this.empresaId();
+    return id ? `/sistema/admin/empresas/${id}` : '/sistema/admin/empresas';
   }
 
   protected controle(nome: string): FormControl<string> {
@@ -179,6 +200,7 @@ export class EmpresaFormulario {
   }
 
   protected salvar(): void {
+    if (this.salvando()) return;
     this.tentouEnviar.set(true);
     this.erroGeral.set(null);
     if (this.form.invalid) {
@@ -189,13 +211,13 @@ export class EmpresaFormulario {
     }
     this.salvando.set(true);
     const dados = this.form.getRawValue();
-    const pedido = this.empresaId
-      ? this.api.alterarEmpresa(this.empresaId, dados)
-      : this.api.criarEmpresa(dados);
-    pedido.subscribe({
+    const id = this.empresaId();
+    const pedido = id ? this.api.alterarEmpresa(id, dados) : this.api.criarEmpresa(dados);
+    // Sair da tela com o envio em voo cancela a requisição: a resposta não navega de volta.
+    pedido.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (empresa) => {
         void this.router.navigate(['/sistema/admin/empresas', empresa.id], {
-          state: { aviso: this.empresaId ? 'Empresa atualizada.' : 'Empresa criada.' },
+          state: { aviso: id ? 'Empresa atualizada.' : 'Empresa criada.' },
         });
       },
       error: (erro: unknown) => {

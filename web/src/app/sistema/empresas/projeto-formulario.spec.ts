@@ -128,4 +128,36 @@ describe('ProjetoFormulario', () => {
 
     expect(TestBed.inject(Router).url).toBe('/sistema/admin/empresas/e1/projetos/p1');
   });
+
+  it('envio duplo com o POST pendente faz uma só requisição (I4)', async () => {
+    const { http, el } = await montar(rotas, '/sistema/admin/empresas/e1/projetos/novo');
+    preencher(el, 'Nome do projeto', 'Clima');
+    preencher(el, 'Início da coleta', '2027-03-01');
+    preencher(el, 'Fim da coleta', '2027-03-31');
+
+    enviar(el);
+    enviar(el);
+
+    http.expectOne({ method: 'POST', url: '/api/admin/empresas/e1/projetos' });
+  });
+
+  it('trocar :projetoId na edição recarrega o outro projeto (I3)', async () => {
+    const { harness, http, el } = await montar(
+      rotas,
+      '/sistema/admin/empresas/e1/projetos/p1/editar',
+    );
+    http.expectOne('/api/admin/empresas/e1/projetos/p1').flush({ projeto: PROJETO });
+    await harness.fixture.whenStable();
+
+    await harness.navigateByUrl('/sistema/admin/empresas/e1/projetos/p2/editar');
+    http
+      .expectOne('/api/admin/empresas/e1/projetos/p2')
+      .flush({ projeto: { ...PROJETO, id: 'p2', nome: 'Outro projeto' } });
+    await harness.fixture.whenStable();
+
+    expect(texto(el.querySelector('h1'))).toBe('Editar Outro projeto');
+    expect(campo(el, 'Nome do projeto').value).toBe('Outro projeto');
+    enviar(el);
+    http.expectOne({ method: 'PATCH', url: '/api/admin/empresas/e1/projetos/p2' });
+  });
 });

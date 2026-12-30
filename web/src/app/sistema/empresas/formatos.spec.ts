@@ -64,7 +64,9 @@ describe('formatos da área de empresas', () => {
     expect(msg(401)).toMatch(/sessão expirou/i);
     expect(msg(403)).toMatch(/não tem permissão/i);
     expect(msg(404)).toMatch(/não encontrad/i);
-    expect(msg(409, 'empresa_inativa')).toMatch(/empresa está encerrada/i);
+    expect(msg(409, 'empresa_inativa')).toBe(
+      'A empresa está encerrada e fica só para consulta: reative a empresa antes de alterar os dados ou os projetos dela.',
+    );
     expect(msg(400, 'dados_invalidos')).toMatch(/revise os campos/i);
     expect(msg(500)).toMatch(/tente de novo/i);
   });
