@@ -1,15 +1,35 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { Cabecalho } from './site/cabecalho';
+import { Caminhos } from './site/caminhos';
+import { Empresas } from './site/empresas';
+import { FaixaPalavras } from './site/faixa-palavras';
+import { Galeria } from './site/galeria';
+import { Heroi } from './site/heroi';
+import { Pessoas } from './site/pessoas';
+import { Rodape } from './site/rodape';
 
-/** Página inicial provisória: só identifica o projeto até o site institucional existir. */
+/** Site institucional da Voir arteterapia (página única). */
 @Component({
   selector: 'app-root',
+  imports: [Cabecalho, Heroi, Caminhos, FaixaPalavras, Pessoas, Empresas, Galeria, Rodape],
   template: `
-    <main class="flex min-h-dvh items-center justify-center bg-stone-50 px-6 py-16 text-stone-900">
-      <div class="max-w-xl text-center">
-        <h1 class="text-4xl font-semibold tracking-tight sm:text-5xl">Voir Arteterapia</h1>
-        <p class="mt-4 text-lg text-stone-700">Site em construção. Em breve, novidades por aqui.</p>
-      </div>
-    </main>
+    <div class="relative overflow-x-clip">
+      <a
+        href="#principal"
+        class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:bg-branco focus:px-3 focus:py-2 focus:text-tinta"
+        >Ir para o conteúdo</a
+      >
+      <app-cabecalho />
+      <main id="principal" tabindex="-1">
+        <app-heroi />
+        <app-caminhos />
+        <app-faixa-palavras />
+        <app-pessoas />
+        <app-empresas />
+        <app-galeria />
+      </main>
+      <app-rodape />
+    </div>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
