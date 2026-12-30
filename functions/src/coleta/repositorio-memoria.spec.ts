@@ -1,5 +1,8 @@
 import { contratoRepositorioColeta } from './repositorio.contrato';
-import { criarRepositorioColetaMemoria, type RepositorioColetaMemoria } from './repositorio-memoria';
+import {
+  criarRepositorioColetaMemoria,
+  type RepositorioColetaMemoria,
+} from './repositorio-memoria';
 
 describe('RepositorioColeta em memória (falso dos testes)', () => {
   let repo: RepositorioColetaMemoria;
@@ -17,7 +20,14 @@ describe('RepositorioColeta em memória (falso dos testes)', () => {
     const semente = {
       empresas: { e: { nomeFantasia: 'E', ativa: true } },
       projetos: {
-        e: { p: { nome: 'P', inicioColeta: '2027-01-01', fimColeta: '2027-01-02', status: 'ativo' as const } },
+        e: {
+          p: {
+            nome: 'P',
+            inicioColeta: '2027-01-01',
+            fimColeta: '2027-01-02',
+            status: 'ativo' as const,
+          },
+        },
       },
     };
     const outro = criarRepositorioColetaMemoria(semente);

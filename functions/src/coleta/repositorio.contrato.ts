@@ -10,7 +10,7 @@ export interface Semente {
 export interface Fixture {
   criar(semente: Semente): Promise<RepositorioColeta>;
   /** Lê os documentos gravados em `empresas/{e}/projetos/{p}/respostas` (sem o id). */
-  respostasGravadas(empresaId: string, projetoId: string): Promise<Record<string, unknown>[]>;
+  respostasGravadas(empresaId: string, projetoId: string): Promise<object[]>;
 }
 
 const PROJETO: ProjetoColeta = {
@@ -49,7 +49,10 @@ export function contratoRepositorioColeta(fixture: Fixture): void {
   });
 
   it('lê a empresa e devolve null quando não existe', async () => {
-    expect(await repo.obterEmpresa('empresa-a')).toEqual({ nomeFantasia: 'Empresa A', ativa: true });
+    expect(await repo.obterEmpresa('empresa-a')).toEqual({
+      nomeFantasia: 'Empresa A',
+      ativa: true,
+    });
     expect(await repo.obterEmpresa('empresa-x')).toBeNull();
   });
 
