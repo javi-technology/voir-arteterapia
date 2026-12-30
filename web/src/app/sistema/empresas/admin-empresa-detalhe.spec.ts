@@ -134,7 +134,11 @@ describe('AdminEmpresaDetalhe', () => {
     const { harness, http, el } = await abrir({ ...EMPRESA, ativa: false });
 
     expect([...el.querySelectorAll('a')].some((a) => texto(a) === 'Novo projeto')).toBe(false);
-    expect(texto(el)).toContain('Reative a empresa para criar ou reabrir projetos');
+    expect(texto(el)).toContain(
+      'Reative a empresa para editar os dados ou criar, editar e reabrir projetos.',
+    );
+    // B3, decidido pelo Vinicius: empresa inativa fica só leitura.
+    expect([...el.querySelectorAll('a')].some((a) => texto(a) === 'Editar dados')).toBe(false);
 
     porTexto(el, 'button', 'Reativar empresa').click();
     const req = http.expectOne({ method: 'PATCH', url: URL_EMPRESA });
@@ -143,6 +147,43 @@ describe('AdminEmpresaDetalhe', () => {
     await harness.fixture.whenStable();
 
     expect(texto(el.querySelector('[role="status"]'))).toBe('Empresa reativada.');
+  });
+
+  it('duplo clique em Confirmar envia um só PATCH; durante o envio Cancelar fica desabilitado (I4)', async () => {
+    const { harness, http, el } = await abrir();
+    porTexto(el, 'button', 'Encerrar empresa').click();
+    await harness.fixture.whenStable();
+
+    const confirmar = porTexto(el, 'button', 'Confirmar encerramento');
+    confirmar.click();
+    confirmar.click();
+    await harness.fixture.whenStable();
+
+    const req = http.expectOne({ method: 'PATCH', url: URL_EMPRESA });
+    expect((porTexto(el, 'button', 'Cancelar') as HTMLButtonElement).disabled).toBe(true);
+    req.flush({ empresa: { ...EMPRESA, ativa: false } });
+  });
+
+  it('trocar :empresaId na mesma rota recarrega empresa e projetos e limpa a confirmação (I3)', async () => {
+    const { harness, http, el } = await abrir();
+    porTexto(el, 'button', 'Encerrar empresa').click();
+    await harness.fixture.whenStable();
+
+    await harness.navigateByUrl('/sistema/admin/empresas/e2');
+    http
+      .expectOne('/api/admin/empresas/e2')
+      .flush({ empresa: { ...EMPRESA, id: 'e2', nomeFantasia: 'Beta Saúde' } });
+    http.expectOne('/api/admin/empresas/e2/projetos').flush({ projetos: [] });
+    await harness.fixture.whenStable();
+
+    const atual = harness.routeNativeElement as HTMLElement;
+    expect(atual).toBe(el);
+    expect(texto(atual.querySelector('h1'))).toContain('Beta Saúde');
+    expect(atual.querySelector('[role="group"]')).toBeNull();
+    porTexto(atual, 'button', 'Encerrar empresa').click();
+    await harness.fixture.whenStable();
+    porTexto(atual, 'button', 'Confirmar encerramento').click();
+    http.expectOne({ method: 'PATCH', url: '/api/admin/empresas/e2' });
   });
 
   it('falha ao alterar mostra alerta', async () => {

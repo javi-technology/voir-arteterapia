@@ -3,11 +3,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   inject,
   signal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { obrigatorio, VALIDADORES_EMAIL } from '../validacao';
 import { firstValueFrom } from 'rxjs';
@@ -26,6 +27,9 @@ function mensagemDeErro(erro: unknown): string {
     const codigo = (erro.error as { erro?: unknown } | null)?.erro;
     if (codigo === 'empresa_inexistente') {
       return 'Empresa não encontrada. Atualize a página e escolha a empresa de novo.';
+    }
+    if (codigo === 'empresa_inativa') {
+      return 'Esta empresa está encerrada. Reative a empresa antes de criar uma conta para ela.';
     }
     if (erro.status === 409) return 'Este e-mail já tem uma conta.';
     if (erro.status === 400) return 'Confira os dados informados.';
@@ -103,6 +107,18 @@ function mensagemDeErro(erro: unknown): string {
           >
             {{ erro() }}
           </p>
+          @if (estadoEmpresas() === 'carregando') {
+            <p id="conta-motivo-desativado" class="m-0 text-sm text-suave">Carregando empresas…</p>
+          } @else if (estadoEmpresas() === 'erro') {
+            <div class="flex flex-col items-start gap-2 rounded-gota bg-branco px-4 py-3">
+              <p id="conta-motivo-desativado" class="m-0 text-sm font-bold text-tinta">
+                Não foi possível carregar as empresas.
+              </p>
+              <button type="button" class="btn btn-secundario" (click)="carregarEmpresas()">
+                Tentar de novo
+              </button>
+            </div>
+          }
           @if (semEmpresaAtiva()) {
             <div class="flex flex-col items-start gap-2 rounded-gota bg-branco px-4 py-3">
               <p id="conta-sem-empresa" class="m-0 text-sm font-bold text-tinta">
@@ -115,9 +131,11 @@ function mensagemDeErro(erro: unknown): string {
           }
           <button
             type="submit"
-            class="btn btn-primario"
-            [disabled]="ocupado() || semEmpresaAtiva()"
-            [attr.aria-describedby]="semEmpresaAtiva() ? 'conta-sem-empresa' : null"
+            class="btn"
+            [class.btn-primario]="!semPreRequisito()"
+            [class.btn-desativado]="semPreRequisito()"
+            [disabled]="ocupado() || semPreRequisito()"
+            [attr.aria-describedby]="motivoDesativado()"
           >
             Criar conta
           </button>
@@ -289,11 +307,21 @@ export class ContasEmpresa {
   private readonly api = inject(ContasApi);
   private readonly empresas = signal<Empresa[]>([]);
   protected readonly empresasAtivas = computed(() => this.empresas().filter((e) => e.ativa));
-  private readonly empresasCarregadas = signal(false);
+  protected readonly estadoEmpresas = signal<'carregando' | 'ok' | 'erro'>('carregando');
   /** Só depois de carregar: sem empresa ativa não há para quem criar conta. */
   protected readonly semEmpresaAtiva = computed(
-    () => this.empresasCarregadas() && this.empresasAtivas().length === 0,
+    () => this.estadoEmpresas() === 'ok' && this.empresasAtivas().length === 0,
   );
+  /** Criar conta só com as empresas carregadas e ao menos uma ativa; o motivo fica em texto. */
+  protected readonly semPreRequisito = computed(
+    () => this.estadoEmpresas() !== 'ok' || this.semEmpresaAtiva(),
+  );
+  protected readonly motivoDesativado = computed(() => {
+    if (this.estadoEmpresas() !== 'ok') return 'conta-motivo-desativado';
+    return this.semEmpresaAtiva() ? 'conta-sem-empresa' : null;
+  });
+  private readonly empresasApi = inject(EmpresasApi);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
     email: ['', VALIDADORES_EMAIL],
@@ -326,27 +354,36 @@ export class ContasEmpresa {
   }
 
   constructor() {
-    inject(EmpresasApi)
-      .listarEmpresas()
+    this.carregarEmpresas();
+    this.api
+      .listar()
+      .pipe(takeUntilDestroyed())
       .subscribe({
-        next: (empresas) => {
-          this.empresas.set(empresas);
-          this.empresasCarregadas.set(true);
+        next: (contas) => {
+          this.contas.set(contas);
+          this.carregando.set(false);
         },
         error: (erro: unknown) => {
+          this.carregando.set(false);
           this.erro.set(mensagemDeErro(erro));
         },
       });
-    this.api.listar().subscribe({
-      next: (contas) => {
-        this.contas.set(contas);
-        this.carregando.set(false);
-      },
-      error: (erro: unknown) => {
-        this.carregando.set(false);
-        this.erro.set(mensagemDeErro(erro));
-      },
-    });
+  }
+
+  protected carregarEmpresas(): void {
+    this.estadoEmpresas.set('carregando');
+    this.empresasApi
+      .listarEmpresas()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (empresas) => {
+          this.empresas.set(empresas);
+          this.estadoEmpresas.set('ok');
+        },
+        error: () => {
+          this.estadoEmpresas.set('erro');
+        },
+      });
   }
 
   protected async criar(): Promise<void> {

@@ -1,6 +1,7 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import type { Observable } from 'rxjs';
+import { REQUISICAO_PUBLICA } from '../sistema/auth/requisicao-publica';
 import type { ColetaPublica, LinkColeta, Respostas } from './tipos';
 
 /** Erro de uma chamada da coleta, já traduzido do corpo `{ erro }` da `api`. */
@@ -29,17 +30,20 @@ export function erroDaColeta(erro: unknown): ErroColeta {
 
 const seg = encodeURIComponent;
 
+/** Chamadas do respondente: nunca levam token nem mexem na sessão de quem usa o navegador. */
+const publica = () => ({ context: new HttpContext().set(REQUISICAO_PUBLICA, true) });
+
 /** Chamadas da coleta na `api`. As do sistema levam o token pelo interceptor da #2. */
 @Injectable({ providedIn: 'root' })
 export class ColetaApi {
   private readonly http = inject(HttpClient);
 
   obterQuestionario(token: string): Observable<ColetaPublica> {
-    return this.http.get<ColetaPublica>(`/api/coleta/${seg(token)}`);
+    return this.http.get<ColetaPublica>(`/api/coleta/${seg(token)}`, publica());
   }
 
   enviarRespostas(token: string, respostas: Respostas): Observable<unknown> {
-    return this.http.post(`/api/coleta/${seg(token)}/respostas`, { respostas });
+    return this.http.post(`/api/coleta/${seg(token)}/respostas`, { respostas }, publica());
   }
 
   obterLinkAdmin(empresaId: string, projetoId: string): Observable<LinkColeta> {

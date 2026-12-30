@@ -130,6 +130,45 @@ describe('EmpresaFormulario', () => {
     });
   });
 
+  it('envio duplo com o POST pendente faz uma só requisição (I4)', async () => {
+    const { http, el } = await montar(rotas, '/sistema/admin/empresas/nova');
+    preencherValido(el);
+
+    enviar(el);
+    enviar(el);
+
+    http.expectOne({ method: 'POST', url: '/api/admin/empresas' });
+  });
+
+  it('sair da tela com o envio em voo cancela a requisição: a resposta não navega de volta (I4)', async () => {
+    const { harness, http, el } = await montar(rotas, '/sistema/admin/empresas/nova');
+    preencherValido(el);
+    enviar(el);
+    const req = http.expectOne({ method: 'POST', url: '/api/admin/empresas' });
+
+    await harness.navigateByUrl('/sistema/admin/empresas/e9');
+
+    expect(req.cancelled).toBe(true);
+    expect(TestBed.inject(Router).url).toBe('/sistema/admin/empresas/e9');
+  });
+
+  it('trocar :empresaId na edição recarrega os dados da outra empresa (I3)', async () => {
+    const { harness, http, el } = await montar(rotas, '/sistema/admin/empresas/e1/editar');
+    http.expectOne('/api/admin/empresas/e1').flush({ empresa: EMPRESA });
+    await harness.fixture.whenStable();
+
+    await harness.navigateByUrl('/sistema/admin/empresas/e2/editar');
+    http
+      .expectOne('/api/admin/empresas/e2')
+      .flush({ empresa: { ...EMPRESA, id: 'e2', nomeFantasia: 'Beta Saúde' } });
+    await harness.fixture.whenStable();
+
+    expect(texto(el.querySelector('h1'))).toBe('Editar Beta Saúde');
+    expect(campo(el, 'Nome fantasia').value).toBe('Beta Saúde');
+    enviar(el);
+    http.expectOne({ method: 'PATCH', url: '/api/admin/empresas/e2' });
+  });
+
   it('o link Cancelar volta sem salvar', async () => {
     const { el } = await montar(rotas, '/sistema/admin/empresas/nova');
 

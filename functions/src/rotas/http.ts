@@ -1,5 +1,5 @@
 import type { Request, RequestHandler, Response, NextFunction } from 'express';
-import type { Validacao } from '../dominio/validacao';
+import { idDocumentoValido, type Validacao } from '../dominio/validacao';
 
 /** Encaminha erros de handlers assíncronos ao tratador de erros do Express. */
 export const assincrono =
@@ -21,3 +21,21 @@ export function validado<T>(res: Response, r: Validacao<T>): T | undefined {
 
 /** Parâmetro de rota como texto (Express 5 tipa como string | string[]). */
 export const param = (req: Request, nome: string): string => String(req.params[nome]);
+
+/** Respostas autenticadas (dados pessoais e de projetos) nunca vão para cache. */
+export const semCache: RequestHandler = (_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+};
+
+/**
+ * Para `router.param`: id de rota malformado (`/`, `.`, `..`, `__x__`, longo demais) responde
+ * 404 antes de chegar ao repositório, como um documento que não existe.
+ */
+export const exigirIdValido = (req: Request, res: Response, next: NextFunction, id: unknown) => {
+  if (idDocumentoValido(id)) {
+    next();
+    return;
+  }
+  naoEncontrado(res);
+};

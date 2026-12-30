@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, ElementRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   type AbstractControl,
@@ -7,12 +14,12 @@ import {
   ReactiveFormsModule,
   type ValidationErrors,
 } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Carga } from './carga';
 import { EmpresasApi, type Projeto } from './empresas.api';
 import { errosDeCampo, mensagemDeErro } from './formatos';
 import { Campo, type DefinicaoCampo, erroDoControle, validadores } from './formulario';
-import { tituloDaAba } from './pagina';
+import { aoMudarParametros, tituloDaAba } from './pagina';
 import { AvisoCarga } from './ui';
 
 type NomeCampo = 'nome' | 'inicioColeta' | 'fimColeta';
@@ -48,12 +55,12 @@ function fimDepoisDoInicio(c: AbstractControl): ValidationErrors | null {
         class="inline-flex min-h-11 items-center text-verde-texto underline"
         [routerLink]="voltar()"
       >
-        ← {{ projetoId ? 'Voltar para o projeto' : 'Voltar para a empresa' }}
+        ← {{ projetoId() ? 'Voltar para o projeto' : 'Voltar para a empresa' }}
       </a>
       <span class="rotulo mt-4 text-verde-texto">Equipe Voir</span>
       <h1 class="titulo-secao m-0 text-tinta">{{ titulo() }}</h1>
 
-      @if (projetoId && carga.estado().tipo !== 'ok') {
+      @if (projetoId() && carga.estado().tipo !== 'ok') {
         <app-aviso-carga
           textoCarregando="Carregando projeto…"
           [erro]="erroCarga()"
@@ -101,7 +108,7 @@ function fimDepoisDoInicio(c: AbstractControl): ValidationErrors | null {
           }
           <div class="flex flex-wrap items-center gap-3">
             <button type="submit" class="btn btn-primario" [disabled]="salvando()">
-              {{ salvando() ? 'Salvando…' : projetoId ? 'Salvar alterações' : 'Criar projeto' }}
+              {{ salvando() ? 'Salvando…' : projetoId() ? 'Salvar alterações' : 'Criar projeto' }}
             </button>
             <a class="btn btn-secundario text-verde-texto" [routerLink]="voltar()">Cancelar</a>
           </div>
@@ -115,9 +122,9 @@ export class ProjetoFormulario {
   private readonly api = inject(EmpresasApi);
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly params = inject(ActivatedRoute).snapshot.paramMap;
-  protected readonly empresaId = this.params.get('empresaId') ?? '';
-  protected readonly projetoId = this.params.get('projetoId');
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly empresaId = signal('');
+  protected readonly projetoId = signal<string | null>(null);
   protected readonly campos = CAMPOS;
 
   protected readonly form = new FormGroup({
@@ -138,10 +145,10 @@ export class ProjetoFormulario {
   protected readonly errosServidor = signal<Record<string, string>>({});
   protected readonly erroGeral = signal<string | null>(null);
   private readonly tituloAba = tituloDaAba();
-  protected readonly titulo = signal(this.projetoId ? 'Editar projeto' : 'Novo projeto');
+  protected readonly titulo = signal('Novo projeto');
 
   protected readonly carga = new Carga<Projeto>(
-    () => this.api.obterProjeto(this.empresaId, this.projetoId ?? ''),
+    () => this.api.obterProjeto(this.empresaId(), this.projetoId() ?? ''),
     (p) => {
       this.titulo.set(`Editar ${p.nome}`);
       this.tituloAba(`Editar ${p.nome}`);
@@ -150,7 +157,18 @@ export class ProjetoFormulario {
   );
 
   constructor() {
-    if (this.projetoId) this.carga.carregar();
+    aoMudarParametros((params) => {
+      const projetoId = params.get('projetoId');
+      this.empresaId.set(params.get('empresaId') ?? '');
+      this.projetoId.set(projetoId);
+      this.titulo.set(projetoId ? 'Editar projeto' : 'Novo projeto');
+      this.form.reset();
+      this.tentouEnviar.set(false);
+      this.salvando.set(false);
+      this.errosServidor.set({});
+      this.erroGeral.set(null);
+      if (projetoId) this.carga.carregar();
+    });
     this.form.controls.inicioColeta.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       this.form.controls.fimColeta.updateValueAndValidity({ emitEvent: false });
     });
@@ -160,8 +178,9 @@ export class ProjetoFormulario {
   }
 
   protected voltar(): string {
-    const empresa = `/sistema/admin/empresas/${this.empresaId}`;
-    return this.projetoId ? `${empresa}/projetos/${this.projetoId}` : empresa;
+    const empresa = `/sistema/admin/empresas/${this.empresaId()}`;
+    const projetoId = this.projetoId();
+    return projetoId ? `${empresa}/projetos/${projetoId}` : empresa;
   }
 
   protected erroCarga(): string | null {
@@ -177,6 +196,7 @@ export class ProjetoFormulario {
   }
 
   protected salvar(): void {
+    if (this.salvando()) return;
     this.tentouEnviar.set(true);
     this.erroGeral.set(null);
     this.form.controls.fimColeta.updateValueAndValidity({ emitEvent: false });
@@ -191,15 +211,17 @@ export class ProjetoFormulario {
     }
     this.salvando.set(true);
     const dados = this.form.getRawValue();
-    const pedido = this.projetoId
-      ? this.api.alterarProjeto(this.empresaId, this.projetoId, dados)
-      : this.api.criarProjeto(this.empresaId, dados);
-    pedido.subscribe({
+    const empresaId = this.empresaId();
+    const projetoId = this.projetoId();
+    const pedido = projetoId
+      ? this.api.alterarProjeto(empresaId, projetoId, dados)
+      : this.api.criarProjeto(empresaId, dados);
+    // Sair da tela com o envio em voo cancela a requisição: a resposta não navega de volta.
+    pedido.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (projeto) => {
-        void this.router.navigate(
-          ['/sistema/admin/empresas', this.empresaId, 'projetos', projeto.id],
-          { state: { aviso: this.projetoId ? 'Projeto atualizado.' : 'Projeto criado.' } },
-        );
+        void this.router.navigate(['/sistema/admin/empresas', empresaId, 'projetos', projeto.id], {
+          state: { aviso: projetoId ? 'Projeto atualizado.' : 'Projeto criado.' },
+        });
       },
       error: (erro: unknown) => {
         this.salvando.set(false);

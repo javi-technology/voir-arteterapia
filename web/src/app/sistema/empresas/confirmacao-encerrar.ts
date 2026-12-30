@@ -12,7 +12,8 @@ let proximoId = 0;
 
 /**
  * Confirmação inline de encerramento (empresa e projeto): `role="group"` nomeado pela pergunta
- * e foco inicial no Cancelar, a escolha segura. Quem usa devolve o foco ao botão de origem.
+ * e foco inicial no Cancelar, a escolha segura. Escape cancela. Enquanto `ocupado`, nada fecha
+ * nem confirma de novo. Quem usa devolve o foco ao botão de origem.
  */
 @Component({
   selector: 'app-confirmacao-encerrar',
@@ -20,6 +21,7 @@ let proximoId = 0;
     <div
       role="group"
       [attr.aria-labelledby]="idPergunta"
+      (keydown.escape)="aoEscape($event)"
       class="flex flex-col gap-3 rounded-xl border-2 border-vinho bg-branco p-4"
     >
       <p [id]="idPergunta" class="m-0">{{ pergunta() }}</p>
@@ -32,7 +34,13 @@ let proximoId = 0;
         >
           Confirmar encerramento
         </button>
-        <button #botaoCancelar type="button" class="btn btn-secundario" (click)="cancelar.emit()">
+        <button
+          #botaoCancelar
+          type="button"
+          class="btn btn-secundario"
+          [disabled]="ocupado()"
+          (click)="cancelar.emit()"
+        >
           Cancelar
         </button>
       </div>
@@ -53,5 +61,10 @@ export class ConfirmacaoEncerrar {
     afterNextRender(() => {
       this.botaoCancelar().nativeElement.focus();
     });
+  }
+
+  protected aoEscape(evento: Event): void {
+    evento.preventDefault();
+    if (!this.ocupado()) this.cancelar.emit();
   }
 }

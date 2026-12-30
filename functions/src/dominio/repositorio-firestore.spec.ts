@@ -19,12 +19,12 @@ describe.skipIf(!host)('RepositorioEmpresasFirestore (emulador)', () => {
     await deleteApp(app);
   });
 
-  contratoRepositorioEmpresas(async (agora) => {
+  contratoRepositorioEmpresas(async (agora, limite) => {
     const res = await fetch(
       `http://${String(host)}/emulator/v1/projects/${PROJECT_ID}/databases/(default)/documents`,
       { method: 'DELETE' },
     );
     expect(res.ok).toBe(true);
-    return new RepositorioEmpresasFirestore(getFirestore(app), () => agora);
+    return new RepositorioEmpresasFirestore(getFirestore(app), () => agora, limite);
   });
 });

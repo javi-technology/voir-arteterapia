@@ -46,3 +46,27 @@ export function situacaoColeta(
   if (situacao === 'agendado') return 'nao_iniciada';
   return 'aberta';
 }
+
+/** Por que a coleta não pode ser aberta agora, ou null se pode (o mesmo nas duas fontes). */
+export function motivoParaNaoAbrir(
+  projeto: ProjetoColeta | null,
+  empresa: { ativa: boolean } | null,
+  agora: Date,
+): 'projeto_nao_encontrado' | 'empresa_inativa' | 'projeto_encerrado' | null {
+  if (!projeto || !empresa) return 'projeto_nao_encontrado';
+  // PENDENTE: empresa inativa não pode abrir coleta (regra a confirmar com o Vinicius).
+  if (!empresa.ativa) return 'empresa_inativa';
+  if (situacaoProjeto(projeto, agora).situacao === 'encerrado') return 'projeto_encerrado';
+  return null;
+}
+
+/** Se a coleta aceita uma resposta enviada por este token, agora. */
+export function aceitaResposta(
+  projeto: ProjetoColeta | null,
+  empresa: { ativa: boolean } | null,
+  token: string,
+  agora: Date,
+): boolean {
+  if (!projeto || !empresa || projeto.coleta?.token !== token) return false;
+  return situacaoColeta(projeto, empresa.ativa, agora) === 'aberta';
+}

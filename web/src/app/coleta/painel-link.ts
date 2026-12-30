@@ -3,16 +3,19 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   DOCUMENT,
+  effect,
   type ElementRef,
   inject,
   Injector,
   input,
-  type OnInit,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
-import type { Observable } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { Observable, Subscription } from 'rxjs';
 import { ColetaApi, erroDaColeta } from './coleta.api';
 import type { LinkColeta, SituacaoColeta } from './tipos';
 
@@ -42,13 +45,14 @@ let proximoId = 0;
   templateUrl: './painel-link.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class PainelLinkColeta implements OnInit {
+export class PainelLinkColeta {
   readonly modo = input.required<'admin' | 'empresa'>();
   readonly projetoId = input.required<string>();
   readonly empresaId = input('');
 
   private readonly api = inject(ColetaApi);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly documento = inject(DOCUMENT);
   private readonly origem = this.documento.location.origin;
 
@@ -81,20 +85,40 @@ export class PainelLinkColeta implements OnInit {
     return link ? SITUACAO[link.situacao] : '';
   });
 
-  ngOnInit(): void {
-    const pedido =
-      this.modo() === 'admin'
-        ? this.api.obterLinkAdmin(this.empresaId(), this.projetoId())
-        : this.api.obterLinkEmpresa(this.projetoId());
-    pedido.subscribe({
-      next: (link) => {
-        this.link.set(link);
-        this.carregando.set(false);
-      },
-      error: () => {
-        this.erro.set('Não foi possível carregar o link de coleta. Recarregue a página.');
-        this.carregando.set(false);
-      },
+  /** Ação em curso (gerar, reabrir ou encerrar): uma por vez, cancelada ao trocar de projeto. */
+  private acao: Subscription | undefined;
+
+  constructor() {
+    // Carrega de novo sempre que o projeto, a empresa ou o modo mudam; cancela o pedido anterior.
+    effect((onCleanup) => {
+      const modo = this.modo();
+      const empresaId = this.empresaId();
+      const projetoId = this.projetoId();
+      untracked(() => {
+        this.cancelarAcao();
+        this.link.set(null);
+        this.carregando.set(true);
+        this.confirmando.set(false);
+        this.erro.set('');
+        this.aviso.set('');
+      });
+      const pedido =
+        modo === 'admin'
+          ? this.api.obterLinkAdmin(empresaId, projetoId)
+          : this.api.obterLinkEmpresa(projetoId);
+      const carga = pedido.subscribe({
+        next: (link) => {
+          this.link.set(link);
+          this.carregando.set(false);
+        },
+        error: () => {
+          this.erro.set('Não foi possível carregar o link de coleta. Recarregue a página.');
+          this.carregando.set(false);
+        },
+      });
+      onCleanup(() => {
+        carga.unsubscribe();
+      });
     });
   }
 
@@ -128,34 +152,62 @@ export class PainelLinkColeta implements OnInit {
     );
   }
 
+  /** A confirmação fica à vista (com Confirmar desativado) até a api responder. */
   protected encerrar(): void {
-    this.confirmando.set(false);
-    this.agir(this.api.encerrarColeta(this.empresaId(), this.projetoId()), 'Coleta encerrada.');
+    this.agir(this.api.encerrarColeta(this.empresaId(), this.projetoId()), 'Coleta encerrada.', {
+      sucesso: 'reabrir',
+      falha: 'encerrar',
+    });
   }
 
-  private agir(pedido: Observable<LinkColeta>, sucesso: string): void {
+  private agir(
+    pedido: Observable<LinkColeta>,
+    sucesso: string,
+    foco?: { sucesso: string; falha: string },
+  ): void {
+    if (this.ocupado()) return;
     this.ocupado.set(true);
     this.erro.set('');
     this.aviso.set('');
-    pedido.subscribe({
+    this.acao = pedido.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (link) => {
         this.link.set(link);
         this.ocupado.set(false);
+        this.confirmando.set(false);
         this.aviso.set(sucesso);
+        if (foco) this.focar(foco.sucesso);
       },
       error: (falha: unknown) => {
         const { codigo } = erroDaColeta(falha);
         this.ocupado.set(false);
+        this.confirmando.set(false);
         this.erro.set(ERRO_ACAO[codigo] ?? 'Não foi possível concluir. Tente de novo.');
+        if (foco) this.focar(foco.falha);
       },
     });
   }
 
+  private cancelarAcao(): void {
+    this.acao?.unsubscribe();
+    this.acao = undefined;
+    this.ocupado.set(false);
+  }
+
   protected pedirConfirmacao(): void {
     this.confirmando.set(true);
+    this.focar('confirmar');
+  }
+
+  protected cancelarConfirmacao(): void {
+    this.confirmando.set(false);
+    this.focar('encerrar');
+  }
+
+  /** Foca um botão do painel (`<idCampo>-<sufixo>`) depois de a tela atualizar. */
+  private focar(sufixo: string): void {
     afterNextRender(
       () => {
-        this.documento.getElementById(`${this.idCampo}-confirmar`)?.focus();
+        this.documento.getElementById(`${this.idCampo}-${sufixo}`)?.focus();
       },
       { injector: this.injector },
     );

@@ -65,10 +65,13 @@ export function validarNovoProjeto(corpo: unknown): Validacao<DadosProjeto> {
   return { ok: true, valor: { nome, inicioColeta, fimColeta } };
 }
 
-/** Valida uma alteração parcial, conferindo o período contra os valores atuais do projeto. */
+/**
+ * Valida uma alteração parcial. Com `atual`, confere também o período contra os valores atuais;
+ * as rotas não passam `atual`: o repositório confere o período gravado na mesma transação.
+ */
 export function validarAlteracaoProjeto(
   corpo: unknown,
-  atual: Pick<Projeto, 'inicioColeta' | 'fimColeta'>,
+  atual: Partial<Pick<Projeto, 'inicioColeta' | 'fimColeta'>> = {},
 ): Validacao<AlteracaoProjeto> {
   if (!ehObjeto(corpo)) return { ok: false, erros: { corpo: 'invalido' } };
   const { valor, erros } = validarCampos(corpo, false);

@@ -1,6 +1,7 @@
 import { afterNextRender, inject, type WritableSignal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
-import { Router } from '@angular/router';
+import { ActivatedRoute, type ParamMap, Router } from '@angular/router';
 
 /**
  * Lê o aviso passado no `state` da navegação (ex.: "Empresa criada.") e o coloca na região
@@ -23,4 +24,17 @@ export function tituloDaAba(): (pagina: string) => void {
   return (pagina) => {
     titulo.setTitle(`${pagina} | Voir arteterapia`);
   };
+}
+
+/**
+ * Acompanha os parâmetros da rota. O Router reaproveita o componente ao trocar só o
+ * `:empresaId`/`:projetoId`, então quem usa recarrega e limpa o estado a cada emissão (a
+ * primeira vem logo, no construtor). Chame no construtor.
+ */
+export function aoMudarParametros(aoMudar: (params: ParamMap) => void): void {
+  inject(ActivatedRoute)
+    .paramMap.pipe(takeUntilDestroyed())
+    .subscribe((params) => {
+      aoMudar(params);
+    });
 }

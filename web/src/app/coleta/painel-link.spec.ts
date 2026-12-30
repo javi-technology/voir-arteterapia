@@ -265,4 +265,137 @@ describe('PainelLinkColeta', () => {
 
     expect(texto(el.querySelector('[role="alert"]'))).toMatch(/não foi possível carregar/i);
   });
+
+  describe('I4: uma ação por vez, carga reativa e nada depois de destruir', () => {
+    it('duplo clique em Gerar link faz um só POST', async () => {
+      await montar('admin', SEM_LINK);
+
+      botao(/gerar link/i)?.click();
+      botao(/gerar link/i)?.click();
+      await estabilizar();
+
+      http.expectOne(`${BASE_ADMIN}/abrir`).flush(ABERTA);
+      await estabilizar();
+    });
+
+    it('duplo clique em Confirmar faz um só POST e o botão fica desativado enquanto envia', async () => {
+      await montar('admin', ABERTA);
+      botao(/^encerrar coleta$/i)?.click();
+      await estabilizar();
+
+      const confirmar = botao(/^confirmar: encerrar coleta$/i);
+      confirmar?.click();
+      confirmar?.click();
+      await estabilizar();
+
+      expect(botao(/^confirmar: encerrar coleta$/i)?.disabled).toBe(true);
+      http
+        .expectOne(`${BASE_ADMIN}/encerrar`)
+        .flush({ ...ABERTA, aberta: false, situacao: 'fechada' });
+      await estabilizar();
+      expect(botao(/^confirmar/i)).toBeUndefined();
+    });
+
+    it('trocar o projeto recarrega o link do novo e cancela o pedido do antigo', async () => {
+      fixture.componentRef.setInput('modo', 'admin');
+      fixture.componentRef.setInput('empresaId', 'e1');
+      fixture.componentRef.setInput('projetoId', 'p1');
+      await estabilizar();
+      const antigo = http.expectOne(BASE_ADMIN);
+
+      fixture.componentRef.setInput('projetoId', 'p2');
+      await estabilizar();
+
+      expect(antigo.cancelled).toBe(true);
+      http
+        .expectOne('/api/admin/empresas/e1/projetos/p2/coleta')
+        .flush({ ...ABERTA, situacao: 'fechada', aberta: false });
+      await estabilizar();
+      expect(texto()).toMatch(/coleta fechada/i);
+    });
+
+    it('trocar a empresa ou o modo também recarrega', async () => {
+      await montar('admin', ABERTA);
+
+      fixture.componentRef.setInput('empresaId', 'e2');
+      await estabilizar();
+      http.expectOne('/api/admin/empresas/e2/projetos/p1/coleta').flush(SEM_LINK);
+      await estabilizar();
+      expect(botao(/gerar link/i)).toBeDefined();
+
+      fixture.componentRef.setInput('modo', 'empresa');
+      await estabilizar();
+      http.expectOne('/api/empresa/projetos/p1/coleta').flush(ABERTA);
+      await estabilizar();
+      expect(botao(/gerar link/i)).toBeUndefined();
+    });
+
+    it('destruir com a carga pendente cancela a requisição', async () => {
+      fixture.componentRef.setInput('modo', 'empresa');
+      fixture.componentRef.setInput('projetoId', 'p1');
+      await estabilizar();
+      const pendente = http.expectOne('/api/empresa/projetos/p1/coleta');
+
+      fixture.destroy();
+
+      expect(pendente.cancelled).toBe(true);
+    });
+
+    it('destruir com uma ação pendente cancela a requisição (sem foco em injector destruído)', async () => {
+      await montar('admin', ABERTA);
+      botao(/^encerrar coleta$/i)?.click();
+      await estabilizar();
+      botao(/^confirmar: encerrar coleta$/i)?.click();
+      await estabilizar();
+      const pendente = http.expectOne(`${BASE_ADMIN}/encerrar`);
+
+      fixture.destroy();
+
+      expect(pendente.cancelled).toBe(true);
+    });
+  });
+
+  describe('S3: o foco volta ao lugar certo depois da confirmação', () => {
+    it('Cancelar devolve o foco para Encerrar coleta', async () => {
+      await montar('admin', ABERTA);
+      botao(/^encerrar coleta$/i)?.click();
+      await estabilizar();
+
+      botao(/cancelar/i)?.click();
+      await estabilizar();
+
+      expect(document.activeElement).toBe(botao(/^encerrar coleta$/i));
+    });
+
+    it('depois de encerrar, o foco vai para Reabrir coleta', async () => {
+      await montar('admin', ABERTA);
+      botao(/^encerrar coleta$/i)?.click();
+      await estabilizar();
+      botao(/^confirmar: encerrar coleta$/i)?.click();
+      await estabilizar();
+
+      http
+        .expectOne(`${BASE_ADMIN}/encerrar`)
+        .flush({ ...ABERTA, aberta: false, situacao: 'fechada' });
+      await estabilizar();
+
+      expect(document.activeElement).toBe(botao(/reabrir coleta/i));
+    });
+
+    it('se encerrar falhar, o foco volta para Encerrar coleta e o erro aparece', async () => {
+      await montar('admin', ABERTA);
+      botao(/^encerrar coleta$/i)?.click();
+      await estabilizar();
+      botao(/^confirmar: encerrar coleta$/i)?.click();
+      await estabilizar();
+
+      http
+        .expectOne(`${BASE_ADMIN}/encerrar`)
+        .flush({ erro: 'x' }, { status: 500, statusText: 'Erro' });
+      await estabilizar();
+
+      expect(texto(el.querySelector('[role="alert"]'))).toMatch(/não foi possível concluir/i);
+      expect(document.activeElement).toBe(botao(/^encerrar coleta$/i));
+    });
+  });
 });

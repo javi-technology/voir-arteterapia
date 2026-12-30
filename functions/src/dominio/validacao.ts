@@ -25,3 +25,15 @@ export function dataDiaValida(valor: string): boolean {
   const d = new Date(Date.UTC(ano, mes - 1, dia));
   return d.getUTCFullYear() === ano && d.getUTCMonth() === mes - 1 && d.getUTCDate() === dia;
 }
+
+const ID_DOCUMENTO = /^[A-Za-z0-9_-]{1,128}$/;
+const ID_RESERVADO = /^__.*__$/;
+
+/**
+ * Id de documento do Firestore aceito vindo de fora (rota, corpo ou token): letras, dígitos,
+ * `_` e `-`, até 128 caracteres, sem os reservados `__...__`. Recusa `/`, `.` e `..`, que fariam
+ * `doc(id)` endereçar outro caminho ou lançar erro (compatível com os auto-ids do Firestore).
+ */
+export function idDocumentoValido(id: unknown): id is string {
+  return typeof id === 'string' && ID_DOCUMENTO.test(id) && !ID_RESERVADO.test(id);
+}

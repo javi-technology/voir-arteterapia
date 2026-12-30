@@ -55,4 +55,29 @@ describe('ConfirmacaoEncerrar', () => {
     );
     expect(texto(el)).toContain('Encerrar Clima?');
   });
+
+  it('Escape fecha a confirmação quando não está ocupada (I5)', async () => {
+    const { fixture, el } = await abrir();
+    const tecla = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+
+    porTexto(el, 'button', 'Cancelar').dispatchEvent(tecla);
+
+    expect(fixture.componentInstance.cancelou).toBe(true);
+    expect(tecla.defaultPrevented).toBe(true);
+  });
+
+  it('ocupada: Cancelar e Confirmar ficam desabilitados e Escape não fecha (I4, I5)', async () => {
+    const { fixture, el } = await abrir();
+    fixture.componentInstance.ocupado.set(true);
+    await fixture.whenStable();
+
+    expect((porTexto(el, 'button', 'Cancelar') as HTMLButtonElement).disabled).toBe(true);
+    expect((porTexto(el, 'button', 'Confirmar encerramento') as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    el.querySelector('[role="group"]')?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    expect(fixture.componentInstance.cancelou).toBe(false);
+  });
 });
