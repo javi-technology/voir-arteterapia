@@ -32,7 +32,7 @@ describe('RepositorioColeta em memória (falso dos testes)', () => {
     };
     const outro = criarRepositorioColetaMemoria(semente);
 
-    await outro.abrirColeta('e', 'p', 'c'.repeat(43));
+    await outro.abrirColeta('e', 'p', 'c'.repeat(43), new Date('2027-01-01T15:00:00Z'));
 
     expect(semente.projetos.e.p).not.toHaveProperty('coleta');
   });

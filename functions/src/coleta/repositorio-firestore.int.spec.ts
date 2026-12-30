@@ -38,6 +38,9 @@ describe('RepositorioColeta no Firestore (emulador)', () => {
       for (const [empresaId, projetos] of Object.entries(semente.projetos)) {
         for (const [projetoId, projeto] of Object.entries(projetos)) {
           await db.doc(`empresas/${empresaId}/projetos/${projetoId}`).set(projeto);
+          if (projeto.coleta) {
+            await db.doc(`coletas/${projeto.coleta.token}`).set({ empresaId, projetoId });
+          }
         }
       }
       return criarRepositorioColetaFirestore(() => db);
@@ -50,13 +53,50 @@ describe('RepositorioColeta no Firestore (emulador)', () => {
     },
   });
 
-  it('abrir projeto inexistente falha sem criar coletas/{token}', async () => {
+  const DENTRO = new Date('2027-01-10T15:00:00Z');
+
+  it('ID com barras não lê nem grava subdocumentos (sem vazar existência de respostas)', async () => {
     await limparFirestore();
+    await db.doc('empresas/e').set({ nomeFantasia: 'E', ativa: true });
+    await db
+      .doc('empresas/e/projetos/p')
+      .set({ nome: 'P', inicioColeta: '2027-01-01', fimColeta: '2027-01-31', status: 'ativo' });
+    await db.doc('empresas/e/projetos/p/respostas/r1').set({ respostas: {}, dia: 'x' });
+    const repo = criarRepositorioColetaFirestore(() => db);
+
+    expect(await repo.obterProjeto('e', 'p/respostas/r1')).toBeNull();
+    expect(await repo.obterProjeto('e', 'a/b')).toBeNull();
+    expect(await repo.obterProjeto('e', '..')).toBeNull();
+    expect(await repo.abrirColeta('e', 'p/respostas/r1', 'z'.repeat(43), DENTRO)).toEqual({
+      ok: false,
+      erro: 'projeto_nao_encontrado',
+    });
+    expect((await db.doc('empresas/e/projetos/p/respostas/r1').get()).data()).toEqual({
+      respostas: {},
+      dia: 'x',
+    });
+    expect((await db.collection('coletas').get()).size).toBe(0);
+  });
+
+  it('registrar não grava se o link foi encerrado entre a checagem e a gravação', async () => {
+    await limparFirestore();
+    await db.doc('empresas/e').set({ nomeFantasia: 'E', ativa: true });
+    await db
+      .doc('empresas/e/projetos/p')
+      .set({ nome: 'P', inicioColeta: '2027-01-01', fimColeta: '2027-01-31', status: 'ativo' });
     const repo = criarRepositorioColetaFirestore(() => db);
     const token = 'z'.repeat(43);
+    await repo.abrirColeta('e', 'p', token, DENTRO);
+    await repo.encerrarColeta('e', 'p');
 
-    await expect(repo.abrirColeta('empresa-x', 'projeto-x', token)).rejects.toThrow();
-    expect((await db.doc(`coletas/${token}`).get()).exists).toBe(false);
+    const gravou = await repo.registrarResposta(
+      { empresaId: 'e', projetoId: 'p', token },
+      { respostas: { a: 1 }, dia: '2027-01-10', versaoQuestionario: 'v' },
+      DENTRO,
+    );
+
+    expect(gravou).toBe(false);
+    expect((await db.collection('empresas/e/projetos/p/respostas').get()).size).toBe(0);
   });
 
   it('aberturas simultâneas do mesmo projeto geram um único token (transação)', async () => {
@@ -68,11 +108,11 @@ describe('RepositorioColeta no Firestore (emulador)', () => {
     const repo = criarRepositorioColetaFirestore(() => db);
 
     const [a, b] = await Promise.all([
-      repo.abrirColeta('e', 'p', '1'.repeat(43)),
-      repo.abrirColeta('e', 'p', '2'.repeat(43)),
+      repo.abrirColeta('e', 'p', '1'.repeat(43), DENTRO),
+      repo.abrirColeta('e', 'p', '2'.repeat(43), DENTRO),
     ]);
 
-    expect(a.token).toBe(b.token);
+    expect(a.ok && b.ok && a.coleta.token === b.coleta.token).toBe(true);
     expect((await db.collection('coletas').get()).size).toBe(1);
   });
 

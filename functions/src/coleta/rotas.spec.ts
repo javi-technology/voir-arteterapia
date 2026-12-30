@@ -272,10 +272,20 @@ describe('rotas da coleta na api', () => {
     it('410 neutro também para empresa inativa e projeto encerrado (mesmo corpo)', async () => {
       await abrirA();
       const inativa = criarRepositorioColetaMemoria({
-        ...SEMENTE,
         empresas: { ...SEMENTE.empresas, 'empresa-a': { nomeFantasia: 'A', ativa: false } },
+        projetos: {
+          ...SEMENTE.projetos,
+          'empresa-a': {
+            'projeto-a': {
+              nome: 'Clima 2027',
+              inicioColeta: '2027-03-01',
+              fimColeta: '2027-03-31',
+              status: 'ativo',
+              coleta: { token: TOKEN_NOVO, aberta: true },
+            },
+          },
+        },
       });
-      await inativa.abrirColeta('empresa-a', 'projeto-a', TOKEN_NOVO);
       app = createApp({ verificador, relogio: () => agora, repositorioColeta: inativa });
 
       const res = await request(app).get(`/api/coleta/${TOKEN_NOVO}`);
@@ -413,11 +423,11 @@ describe('rotas da coleta na api', () => {
               inicioColeta: '2027-03-01',
               fimColeta: '2027-03-31',
               status: 'encerrado',
+              coleta: { token: TOKEN_NOVO, aberta: true },
             },
           },
         },
       });
-      await encerrado.abrirColeta('empresa-a', 'projeto-a', TOKEN_NOVO);
       app = createApp({ verificador, relogio: () => agora, repositorioColeta: encerrado });
 
       expect((await enviar({ respostas: completas() })).status).toBe(410);
@@ -564,6 +574,39 @@ describe('rotas da coleta: cabeçalhos, IDs e limite do corpo (Prumo r1)', () =>
       expect(res.status).toBe(403);
       expect(res.body).toEqual({ erro: 'sem_empresa' });
       expect(obter).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('S1: a gravação e a abertura revalidam a coleta na mesma transação', () => {
+    it('se a coleta fechou entre a checagem e a gravação: 410 coleta_encerrada', async () => {
+      await request(app).post(`${ADMIN_A}/abrir`).set(bearer('tk-admin'));
+      const registrar = vi.spyOn(repo, 'registrarResposta').mockResolvedValue(false);
+
+      const res = await request(app)
+        .post(`/api/coleta/${TOKEN_NOVO}/respostas`)
+        .send({ respostas: completas() });
+
+      expect(res.status).toBe(410);
+      expect(res.body).toEqual({ erro: 'coleta_encerrada' });
+      expect(registrar).toHaveBeenCalledWith(
+        { empresaId: 'empresa-a', projetoId: 'projeto-a', token: TOKEN_NOVO },
+        { respostas: completas(), dia: '2027-03-10', versaoQuestionario: QUESTIONARIO.versao },
+        DENTRO,
+      );
+    });
+
+    it.each([
+      ['empresa_inativa', 409],
+      ['projeto_encerrado', 409],
+      ['projeto_nao_encontrado', 404],
+    ] as const)('abrir recusado na transação (%s): %i', async (codigo, status) => {
+      const abrir = vi.spyOn(repo, 'abrirColeta').mockResolvedValue({ ok: false, erro: codigo });
+
+      const res = await request(app).post(`${ADMIN_A}/abrir`).set(bearer('tk-admin'));
+
+      expect(res.status).toBe(status);
+      expect(res.body).toEqual({ erro: codigo });
+      expect(abrir).toHaveBeenCalledWith('empresa-a', 'projeto-a', TOKEN_NOVO, DENTRO);
     });
   });
 
