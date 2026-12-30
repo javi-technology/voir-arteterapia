@@ -24,8 +24,8 @@ import { Rodape } from './site/rodape';
         <app-heroi />
         <app-caminhos />
         <app-faixa-palavras />
-        <app-pessoas />
         <app-empresas />
+        <app-pessoas />
         <app-galeria />
       </main>
       <app-rodape />

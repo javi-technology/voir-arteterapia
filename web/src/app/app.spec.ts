@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
 import { LINKS_PROVISORIOS } from './site/links';
+import { TEXTO_HEROI } from './site/textos';
+import { CURVA_SUAVE } from './site/transicao';
 
 // jsdom não tem canvas: a capa da galeria simplesmente não é desenhada nos testes.
 beforeEach(() => {
@@ -53,7 +55,7 @@ describe('site institucional: estrutura e landmarks', () => {
 
     expect(h1).toHaveLength(1);
     expect(el.querySelector('main h1')).toBe(h1[0]);
-    expect(texto(h1[0])).toBe('Um espaço para ver o que você sente');
+    expect(texto(h1[0])).toBe('Arte para ver o que importa');
   });
 
   it('mostra o nome da marca com espaço entre as palavras no cabeçalho e no rodapé', async () => {
@@ -157,21 +159,23 @@ describe('site institucional: navegação', () => {
 });
 
 describe('site institucional: conteúdo das seções', () => {
-  it('o herói leva para o contato pelo WhatsApp e para os caminhos', async () => {
+  it('o herói leva para o contato pelo WhatsApp e para a atuação com empresas', async () => {
     const el = await render();
-    const heroi = el.querySelector('main') as HTMLElement;
+    const heroi = el.querySelector('app-heroi') as HTMLElement;
 
     expect(links(heroi, 'Conversar pelo WhatsApp')[0]?.getAttribute('href')).toBe('#contato');
-    expect(links(heroi, 'Conhecer os caminhos')[0]?.getAttribute('href')).toBe('#caminhos');
+    expect(links(heroi, 'Conhecer a atuação para empresas')[0]?.getAttribute('href')).toBe(
+      '#empresas',
+    );
   });
 
-  it('oferece duas portas: para pessoas e para empresas', async () => {
+  it('oferece duas portas, com Para empresas primeiro e Para pessoas depois', async () => {
     const el = await render();
     const portas = el.querySelector('#caminhos') as HTMLElement;
 
     expect([...portas.querySelectorAll('h3')].map(texto)).toEqual([
-      'Para pessoas',
       'Para empresas',
+      'Para pessoas',
     ]);
     expect(links(portas, 'Ver os caminhos')[0]?.getAttribute('href')).toBe('#pessoas');
     expect(links(portas, 'Conhecer a atuação')[0]?.getAttribute('href')).toBe('#empresas');
@@ -303,7 +307,7 @@ describe('site institucional: alinhamento e figuras', () => {
     expect(fundos.filter((f) => !permitidos.includes(f))).toEqual([]);
   });
 
-  it('reserva uma faixa embaixo do texto para as figuras das portas e cartões', async () => {
+  it('reserva espaço (embaixo ou à direita do texto) para as figuras das portas e cartões', async () => {
     const el = await render();
     const comTexto = [...el.querySelectorAll('app-figuras')].filter((f) =>
       f.parentElement?.querySelector('h3, p'),
@@ -311,13 +315,13 @@ describe('site institucional: alinhamento e figuras', () => {
 
     expect(comTexto.length).toBeGreaterThan(0);
     comTexto.forEach((figuras) => {
-      const largura = Number(/\bw-\[(\d+)px\]/.exec(figuras.className)?.[1] ?? NaN);
-      const reserva = Number(
-        /(?:^|\s)pb-\[(\d+)px\]/.exec(figuras.parentElement?.className ?? '')?.[1] ?? 0,
-      );
+      const largura = Number(/(?:^|\s)w-\[(\d+)px\]/.exec(figuras.className)?.[1] ?? NaN);
+      const pai = figuras.parentElement?.className ?? '';
+      const embaixo = Number(/(?:^|\s)pb-\[(\d+)px\]/.exec(pai)?.[1] ?? 0);
+      const aDireita = Number(/(?:^|\s)pr-\[(\d+)px\]/.exec(pai)?.[1] ?? 0);
 
-      // Figuras um pouco mais largas que altas, a 10 px da borda de baixo, mais um respiro de 8 px acima delas.
-      expect(reserva).toBeGreaterThanOrEqual(largura + 10 + 8);
+      // Faixa embaixo (figuras + 10 px da borda + 8 px de respiro) ou coluna à direita (figuras + 14 px + 8 px).
+      expect(embaixo >= largura + 10 + 8 || aDireita >= largura + 14 + 8).toBe(true);
     });
   });
 
@@ -349,7 +353,9 @@ describe('site institucional: responsividade (mobile primeiro)', () => {
     const classes = (seletor: string): string => el.querySelector(seletor)?.className ?? '';
 
     expect(classes('[data-layout="heroi"]')).toMatch(/\bgrid\b.*\btablet:grid-cols-/);
-    expect(classes('[data-layout="portas"]')).toMatch(/\bgrid\b.*\btablet:grid-cols-2\b/);
+    expect(classes('[data-layout="portas"]')).toMatch(
+      /\bgrid\b.*\btablet:grid-cols-\[1\.45fr_1fr\]/,
+    );
     expect(classes('[data-layout="cartoes"]')).toMatch(/\bgrid\b.*\btablet:grid-cols-3\b/);
   });
 
@@ -365,5 +371,133 @@ describe('site institucional: responsividade (mobile primeiro)', () => {
     el.querySelectorAll('header nav a').forEach((a) => {
       expect(a.className).toMatch(/\bmin-h-11\b/);
     });
+  });
+});
+
+describe('issue 14: Para empresas é o foco, Para pessoas é secundário', () => {
+  it('o menu traz Para empresas primeiro, como botão cheio, e Para pessoas como link', async () => {
+    const el = await render();
+    const nav = el.querySelector('header nav') as HTMLElement;
+    const itens = [...nav.querySelectorAll('a')];
+
+    expect(itens.map(texto)).toEqual([
+      'Para empresas',
+      'Para pessoas',
+      'Galeria',
+      'Acessar o sistema',
+    ]);
+    const [empresas, pessoas] = itens;
+    expect(empresas?.className).toMatch(/\bbg-creme-claro\b/);
+    expect(empresas?.className).toMatch(/\btext-verde-profundo\b/);
+    expect(empresas?.className).toMatch(/\brounded-full\b/);
+    expect(empresas?.className).toMatch(/\bfont-extrabold\b/);
+    expect(empresas?.className).not.toMatch(/(?:^|\s)underline\b/);
+    expect(pessoas?.className).toMatch(/(?:^|\s)underline\b/);
+    expect(pessoas?.className).not.toMatch(/\bbg-/);
+  });
+
+  it('a porta de empresas é a maior, escura e com botão; a de pessoas é menor e só com link', async () => {
+    const el = await render();
+    const portas = [...el.querySelectorAll('[data-layout="portas"] > div')] as HTMLElement[];
+    const [empresas, pessoas] = portas;
+
+    expect(portas).toHaveLength(2);
+    expect(texto(empresas?.querySelector('h3'))).toBe('Para empresas');
+    expect(empresas?.className).toMatch(/\bescuro\b/);
+    expect(empresas?.className).toMatch(/\bbg-verde-profundo\b/);
+    expect(empresas?.querySelector('a')?.className).toMatch(/\bbtn\b/);
+    expect(empresas?.querySelector('h3')?.className).toMatch(/text-\[2\.1rem\]/);
+
+    expect(texto(pessoas?.querySelector('h3'))).toBe('Para pessoas');
+    expect(pessoas?.querySelector('a')?.className).toMatch(/\blink-cartao\b/);
+    expect(pessoas?.querySelector('a')?.className).not.toMatch(/\bbtn\b/);
+    expect(pessoas?.querySelector('h3')?.className).toMatch(/text-\[1\.4rem\]/);
+  });
+
+  it('na página, a seção Para empresas vem antes de Para pessoas', async () => {
+    const el = await render();
+    const ordem = [...el.querySelectorAll('main section[id]')].map((s) => s.id);
+
+    expect(ordem).toEqual(['caminhos', 'empresas', 'pessoas', 'galeria']);
+  });
+
+  it('o texto do herói vem de um ponto único (TEXTO_HEROI), com a redação aprovada', async () => {
+    const el = await render();
+    const heroi = el.querySelector('app-heroi') as HTMLElement;
+
+    expect(texto(heroi.querySelector('h1'))).toBe(
+      `${TEXTO_HEROI.titulo.antes} ${TEXTO_HEROI.titulo.destaque} ${TEXTO_HEROI.titulo.depois}`,
+    );
+    expect(texto(heroi.querySelector('h1 strong'))).toBe(TEXTO_HEROI.titulo.destaque);
+    expect(texto(heroi.querySelector('h1 + p'))).toContain(TEXTO_HEROI.apoio);
+    expect(texto(heroi.querySelector('h1 + p'))).toBe(
+      'Arteterapia para pessoas e equipes: cor, forma e criação para olhar com calma, sem precisar saber desenhar.',
+    );
+    expect(heroi.querySelector('h1 + p [data-placeholder]')).toBeNull();
+  });
+});
+
+describe('issue 14: transição em curva suave (opção A)', () => {
+  it('não usa mais a faixa ondulada antiga', async () => {
+    const el = await render();
+
+    expect(el.querySelector('.onda')).toBeNull();
+  });
+
+  it('usa a mesma curva suave embaixo do herói e no topo do rodapé', async () => {
+    const el = await render();
+    const heroi = el.querySelector('#topo > app-transicao');
+    const rodape = el.querySelector('footer > app-transicao');
+    const curva = (t: Element | null): string =>
+      t?.querySelector('svg path')?.getAttribute('d') ?? '';
+
+    expect(heroi).not.toBeNull();
+    expect(rodape).not.toBeNull();
+    expect(curva(heroi)).toBe(CURVA_SUAVE);
+    expect(curva(rodape)).toBe(CURVA_SUAVE);
+    expect(heroi?.className).toMatch(/\bbottom-0\b|-bottom-px/);
+    expect(rodape?.className).toMatch(/\btop-0\b|-top-px/);
+    expect(rodape?.className).toMatch(/-scale-y-100/);
+  });
+
+  it('pinta a curva com o creme do conteúdo, por token, e a esconde dos leitores de tela', async () => {
+    const el = await render();
+
+    expect(el.querySelectorAll('app-transicao')).toHaveLength(2);
+    el.querySelectorAll('app-transicao').forEach((t) => {
+      expect(t.getAttribute('aria-hidden')).toBe('true');
+      expect(t.className).toMatch(/\btext-creme\b/);
+      expect(t.querySelector('path')?.getAttribute('fill')).toBe('currentColor');
+    });
+  });
+
+  it('a curva é mais baixa no celular e mais alta a partir do tablet', async () => {
+    const el = await render();
+
+    expect(el.querySelectorAll('app-transicao svg')).toHaveLength(2);
+    el.querySelectorAll('app-transicao svg').forEach((svg) => {
+      expect(svg.getAttribute('class')).toMatch(/\bh-\[52px\]/);
+      expect(svg.getAttribute('class')).toMatch(/\btablet:h-\[84px\]/);
+    });
+  });
+});
+
+describe('issue 14: refinos do Ateliê', () => {
+  it('equilibra as linhas do título do herói (text-balance), sem palavra sozinha no fim', async () => {
+    const el = await render();
+
+    expect(el.querySelector('app-heroi h1')?.className).toMatch(/\btext-balance\b/);
+  });
+
+  it('no desktop, as figuras da porta de pessoas crescem (116 px) com espaço reservado à direita', async () => {
+    const el = await render();
+    const figuras = el.querySelector('[data-layout="portas"] > div:nth-child(2) app-figuras');
+    const porta = figuras?.parentElement?.className ?? '';
+    const largura = Number(/\bdesktop:w-\[(\d+)px\]/.exec(figuras?.className ?? '')?.[1] ?? NaN);
+    const reserva = Number(/\bdesktop:pr-\[(\d+)px\]/.exec(porta)?.[1] ?? 0);
+
+    expect(figuras?.className).toMatch(/(?:^|\s)w-\[64px\]/);
+    expect(largura).toBe(116);
+    expect(reserva).toBeGreaterThanOrEqual(largura + 14 + 8);
   });
 });

@@ -96,6 +96,7 @@
 
   /* Cantos orgânicos do mockup. */
   --radius-porta: 3rem 1rem 3rem 1rem;
+  --radius-porta-invertida: 1rem 3rem 1rem 3rem;
   --radius-folha: 2.4rem 1rem 2.4rem 1rem;
   --radius-folha-invertida: 1rem 2.4rem 1rem 2.4rem;
   --radius-arco: 2.4rem 2.4rem 1rem 1rem;
@@ -131,14 +132,6 @@
   .escuro :focus-visible {
     outline-color: var(--color-branco);
   }
-}
-
-/* Borda ondulada entre seções (a cor vem do bg-* do próprio elemento). */
-@utility onda {
-  display: block;
-  height: 26px;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='26'%3E%3Cpath d='M0 26V14Q15 -2 30 14T60 14V26Z'/%3E%3C/svg%3E")
-    repeat-x bottom / 60px 26px;
 }
 
 /* PLACEHOLDER da obra do dia: pintura abstrata feita só com as cores da marca. */
