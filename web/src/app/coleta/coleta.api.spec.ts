@@ -10,7 +10,9 @@ describe('ColetaApi', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
     api = TestBed.inject(ColetaApi);
     http = TestBed.inject(HttpTestingController);
   });
@@ -47,18 +49,22 @@ describe('ColetaApi', () => {
     expect(http.expectOne(base).request.method).toBe('GET');
     expect(http.expectOne(`${base}/abrir`).request.method).toBe('POST');
     expect(http.expectOne(`${base}/encerrar`).request.method).toBe('POST');
-    http.match(() => true).forEach((r) => {
-      r.flush({});
-    });
+    http
+      .match(() => true)
+      .forEach((r) => {
+        r.flush({});
+      });
   });
 
   it('empresa: consulta o link do próprio projeto (sem empresaId na URL)', () => {
     api.obterLinkEmpresa('p1').subscribe();
 
     expect(http.expectOne('/api/empresa/projetos/p1/coleta').request.method).toBe('GET');
-    http.match(() => true).forEach((r) => {
-      r.flush({});
-    });
+    http
+      .match(() => true)
+      .forEach((r) => {
+        r.flush({});
+      });
   });
 });
 
