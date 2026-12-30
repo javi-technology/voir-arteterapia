@@ -31,21 +31,23 @@ const MENUS: Record<'admin' | 'empresa', ItemMenu[]> = {
       <header class="escuro bg-verde-profundo text-creme-claro">
         <div class="conteiner flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
           <app-marca-sistema class="text-xl" />
-          <nav
-            aria-label="Sistema"
-            class="order-3 flex w-full flex-wrap gap-x-1 tablet:order-none tablet:w-auto"
-          >
-            @for (item of menu(); track item.destino) {
-              <a
-                [routerLink]="item.destino"
-                routerLinkActive="bg-creme-claro/15 font-bold"
-                ariaCurrentWhenActive="page"
-                [routerLinkActiveOptions]="{ exact: true }"
-                class="inline-flex min-h-11 items-center rounded-full px-3.5 text-creme-claro underline-offset-4 hover:underline"
-                >{{ item.rotulo }}</a
-              >
-            }
-          </nav>
+          @if (menu().length > 1) {
+            <nav
+              aria-label="Sistema"
+              class="order-3 flex w-full flex-wrap gap-x-1 tablet:order-none tablet:w-auto"
+            >
+              @for (item of menu(); track item.destino) {
+                <a
+                  [routerLink]="item.destino"
+                  routerLinkActive="bg-creme-claro/15 font-bold"
+                  ariaCurrentWhenActive="page"
+                  [routerLinkActiveOptions]="{ exact: true }"
+                  class="inline-flex min-h-11 items-center rounded-full px-3.5 text-creme-claro underline-offset-4 hover:underline"
+                  >{{ item.rotulo }}</a
+                >
+              }
+            </nav>
+          }
           <div class="flex items-center gap-3">
             <p class="hidden text-right text-sm leading-tight tablet:block">
               <span class="block font-bold">{{ papel() }}</span>
@@ -80,9 +82,10 @@ export class CascaSistema {
     const papel = this.auth.usuario()?.papel;
     return papel ? MENUS[papel] : [];
   });
-  protected readonly papel = computed(() =>
-    this.auth.usuario()?.papel === 'admin' ? 'Equipe Voir' : 'Empresa',
-  );
+  protected readonly papel = computed(() => {
+    const papel = this.auth.usuario()?.papel;
+    return papel === 'admin' ? 'Equipe Voir' : papel === 'empresa' ? 'Empresa' : 'Sem acesso';
+  });
 
   protected async sair(): Promise<void> {
     await this.auth.sair();

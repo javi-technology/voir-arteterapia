@@ -21,6 +21,13 @@ export interface ContaCriada {
   linkDefinicaoSenha: string;
 }
 
+/**
+ * Validade do link de definição de senha: é o código de redefinição do Firebase Auth, que expira
+ * em 1 hora e é consumido no primeiro uso (não configurável). Mostrado ao admin na tela de contas.
+ */
+export const VALIDADE_LINK_HORAS = 1;
+export const LINK_USO_UNICO = true;
+
 export type CodigoErroContas = 'email_em_uso' | 'conta_nao_encontrada';
 
 export class ErroContas extends Error {
