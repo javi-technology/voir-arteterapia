@@ -1,5 +1,8 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
+import { LINKS_PROVISORIOS } from './site/links';
 
 async function render(): Promise<HTMLElement> {
   TestBed.configureTestingModule({ imports: [App] });
@@ -8,24 +11,234 @@ async function render(): Promise<HTMLElement> {
   return fixture.nativeElement as HTMLElement;
 }
 
-describe('App (página inicial provisória)', () => {
-  it('tem um único título principal com o nome do projeto', async () => {
-    const el = await render();
-    const headings = el.querySelectorAll('h1');
+function texto(el: Element | null | undefined): string {
+  return (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+}
 
-    expect(headings).toHaveLength(1);
-    expect(headings[0]?.textContent.trim()).toBe('Voir Arteterapia');
+function links(el: ParentNode, nome: string): HTMLAnchorElement[] {
+  return [...el.querySelectorAll('a')].filter((a) => texto(a) === nome);
+}
+
+describe('site institucional: estrutura e landmarks', () => {
+  it('começa com o link para pular direto ao conteúdo principal', async () => {
+    const el = await render();
+    const primeiro = el.querySelector('a');
+
+    expect(texto(primeiro)).toBe('Ir para o conteúdo');
+    expect(primeiro?.getAttribute('href')).toBe('#principal');
+    expect(el.querySelector('main#principal')).not.toBeNull();
   });
 
-  it('coloca o conteúdo dentro do landmark main', async () => {
+  it('tem um cabeçalho, um conteúdo principal e um rodapé', async () => {
     const el = await render();
 
-    expect(el.querySelector('main h1')).not.toBeNull();
+    expect(el.querySelectorAll('header')).toHaveLength(1);
+    expect(el.querySelectorAll('main')).toHaveLength(1);
+    expect(el.querySelectorAll('footer')).toHaveLength(1);
+    expect(el.querySelector('header nav[aria-label="Principal"]')).not.toBeNull();
   });
 
-  it('informa em pt-BR que o site está em construção', async () => {
+  it('tem um único h1 dentro do main, com a mensagem principal', async () => {
+    const el = await render();
+    const h1 = el.querySelectorAll('h1');
+
+    expect(h1).toHaveLength(1);
+    expect(el.querySelector('main h1')).toBe(h1[0]);
+    expect(texto(h1[0])).toBe('Um espaço para ver o que você sente');
+  });
+
+  it('não pula níveis de título', async () => {
+    const el = await render();
+    const niveis = [...el.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((h) =>
+      Number(h.tagName.slice(1)),
+    );
+
+    niveis.forEach((nivel, i) => {
+      expect(nivel - (niveis[i - 1] ?? 0)).toBeLessThanOrEqual(1);
+    });
+  });
+
+  it.each([
+    ['caminhos', 'Por onde você quer começar?'],
+    ['pessoas', 'Três jeitos de criar com a gente'],
+    ['empresas', 'Cuidar de quem faz a empresa funcionar'],
+    ['galeria', 'Pinte com o olhar'],
+  ])('tem a seção #%s rotulada pelo título "%s"', async (id, titulo) => {
+    const el = await render();
+    const secao = el.querySelector(`main section#${id}`);
+    const rotulo = secao?.getAttribute('aria-labelledby') ?? '';
+
+    expect(secao).not.toBeNull();
+    expect(texto(el.querySelector(`#${rotulo}`))).toBe(titulo);
+    expect(el.querySelector(`#${rotulo}`)?.tagName).toBe('H2');
+  });
+});
+
+describe('site institucional: navegação', () => {
+  it.each([
+    ['Para pessoas', '#pessoas'],
+    ['Para empresas', '#empresas'],
+    ['Galeria', '#galeria'],
+  ])('o menu principal leva "%s" para %s', async (nome, destino) => {
+    const el = await render();
+    const nav = el.querySelector('header nav') as HTMLElement;
+
+    expect(links(nav, nome).map((a) => a.getAttribute('href'))).toEqual([destino]);
+  });
+
+  it('mostra o acesso ao sistema no menu e no rodapé', async () => {
+    const el = await render();
+    const nav = el.querySelector('header nav') as HTMLElement;
+    const rodape = el.querySelector('footer') as HTMLElement;
+
+    expect(links(nav, 'Acessar o sistema')[0]?.getAttribute('href')).toBe(
+      LINKS_PROVISORIOS.sistema,
+    );
+    expect(links(rodape, 'Acessar o sistema')[0]?.getAttribute('href')).toBe(
+      LINKS_PROVISORIOS.sistema,
+    );
+  });
+
+  it('toda âncora interna aponta para um elemento existente (salvo placeholders marcados)', async () => {
+    const el = await render();
+    const quebradas = [...el.querySelectorAll('a[href^="#"]')]
+      .map((a) => a.getAttribute('href') ?? '')
+      .filter((href) => !href.startsWith('#placeholder-'))
+      .filter((href) => !el.querySelector(href));
+
+    expect(quebradas).toEqual([]);
+  });
+
+  it('marca como placeholder todo link provisório', () => {
+    Object.values(LINKS_PROVISORIOS).forEach((href) => {
+      expect(href).toMatch(/^#placeholder-/);
+    });
+  });
+
+  it('dá nome único a cada link "Saber mais" dos cartões', async () => {
+    const el = await render();
+    const nomes = [...el.querySelectorAll('#pessoas article a')].map(texto);
+
+    expect(nomes).toHaveLength(3);
+    expect(new Set(nomes).size).toBe(3);
+    nomes.forEach((nome) => {
+      expect(nome.split(' ').length).toBeGreaterThan(2);
+    });
+  });
+});
+
+describe('site institucional: conteúdo das seções', () => {
+  it('o herói leva para o contato pelo WhatsApp e para os caminhos', async () => {
+    const el = await render();
+    const heroi = el.querySelector('main') as HTMLElement;
+
+    expect(links(heroi, 'Conversar pelo WhatsApp')[0]?.getAttribute('href')).toBe('#contato');
+    expect(links(heroi, 'Conhecer os caminhos')[0]?.getAttribute('href')).toBe('#caminhos');
+  });
+
+  it('oferece duas portas: para pessoas e para empresas', async () => {
+    const el = await render();
+    const portas = el.querySelector('#caminhos') as HTMLElement;
+
+    expect([...portas.querySelectorAll('h3')].map(texto)).toEqual([
+      'Para pessoas',
+      'Para empresas',
+    ]);
+    expect(links(portas, 'Ver os caminhos')[0]?.getAttribute('href')).toBe('#pessoas');
+    expect(links(portas, 'Conhecer a atuação')[0]?.getAttribute('href')).toBe('#empresas');
+  });
+
+  it('mostra os três jeitos de criar como cartões', async () => {
     const el = await render();
 
-    expect(el.querySelector('main')?.textContent).toContain('Site em construção');
+    expect([...el.querySelectorAll('#pessoas article h3')].map(texto)).toEqual([
+      'Atendimento individual',
+      'Oficinas e grupos',
+      'Sobre a profissional',
+    ]);
+  });
+
+  it('apresenta a atuação corporativa com COPSOQ, lista de entregas e contato', async () => {
+    const el = await render();
+    const empresas = el.querySelector('#empresas') as HTMLElement;
+
+    expect(texto(empresas)).toContain('COPSOQ');
+    expect(empresas.querySelectorAll('ul li')).toHaveLength(3);
+    expect(links(empresas, 'Conversar pelo WhatsApp')[0]?.getAttribute('href')).toBe('#contato');
+  });
+
+  it('o rodapé é o contato: WhatsApp, política de privacidade e volta ao topo', async () => {
+    const el = await render();
+    const rodape = el.querySelector('footer#contato') as HTMLElement;
+
+    expect(rodape).not.toBeNull();
+    expect(links(rodape, 'Chamar no WhatsApp')[0]?.getAttribute('href')).toBe(
+      LINKS_PROVISORIOS.whatsapp,
+    );
+    expect(links(rodape, 'Política de privacidade')[0]?.getAttribute('href')).toBe(
+      LINKS_PROVISORIOS.privacidade,
+    );
+    expect(rodape.querySelector('a[aria-label="Voir arteterapia, voltar ao topo"]')).not.toBeNull();
+  });
+
+  it('não tem formulário de contato (o contato é pelo WhatsApp)', async () => {
+    const el = await render();
+
+    expect(el.querySelector('form')).toBeNull();
+  });
+});
+
+describe('site institucional: placeholders e imagens', () => {
+  it('sinaliza os textos e fotos provisórios', async () => {
+    const el = await render();
+
+    expect(el.querySelectorAll('[data-placeholder]').length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('usa arquivos de placeholder para a espiral e as figuras, fáceis de trocar', async () => {
+    const el = await render();
+    const figuras = [...el.querySelectorAll('img')].map((img) => img.getAttribute('src') ?? '');
+
+    expect(el.querySelectorAll('app-espiral').length).toBeGreaterThan(0);
+    expect(figuras).toContain('/marca/figuras-placeholder.svg');
+    ['espiral-placeholder.svg', 'figuras-placeholder.svg'].forEach((arquivo) => {
+      expect(existsSync(resolve(__dirname, '../../public/marca', arquivo))).toBe(true);
+    });
+  });
+
+  it('esconde dos leitores de tela as imagens decorativas', async () => {
+    const el = await render();
+
+    el.querySelectorAll('img').forEach((img) => {
+      expect(img.getAttribute('alt')).toBe('');
+    });
+    el.querySelectorAll('svg').forEach((svg) => {
+      expect(svg.closest('[aria-hidden="true"]')).not.toBeNull();
+    });
+  });
+});
+
+describe('site institucional: responsividade (mobile primeiro)', () => {
+  it('empilha em uma coluna no celular e abre colunas a partir do tablet', async () => {
+    const el = await render();
+    const classes = (seletor: string): string => el.querySelector(seletor)?.className ?? '';
+
+    expect(classes('[data-layout="heroi"]')).toMatch(/\bgrid\b.*\btablet:grid-cols-/);
+    expect(classes('[data-layout="portas"]')).toMatch(/\bgrid\b.*\btablet:grid-cols-2\b/);
+    expect(classes('[data-layout="cartoes"]')).toMatch(/\bgrid\b.*\btablet:grid-cols-3\b/);
+  });
+
+  it('deixa o menu quebrar linha em telas estreitas', async () => {
+    const el = await render();
+
+    expect(el.querySelector('header nav')?.className).toMatch(/\bflex-wrap\b/);
+  });
+
+  it('dá alvo de toque de pelo menos 44 px aos links do menu', async () => {
+    const el = await render();
+
+    el.querySelectorAll('header nav a').forEach((a) => {
+      expect(a.className).toMatch(/\bmin-h-11\b/);
+    });
   });
 });
