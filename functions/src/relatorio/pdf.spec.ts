@@ -48,6 +48,7 @@ const base: Omit<RelatorioDoProjeto, 'resultado'> = {
   configuracao: {
     limiarMinimoRespondentes: 5,
     faixas: { corteInferior: 33.3, corteSuperior: 66.7 },
+    rotulosFaixas: { favoravel: 'Favorável', intermediario: 'Intermediário', risco: 'Risco' },
   },
   geradoEm: '2026-04-02T15:00:00.000Z',
 };
@@ -86,7 +87,8 @@ describe('gerarPdfRelatorio', () => {
       '81,3',
       'Favorável',
       'Ritmo de trabalho',
-      'quanto maior, pior',
+      'maior é pior',
+      'maior é melhor',
       'Risco',
       'Intermediário',
       'Dados insuficientes para preservar o anonimato',
@@ -128,11 +130,109 @@ describe('gerarPdfRelatorio', () => {
   });
 });
 
-describe('nomeArquivoPdf', () => {
-  it('monta um nome seguro a partir do nome do projeto', () => {
-    expect(nomeArquivoPdf('Clima e Saúde 2026 / RH')).toBe(
-      'relatorio-copsoq-clima-e-saude-2026-rh.pdf',
+const LIBERADO: RelatorioDoProjeto = {
+  ...base,
+  resultado: {
+    status: 'liberado',
+    totalRespondentes: 12,
+    dimensoes: [
+      dimensao('apoio', 81.3),
+      dimensao('ritmo', 72.5, { nome: 'Ritmo de trabalho', sentido: 'maior-pior', faixa: 'risco' }),
+      dimensao('ultima', 50, { nome: 'Última dimensão' }),
+    ],
+    resumo: { favoravel: 1, intermediario: 1, risco: 1 },
+  },
+};
+
+const FRASE_FAIXAS =
+  'As faixas indicam por onde começar a conversa na empresa; não são um diagnóstico de pessoas.';
+
+describe('PDF: ajustes do Ateliê', () => {
+  it('traz a legenda das três faixas e a frase de contexto antes do gráfico', async () => {
+    const texto = (await extrairPaginas(await gerarPdfRelatorio(LIBERADO))).join(' ');
+
+    const legenda = texto.indexOf(FRASE_FAIXAS);
+    expect(legenda).toBeGreaterThan(-1);
+    expect(legenda).toBeLessThan(texto.indexOf('Dimensão apoio'));
+    expect(texto.indexOf('Legenda: Favorável Intermediário Risco')).toBeLessThan(legenda);
+  });
+
+  it('deixa o texto longo de "Como ler este relatório" no fim, depois das dimensões', async () => {
+    const texto = (await extrairPaginas(await gerarPdfRelatorio(LIBERADO))).join(' ');
+
+    expect(texto.indexOf('Como ler este relatório')).toBeGreaterThan(
+      texto.indexOf('Última dimensão'),
     );
-    expect(nomeArquivoPdf('***')).toBe('relatorio-copsoq.pdf');
+    expect(texto).toContain('PENDENTE');
+  });
+
+  it('usa os rótulos das faixas da configuração (ponto único para trocar)', async () => {
+    const texto = (
+      await extrairPaginas(
+        await gerarPdfRelatorio({
+          ...LIBERADO,
+          configuracao: {
+            ...LIBERADO.configuracao,
+            rotulosFaixas: { ...LIBERADO.configuracao.rotulosFaixas, risco: 'Atenção' },
+          },
+        }),
+      )
+    ).join(' ');
+
+    expect(texto).toContain('Atenção');
+    expect(texto).not.toMatch(/\bRisco\b/);
+  });
+
+  it('não tem texto menor que 9,5 pt (corpo em torno de 10 pt)', async () => {
+    const documento = await getDocument({ data: new Uint8Array(await gerarPdfRelatorio(LIBERADO)) })
+      .promise;
+    const pagina = await documento.getPage(1);
+    const itens = (await pagina.getTextContent()).items.filter(
+      (item) => 'str' in item && item.str.trim() !== '',
+    );
+    const menores = itens
+      .map((item) => ('transform' in item ? Math.abs(Number(item.transform[3])) : 0))
+      .filter((tamanho) => tamanho < 9.5);
+    expect(menores).toEqual([]);
+    await documento.cleanup();
+  });
+
+  it('sai com lang pt-BR, título nos metadados e estrutura tagged', async () => {
+    const documento = await getDocument({ data: new Uint8Array(await gerarPdfRelatorio(LIBERADO)) })
+      .promise;
+
+    const { info } = (await documento.getMetadata()) as { info: Record<string, unknown> };
+    expect(info['Title']).toBe('Relatório COPSOQ II · Clima e saúde 2026 · Padaria Aurora');
+    expect(info['Language']).toBe('pt-BR');
+    expect(await documento.getMarkInfo()).toMatchObject({ Marked: true });
+    const arvore = JSON.stringify(await (await documento.getPage(1)).getStructTree());
+    expect(arvore).toContain('"role":"H1"');
+    expect(arvore).toContain('"role":"P"');
+    await documento.cleanup();
+  });
+});
+
+describe('nomeArquivoPdf', () => {
+  it('monta relatorio-copsoq-<empresa>-<projeto>-<data> em slug ASCII', () => {
+    expect(nomeArquivoPdf(LIBERADO)).toBe(
+      'relatorio-copsoq-padaria-aurora-clima-e-saude-2026-2026-04-02.pdf',
+    );
+  });
+
+  it('não deixa passar aspas, quebras de linha ou barras para o Content-Disposition', () => {
+    const nome = nomeArquivoPdf({
+      ...LIBERADO,
+      empresa: { id: 'x', nomeFantasia: 'Ação "RH"\r\nX-Injetado: 1' },
+      projeto: { ...LIBERADO.projeto, nome: '../../etc/passwd' },
+    });
+
+    expect(nome).toBe('relatorio-copsoq-acao-rh-x-injetado-1-etc-passwd-2026-04-02.pdf');
+    expect(nome).toMatch(/^[a-z0-9-]+\.pdf$/);
+  });
+
+  it('usa a data do dia em America/Sao_Paulo', () => {
+    expect(nomeArquivoPdf({ ...LIBERADO, geradoEm: '2026-04-03T02:00:00.000Z' })).toMatch(
+      /-2026-04-02\.pdf$/,
+    );
   });
 });

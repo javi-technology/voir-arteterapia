@@ -107,6 +107,7 @@ describe('GET relatório (JSON)', () => {
       configuracao: {
         limiarMinimoRespondentes: 5,
         faixas: { corteInferior: 33.3, corteSuperior: 66.7 },
+        rotulosFaixas: { favoravel: 'Favorável', intermediario: 'Intermediário', risco: 'Risco' },
       },
       geradoEm: '2026-04-02T15:00:00.000Z',
       resultado: {
@@ -253,7 +254,7 @@ describe('GET relatório em PDF', () => {
     expect(res.headers['content-type']).toBe('application/pdf');
     expect(res.headers['cache-control']).toBe('private, no-store');
     expect(res.headers['content-disposition']).toBe(
-      'attachment; filename="relatorio-copsoq-clima-2026-a.pdf"',
+      'attachment; filename="relatorio-copsoq-empresa-emp-a-clima-2026-a-2026-04-02.pdf"',
     );
     const pdf = res.body as Buffer;
     expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
