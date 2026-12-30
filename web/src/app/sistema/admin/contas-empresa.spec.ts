@@ -32,13 +32,19 @@ async function abrir(api = apiFalsa()) {
   return { fixture, api, el: fixture.nativeElement as HTMLElement };
 }
 
-const texto = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const texto = (el: Element | null | undefined) =>
+  (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
 function botao(el: ParentNode, nome: string): HTMLButtonElement | undefined {
   return [...el.querySelectorAll('button')].find((b) => texto(b) === nome);
 }
 
-async function preencher(fixture: { whenStable(): Promise<unknown>; detectChanges(): void }, el: HTMLElement, email: string, empresaId: string) {
+async function preencher(
+  fixture: { whenStable(): Promise<unknown>; detectChanges(): void },
+  el: HTMLElement,
+  email: string,
+  empresaId: string,
+) {
   const campoEmail = el.querySelector<HTMLInputElement>('#conta-email');
   const campoEmpresa = el.querySelector<HTMLInputElement>('#conta-empresa');
   if (!campoEmail || !campoEmpresa) throw new Error('campos ausentes');

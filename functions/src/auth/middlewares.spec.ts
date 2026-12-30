@@ -137,7 +137,9 @@ describe('exigirAcessoEmpresa (isolamento entre empresas)', () => {
 
   it('deixa o admin acessar qualquer empresa', async () => {
     for (const id of ['emp-a', 'emp-b']) {
-      const res = await request(app).get(`/empresas/${id}`).set('Authorization', 'Bearer token-admin');
+      const res = await request(app)
+        .get(`/empresas/${id}`)
+        .set('Authorization', 'Bearer token-admin');
 
       expect(res.status).toBe(200);
     }

@@ -37,7 +37,10 @@ export class ContasApi {
 
   gerarLink(uid: string): Observable<string> {
     return this.http
-      .post<{ linkDefinicaoSenha: string }>(`${this.base}/${encodeURIComponent(uid)}/link-senha`, {})
+      .post<{ linkDefinicaoSenha: string }>(
+        `${this.base}/${encodeURIComponent(uid)}/link-senha`,
+        {},
+      )
       .pipe(map((r) => r.linkDefinicaoSenha));
   }
 }

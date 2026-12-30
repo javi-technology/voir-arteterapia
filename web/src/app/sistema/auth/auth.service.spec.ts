@@ -1,20 +1,20 @@
 import { TestBed } from '@angular/core/testing';
 import { AuthService, ErroEntrar } from './auth.service';
-import { ProvedorAuth } from './provedor-auth';
 import {
   ADMIN_PROVEDOR,
   EMPRESA_A_PROVEDOR,
   ErroProvedorAuth,
   ProvedorAuthFalso,
+  provideProvedorAuthFalso,
 } from './provedor-auth-falso';
 
 function montar(): { auth: AuthService; provedor: ProvedorAuthFalso } {
   TestBed.configureTestingModule({
-    providers: [{ provide: ProvedorAuth, useClass: ProvedorAuthFalso }],
+    providers: [provideProvedorAuthFalso()],
   });
   return {
     auth: TestBed.inject(AuthService),
-    provedor: TestBed.inject(ProvedorAuth) as ProvedorAuthFalso,
+    provedor: TestBed.inject(ProvedorAuthFalso),
   };
 }
 
@@ -46,7 +46,7 @@ describe('AuthService: estado da sessão', () => {
     expect(auth.usuario()).toEqual({ uid: 'uid-admin', email: 'admin@voir.test', papel: 'admin' });
   });
 
-  it('reconhece a empresa e o empresaId', async () => {
+  it('reconhece a empresa e o empresaId', () => {
     const { auth, provedor } = montar();
 
     provedor.emitir(EMPRESA_A_PROVEDOR);
@@ -104,7 +104,7 @@ describe('AuthService: entrar e sair', () => {
     ['auth/too-many-requests', 'muitas_tentativas'],
     ['auth/network-request-failed', 'sem_conexao'],
     ['auth/qualquer-outro', 'erro_desconhecido'],
-  ])('traduz o erro %s para %s', async (codigoFirebase, codigo) => {
+  ] as const)('traduz o erro %s para %s', async (codigoFirebase, codigo) => {
     const { auth, provedor } = montar();
     provedor.erroAoEntrar = new ErroProvedorAuth(codigoFirebase);
 

@@ -26,7 +26,9 @@ export function criarVerificadorFalso(): VerificadorToken {
   return {
     verificar(token) {
       const usuario = porToken.get(token);
-      return usuario ? Promise.resolve({ ...usuario }) : Promise.reject(new Error('token inválido'));
+      return usuario
+        ? Promise.resolve({ ...usuario })
+        : Promise.reject(new Error('token inválido'));
     },
   };
 }

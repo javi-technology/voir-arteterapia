@@ -1,11 +1,7 @@
 {
   "hosting": {
     "public": "web/dist/web/browser",
-    "ignore": [
-      "firebase.json",
-      "**/.*",
-      "**/node_modules/**"
-    ],
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "rewrites": [
       {
         "source": "/api/**",
@@ -32,17 +28,8 @@
       "source": "functions",
       "codebase": "default",
       "runtime": "nodejs22",
-      "ignore": [
-        "node_modules",
-        ".git",
-        "*.log",
-        "src",
-        "*.spec.ts",
-        "lib/scripts"
-      ],
-      "predeploy": [
-        "npm --prefix \"$RESOURCE_DIR\" run build"
-      ]
+      "ignore": ["node_modules", ".git", "*.log", "src", "*.spec.ts", "lib/scripts"],
+      "predeploy": ["npm --prefix \"$RESOURCE_DIR\" run build"]
     }
   ],
   "emulators": {

@@ -3,19 +3,24 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { of } from 'rxjs';
 import { ContasApi } from './admin/contas.api';
-import { ProvedorAuth, type UsuarioProvedor } from './auth/provedor-auth';
-import { ADMIN_PROVEDOR, EMPRESA_A_PROVEDOR, ProvedorAuthFalso } from './auth/provedor-auth-falso';
+import type { UsuarioProvedor } from './auth/provedor-auth';
+import {
+  ADMIN_PROVEDOR,
+  EMPRESA_A_PROVEDOR,
+  ProvedorAuthFalso,
+  provideProvedorAuthFalso,
+} from './auth/provedor-auth-falso';
 import { SISTEMA_ROUTES } from './sistema.routes';
 
 async function navegar(url: string, sessao: UsuarioProvedor | null): Promise<string> {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: 'sistema', children: SISTEMA_ROUTES }]),
-      { provide: ProvedorAuth, useClass: ProvedorAuthFalso },
+      provideProvedorAuthFalso(),
       { provide: ContasApi, useValue: { listar: () => of([]) } },
     ],
   });
-  (TestBed.inject(ProvedorAuth) as ProvedorAuthFalso).emitir(sessao);
+  TestBed.inject(ProvedorAuthFalso).emitir(sessao);
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl(url);
   return TestBed.inject(Router).url;

@@ -29,8 +29,7 @@ function appFirebase(): App {
 export function resolverDependencias(parciais: Partial<DependenciasApp> = {}): DependenciasApp {
   let db: Firestore | undefined = parciais.db;
   return {
-    verificador:
-      parciais.verificador ?? criarVerificadorFirebase(() => getAuth(appFirebase())),
+    verificador: parciais.verificador ?? criarVerificadorFirebase(() => getAuth(appFirebase())),
     relogio: parciais.relogio ?? (() => new Date()),
     contas:
       parciais.contas ??

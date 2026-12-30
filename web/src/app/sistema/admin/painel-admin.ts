@@ -8,7 +8,9 @@ import { RouterLink } from '@angular/router';
   template: `
     <span class="rotulo text-verde-texto">Equipe Voir</span>
     <h1 class="titulo-secao text-tinta">Painel da equipe Voir</h1>
-    <p class="mt-2 max-w-[44rem] text-suave">Gerencie o acesso das empresas parceiras ao sistema.</p>
+    <p class="mt-2 max-w-[44rem] text-suave">
+      Gerencie o acesso das empresas parceiras ao sistema.
+    </p>
     <ul class="mt-8 grid gap-5 tablet:grid-cols-2 desktop:grid-cols-3">
       <li class="cartao rounded-folha">
         <h2 class="text-[1.35rem]">Contas de acesso</h2>

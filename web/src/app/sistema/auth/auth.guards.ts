@@ -18,10 +18,10 @@ function exigirPapel(papel: Papel): CanActivateFn {
 }
 
 /** Área do admin (`/sistema/admin/**`). */
-export const adminGuard: CanActivateFn = exigirPapel('admin');
+export const adminGuard = exigirPapel('admin');
 
 /** Área da empresa (`/sistema/empresa/**`): só contas de empresa, nem o admin. */
-export const empresaGuard: CanActivateFn = exigirPapel('empresa');
+export const empresaGuard = exigirPapel('empresa');
 
 /** Login: quem já entrou com papel válido vai direto para a sua página. */
 export const entradaGuard: CanActivateFn = async () => {

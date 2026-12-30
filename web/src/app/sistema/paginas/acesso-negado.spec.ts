@@ -1,8 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { ProvedorAuth, type UsuarioProvedor } from '../auth/provedor-auth';
-import { ADMIN_PROVEDOR, EMPRESA_A_PROVEDOR, ProvedorAuthFalso } from '../auth/provedor-auth-falso';
+import type { UsuarioProvedor } from '../auth/provedor-auth';
+import {
+  ADMIN_PROVEDOR,
+  EMPRESA_A_PROVEDOR,
+  ProvedorAuthFalso,
+  provideProvedorAuthFalso,
+} from '../auth/provedor-auth-falso';
 import { AcessoNegado } from './acesso-negado';
 
 async function abrir(sessao: UsuarioProvedor | null) {
@@ -14,10 +19,10 @@ async function abrir(sessao: UsuarioProvedor | null) {
         { path: 'sistema/admin', children: [] },
         { path: 'sistema/empresa', children: [] },
       ]),
-      { provide: ProvedorAuth, useClass: ProvedorAuthFalso },
+      provideProvedorAuthFalso(),
     ],
   });
-  const provedor = TestBed.inject(ProvedorAuth) as ProvedorAuthFalso;
+  const provedor = TestBed.inject(ProvedorAuthFalso);
   provedor.emitir(sessao);
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl('/sistema/acesso-negado', AcessoNegado);
@@ -25,7 +30,8 @@ async function abrir(sessao: UsuarioProvedor | null) {
   return { harness, provedor, el: harness.routeNativeElement as HTMLElement };
 }
 
-const texto = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const texto = (el: Element | null | undefined) =>
+  (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
 describe('AcessoNegado', () => {
   it('explica que a página não está disponível para este acesso', async () => {
@@ -51,7 +57,9 @@ describe('AcessoNegado', () => {
     const { el, harness, provedor } = await abrir({ uid: 'u', email: 'x@y.test', claims: {} });
 
     expect(el.querySelector('a[href^="/sistema/"]')).toBeNull();
-    const botao = [...el.querySelectorAll('button')].find((b) => texto(b) === 'Entrar com outra conta');
+    const botao = [...el.querySelectorAll('button')].find(
+      (b) => texto(b) === 'Entrar com outra conta',
+    );
     botao?.click();
     await harness.fixture.whenStable();
 

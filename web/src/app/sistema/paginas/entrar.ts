@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { obrigatorio, VALIDADORES_EMAIL } from '../validacao';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthService, ErroEntrar } from '../auth/auth.service';
@@ -41,15 +42,30 @@ function retornoSeguro(valor: string | null, area: string): string | null {
           <app-marca-sistema class="text-xl" />
         </div>
       </header>
-      <main id="principal" class="conteiner flex flex-1 items-start justify-center py-10 tablet:py-16">
-        <div class="w-full max-w-[26rem] rounded-folha bg-creme-claro px-6 py-8 tablet:px-9 tablet:py-10">
+      <main
+        id="principal"
+        class="conteiner flex flex-1 items-start justify-center py-10 tablet:py-16"
+      >
+        <div
+          class="w-full max-w-[26rem] rounded-folha bg-creme-claro px-6 py-8 tablet:px-9 tablet:py-10"
+        >
           <span class="rotulo text-verde-texto">Área restrita</span>
           <h1 class="text-[2rem] text-tinta">Entrar no sistema</h1>
           <p class="mt-2 text-suave">Para a equipe Voir e as empresas parceiras.</p>
 
-          <p role="status" class="empty:hidden mt-5 rounded-gota bg-azul-claro px-4 py-3 text-tinta">{{ aviso() }}</p>
+          <p
+            role="status"
+            class="empty:hidden mt-5 rounded-gota bg-azul-claro px-4 py-3 text-tinta"
+          >
+            {{ aviso() }}
+          </p>
 
-          <form class="mt-6 flex flex-col gap-5" [formGroup]="form" (ngSubmit)="enviar()" novalidate>
+          <form
+            class="mt-6 flex flex-col gap-5"
+            [formGroup]="form"
+            (ngSubmit)="enviar()"
+            novalidate
+          >
             <div class="flex flex-col gap-1.5">
               <label for="entrar-email" class="font-bold">E-mail</label>
               <input
@@ -63,7 +79,9 @@ function retornoSeguro(valor: string | null, area: string): string | null {
                 [attr.aria-describedby]="erroEmail() ? 'entrar-email-erro' : null"
               />
               @if (erroEmail()) {
-                <p id="entrar-email-erro" class="text-sm font-bold text-vinho">Informe um e-mail válido.</p>
+                <p id="entrar-email-erro" class="text-sm font-bold text-vinho">
+                  Informe um e-mail válido.
+                </p>
               }
             </div>
             <div class="flex flex-col gap-1.5">
@@ -82,7 +100,12 @@ function retornoSeguro(valor: string | null, area: string): string | null {
               }
             </div>
 
-            <p role="alert" class="empty:hidden rounded-gota bg-vinho/10 px-4 py-3 font-bold text-vinho-escuro">{{ erro() }}</p>
+            <p
+              role="alert"
+              class="empty:hidden rounded-gota bg-vinho/10 px-4 py-3 font-bold text-vinho-escuro"
+            >
+              {{ erro() }}
+            </p>
 
             <button type="submit" class="btn btn-primario w-full" [disabled]="enviando()">
               {{ enviando() ? 'Entrando…' : 'Entrar' }}
@@ -104,8 +127,8 @@ export class Entrar {
   private readonly rota = inject(ActivatedRoute);
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
-    email: ['', [Validators.required, Validators.email, Validators.pattern(/.+@.+\..+/)]],
-    senha: ['', Validators.required],
+    email: ['', VALIDADORES_EMAIL],
+    senha: ['', obrigatorio],
   });
   protected readonly enviando = signal(false);
   protected readonly erro = signal('');

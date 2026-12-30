@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, type Provider } from '@angular/core';
 import { ErroProvedorAuth, ProvedorAuth, type UsuarioProvedor } from './provedor-auth';
 
 /** Provedor em memória para testes: simula o Firebase Auth sem rede. */
@@ -59,3 +59,8 @@ export const EMPRESA_A_PROVEDOR: UsuarioProvedor = {
 };
 
 export { ErroProvedorAuth };
+
+/** Providers de teste: o falso como ProvedorAuth, acessível por `TestBed.inject(ProvedorAuthFalso)`. */
+export function provideProvedorAuthFalso(): Provider[] {
+  return [ProvedorAuthFalso, { provide: ProvedorAuth, useExisting: ProvedorAuthFalso }];
+}

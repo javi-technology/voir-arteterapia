@@ -20,7 +20,7 @@ export type CodigoErroEntrar =
   | 'erro_desconhecido';
 
 export class ErroEntrar extends Error {
-  constructor(readonly codigo: CodigoErroEntrar | string) {
+  constructor(readonly codigo: CodigoErroEntrar) {
     super(codigo);
     this.name = 'ErroEntrar';
   }

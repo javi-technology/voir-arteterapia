@@ -1,8 +1,4 @@
-import express, {
-  type ErrorRequestHandler,
-  type Express,
-  Router,
-} from 'express';
+import express, { type ErrorRequestHandler, type Express, Router } from 'express';
 import { rotasAdminContas, rotasAuth } from './auth/rotas';
 import { type DependenciasApp, resolverDependencias } from './dependencias';
 
@@ -36,6 +32,7 @@ export function createApp(parciais: Partial<DependenciasApp> = {}): Express {
   });
 
   // Erro inesperado: resposta genérica e log só com o tipo do erro (nada de dados pessoais).
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- o Express reconhece o tratador de erro pelos 4 parâmetros.
   const tratarErro: ErrorRequestHandler = (erro: unknown, _req, res, _next) => {
     const status =
       typeof erro === 'object' && erro !== null && 'status' in erro ? Number(erro.status) : 500;
@@ -45,7 +42,10 @@ export function createApp(parciais: Partial<DependenciasApp> = {}): Express {
     }
     const codigo =
       typeof erro === 'object' && erro !== null && 'code' in erro ? String(erro.code) : undefined;
-    console.error('erro_interno', { tipo: erro instanceof Error ? erro.name : typeof erro, codigo });
+    console.error('erro_interno', {
+      tipo: erro instanceof Error ? erro.name : typeof erro,
+      codigo,
+    });
     res.status(500).json({ erro: 'erro_interno' });
   };
   app.use(tratarErro);

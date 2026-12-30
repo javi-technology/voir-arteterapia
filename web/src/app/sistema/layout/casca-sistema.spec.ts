@@ -1,8 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { ProvedorAuth } from '../auth/provedor-auth';
-import { ADMIN_PROVEDOR, EMPRESA_A_PROVEDOR, ProvedorAuthFalso } from '../auth/provedor-auth-falso';
+import {
+  ADMIN_PROVEDOR,
+  EMPRESA_A_PROVEDOR,
+  ProvedorAuthFalso,
+  provideProvedorAuthFalso,
+} from '../auth/provedor-auth-falso';
 import type { UsuarioProvedor } from '../auth/provedor-auth';
 import { CascaSistema } from './casca-sistema';
 
@@ -13,10 +17,10 @@ async function abrir(sessao: UsuarioProvedor) {
         { path: 'sistema/entrar', children: [] },
         { path: 'sistema/area', component: CascaSistema, children: [] },
       ]),
-      { provide: ProvedorAuth, useClass: ProvedorAuthFalso },
+      provideProvedorAuthFalso(),
     ],
   });
-  const provedor = TestBed.inject(ProvedorAuth) as ProvedorAuthFalso;
+  const provedor = TestBed.inject(ProvedorAuthFalso);
   provedor.emitir(sessao);
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl('/sistema/area', CascaSistema);
@@ -24,7 +28,8 @@ async function abrir(sessao: UsuarioProvedor) {
   return { harness, provedor, el: harness.routeNativeElement as HTMLElement };
 }
 
-const texto = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const texto = (el: Element | null | undefined) =>
+  (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
 describe('CascaSistema (cabeçalho das áreas logadas)', () => {
   it('tem link para pular ao conteúdo, cabeçalho e main', async () => {
@@ -51,9 +56,9 @@ describe('CascaSistema (cabeçalho das áreas logadas)', () => {
 
   it('o admin tem navegação para Contas de acesso; a empresa não', async () => {
     const admin = await abrir(ADMIN_PROVEDOR);
-    expect(
-      [...admin.el.querySelectorAll('nav a')].map((a) => a.getAttribute('href')),
-    ).toContain('/sistema/admin/contas');
+    expect([...admin.el.querySelectorAll('nav a')].map((a) => a.getAttribute('href'))).toContain(
+      '/sistema/admin/contas',
+    );
 
     TestBed.resetTestingModule();
     const empresa = await abrir(EMPRESA_A_PROVEDOR);

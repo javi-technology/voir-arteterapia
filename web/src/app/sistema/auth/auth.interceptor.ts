@@ -24,9 +24,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     ),
     catchError((erro: HttpErrorResponse) => {
       if (erro.status === 401) {
-        void auth.sair().then(() =>
-          router.navigate(['/sistema/entrar'], { queryParams: { motivo: 'sessao-expirada' } }),
-        );
+        void auth
+          .sair()
+          .then(() =>
+            router.navigate(['/sistema/entrar'], { queryParams: { motivo: 'sessao-expirada' } }),
+          );
       }
       return throwError(() => erro);
     }),

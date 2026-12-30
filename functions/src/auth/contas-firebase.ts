@@ -22,7 +22,7 @@ type AuthContas = Pick<
 
 function codigoFirebase(erro: unknown): string | undefined {
   return typeof erro === 'object' && erro !== null && 'code' in erro
-    ? String((erro as { code: unknown }).code)
+    ? String(erro.code)
     : undefined;
 }
 

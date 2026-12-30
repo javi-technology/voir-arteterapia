@@ -8,8 +8,13 @@ import {
   UrlTree,
 } from '@angular/router';
 import { adminGuard, empresaGuard, entradaGuard, inicioSistemaGuard } from './auth.guards';
-import { ProvedorAuth, type UsuarioProvedor } from './provedor-auth';
-import { ADMIN_PROVEDOR, EMPRESA_A_PROVEDOR, ProvedorAuthFalso } from './provedor-auth-falso';
+import type { UsuarioProvedor } from './provedor-auth';
+import {
+  ADMIN_PROVEDOR,
+  EMPRESA_A_PROVEDOR,
+  ProvedorAuthFalso,
+  provideProvedorAuthFalso,
+} from './provedor-auth-falso';
 
 const SEM_PAPEL: UsuarioProvedor = { uid: 'u', email: 'x@y.test', claims: {} };
 
@@ -19,11 +24,13 @@ async function rodar(
   url = '/sistema/admin/contas',
 ): Promise<string | true> {
   TestBed.configureTestingModule({
-    providers: [provideRouter([]), { provide: ProvedorAuth, useClass: ProvedorAuthFalso }],
+    providers: [provideRouter([]), provideProvedorAuthFalso()],
   });
-  const provedor = TestBed.inject(ProvedorAuth) as ProvedorAuthFalso;
+  const provedor = TestBed.inject(ProvedorAuthFalso);
   const router = TestBed.inject(Router);
   const resultado = TestBed.runInInjectionContext(() =>
+    // Os guards só leem `url` do estado; os snapshots completos não importam aqui.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
     guard({} as ActivatedRouteSnapshot, { url } as RouterStateSnapshot),
   );
   // A sessão chega depois: o guard precisa esperar o provedor responder.

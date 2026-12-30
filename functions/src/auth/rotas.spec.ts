@@ -30,7 +30,9 @@ describe('GET /api/auth/eu', () => {
   it('devolve o usuário do token (admin)', async () => {
     const { app } = montar();
 
-    const res = await request(app).get('/api/auth/eu').set('Authorization', bearer(TOKENS_TESTE.admin));
+    const res = await request(app)
+      .get('/api/auth/eu')
+      .set('Authorization', bearer(TOKENS_TESTE.admin));
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ uid: 'uid-admin', papel: 'admin' });
@@ -87,7 +89,10 @@ describe('/api/admin/contas: só o admin gerencia contas', () => {
   it.each(chamadas)('%s %s responde 403 para empresa', async (metodo, caminho) => {
     const { app, contas } = montar();
 
-    const res = await chamar(app, metodo, caminho).set('Authorization', bearer(TOKENS_TESTE.empresaA));
+    const res = await chamar(app, metodo, caminho).set(
+      'Authorization',
+      bearer(TOKENS_TESTE.empresaA),
+    );
 
     expect(res.status).toBe(403);
     expect(res.body).toEqual({ erro: 'sem_permissao' });

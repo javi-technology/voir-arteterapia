@@ -30,7 +30,10 @@ const MENUS: Record<'admin' | 'empresa', ItemMenu[]> = {
       <header class="escuro bg-verde-profundo text-creme-claro">
         <div class="conteiner flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
           <app-marca-sistema class="text-xl" />
-          <nav aria-label="Sistema" class="order-3 flex w-full flex-wrap gap-x-1 tablet:order-none tablet:w-auto">
+          <nav
+            aria-label="Sistema"
+            class="order-3 flex w-full flex-wrap gap-x-1 tablet:order-none tablet:w-auto"
+          >
             @for (item of menu(); track item.destino) {
               <a
                 [routerLink]="item.destino"
@@ -56,7 +59,8 @@ const MENUS: Record<'admin' | 'empresa', ItemMenu[]> = {
             </button>
           </div>
           <p class="w-full text-sm tablet:hidden">
-            <span class="font-bold">{{ papel() }}</span> · <span class="break-all">{{ auth.usuario()?.email }}</span>
+            <span class="font-bold">{{ papel() }}</span> ·
+            <span class="break-all">{{ auth.usuario()?.email }}</span>
           </p>
         </div>
       </header>

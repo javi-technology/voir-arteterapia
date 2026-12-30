@@ -8,8 +8,11 @@ import { App } from './app';
 import { appConfig } from './app.config';
 import { APP_ROUTES } from './app.routes';
 import { SiteInstitucional } from './site/site-institucional';
-import { ProvedorAuth } from './sistema/auth/provedor-auth';
-import { ADMIN_PROVEDOR, ProvedorAuthFalso } from './sistema/auth/provedor-auth-falso';
+import {
+  ADMIN_PROVEDOR,
+  ProvedorAuthFalso,
+  provideProvedorAuthFalso,
+} from './sistema/auth/provedor-auth-falso';
 
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
@@ -21,7 +24,7 @@ afterEach(() => {
 
 function configurar() {
   TestBed.configureTestingModule({
-    providers: [provideRouter(APP_ROUTES), { provide: ProvedorAuth, useClass: ProvedorAuthFalso }],
+    providers: [provideRouter(APP_ROUTES), provideProvedorAuthFalso()],
   });
 }
 
@@ -45,7 +48,7 @@ describe('rotas do app', () => {
   it('/sistema sem sessão leva ao login', async () => {
     configurar();
     const harness = await RouterTestingHarness.create();
-    const provedor = TestBed.inject(ProvedorAuth) as ProvedorAuthFalso;
+    const provedor = TestBed.inject(ProvedorAuthFalso);
     provedor.emitir(null);
 
     await harness.navigateByUrl('/sistema');
@@ -74,13 +77,9 @@ describe('App (raiz)', () => {
 
   it('a configuração do app liga o HttpClient ao interceptor de auth', async () => {
     TestBed.configureTestingModule({
-      providers: [
-        ...appConfig.providers,
-        provideHttpClientTesting(),
-        { provide: ProvedorAuth, useClass: ProvedorAuthFalso },
-      ],
+      providers: [...appConfig.providers, provideHttpClientTesting(), provideProvedorAuthFalso()],
     });
-    (TestBed.inject(ProvedorAuth) as ProvedorAuthFalso).emitir(ADMIN_PROVEDOR);
+    TestBed.inject(ProvedorAuthFalso).emitir(ADMIN_PROVEDOR);
 
     const resposta = firstValueFrom(TestBed.inject(HttpClient).get('/api/auth/eu'));
     await new Promise((r) => setTimeout(r, 0));

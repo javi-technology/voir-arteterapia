@@ -1,6 +1,9 @@
 import type { Auth } from 'firebase-admin/auth';
 
-type AuthAdminInicial = Pick<Auth, 'getUserByEmail' | 'setCustomUserClaims' | 'revokeRefreshTokens'>;
+type AuthAdminInicial = Pick<
+  Auth,
+  'getUserByEmail' | 'setCustomUserClaims' | 'revokeRefreshTokens'
+>;
 
 const USO =
   'Uso: npm run definir-admin -w functions -- --projeto <id-do-projeto> --email <email-do-admin>';

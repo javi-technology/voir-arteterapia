@@ -2,7 +2,9 @@ import { definirAdmin, lerArgumentos } from './admin-inicial';
 
 function authFalso(claims: Record<string, unknown> | undefined) {
   return {
-    getUserByEmail: vi.fn().mockResolvedValue({ uid: 'u1', email: 'admin@voir.test', customClaims: claims }),
+    getUserByEmail: vi
+      .fn()
+      .mockResolvedValue({ uid: 'u1', email: 'admin@voir.test', customClaims: claims }),
     setCustomUserClaims: vi.fn().mockResolvedValue(undefined),
     revokeRefreshTokens: vi.fn().mockResolvedValue(undefined),
   };

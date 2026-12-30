@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { obrigatorio, VALIDADORES_EMAIL } from '../validacao';
 import { firstValueFrom } from 'rxjs';
 import { ContasApi, type ContaEmpresa } from './contas.api';
 
@@ -47,7 +48,9 @@ function mensagemDeErro(erro: unknown): string {
               [attr.aria-describedby]="erroEmail() ? 'conta-email-erro' : null"
             />
             @if (erroEmail()) {
-              <p id="conta-email-erro" class="text-sm font-bold text-vinho">Informe um e-mail válido.</p>
+              <p id="conta-email-erro" class="text-sm font-bold text-vinho">
+                Informe um e-mail válido.
+              </p>
             }
           </div>
           <div class="flex flex-col gap-1.5">
@@ -64,22 +67,34 @@ function mensagemDeErro(erro: unknown): string {
             />
             <p id="conta-empresa-ajuda" class="text-sm text-suave">
               @if (erroEmpresa()) {
-                <span class="font-bold text-vinho">Use só letras, números, hífen ou sublinhado.</span>
+                <span class="font-bold text-vinho"
+                  >Use só letras, números, hífen ou sublinhado.</span
+                >
               } @else {
                 Letras, números, hífen ou sublinhado.
               }
             </p>
           </div>
-          <p role="alert" class="empty:hidden rounded-gota bg-vinho/10 px-4 py-3 font-bold text-vinho-escuro">{{ erro() }}</p>
+          <p
+            role="alert"
+            class="empty:hidden rounded-gota bg-vinho/10 px-4 py-3 font-bold text-vinho-escuro"
+          >
+            {{ erro() }}
+          </p>
           <button type="submit" class="btn btn-primario" [disabled]="ocupado()">Criar conta</button>
         </form>
       </section>
 
       <div class="flex min-w-0 flex-col gap-6">
-        <p role="status" class="empty:hidden rounded-gota bg-azul-claro px-4 py-3 text-tinta">{{ mensagem() }}</p>
+        <p role="status" class="empty:hidden rounded-gota bg-azul-claro px-4 py-3 text-tinta">
+          {{ mensagem() }}
+        </p>
 
         @if (link()) {
-          <section aria-labelledby="link-titulo" class="rounded-folha-invertida border-2 border-verde px-6 py-6">
+          <section
+            aria-labelledby="link-titulo"
+            class="rounded-folha-invertida border-2 border-verde px-6 py-6"
+          >
             <h2 id="link-titulo" class="text-[1.35rem]">Link de definição de senha</h2>
             <p class="mt-1 text-sm text-suave" data-pendente>
               O envio automático por e-mail ainda não está ativo: copie o link e envie à pessoa.
@@ -95,11 +110,15 @@ function mensagemDeErro(erro: unknown): string {
         <section aria-labelledby="lista-titulo">
           <h2 id="lista-titulo" class="text-[1.5rem]">Contas cadastradas</h2>
           @if (contas().length === 0) {
-            <p class="mt-3 text-suave">{{ carregando() ? 'Carregando…' : 'Nenhuma conta de empresa ainda.' }}</p>
+            <p class="mt-3 text-suave">
+              {{ carregando() ? 'Carregando…' : 'Nenhuma conta de empresa ainda.' }}
+            </p>
           } @else {
             <div class="mt-3 rounded-gota bg-creme-claro">
               <table class="w-full border-collapse text-left max-tablet:block">
-                <caption class="sr-only">Contas de acesso das empresas</caption>
+                <caption class="sr-only">
+                  Contas de acesso das empresas
+                </caption>
                 <thead class="max-tablet:sr-only">
                   <tr class="border-b-2 border-verde-texto/30">
                     <th scope="col" class="px-4 py-3">E-mail</th>
@@ -110,14 +129,25 @@ function mensagemDeErro(erro: unknown): string {
                 </thead>
                 <tbody class="max-tablet:block">
                   @for (conta of contas(); track conta.uid) {
-                    <tr class="border-b border-verde-texto/15 last:border-0 max-tablet:block max-tablet:px-1 max-tablet:py-3">
-                      <td class="px-4 py-3 font-bold wrap-anywhere max-tablet:block max-tablet:py-1 tablet:font-normal">{{ conta.email }}</td>
+                    <tr
+                      class="border-b border-verde-texto/15 last:border-0 max-tablet:block max-tablet:px-1 max-tablet:py-3"
+                    >
+                      <td
+                        class="px-4 py-3 font-bold wrap-anywhere max-tablet:block max-tablet:py-1 tablet:font-normal"
+                      >
+                        {{ conta.email }}
+                      </td>
                       <td class="px-4 py-3 max-tablet:block max-tablet:py-1">
-                        <span class="tablet:hidden" aria-hidden="true">Empresa: </span><code>{{ conta.empresaId }}</code>
+                        <span class="tablet:hidden" aria-hidden="true">Empresa: </span
+                        ><code>{{ conta.empresaId }}</code>
                       </td>
                       <td class="px-4 py-3 max-tablet:block max-tablet:py-1">
                         <span class="tablet:hidden" aria-hidden="true">Situação: </span>
-                        <span [class]="conta.ativa ? 'font-bold text-verde-texto' : 'font-bold text-vinho'">
+                        <span
+                          [class]="
+                            conta.ativa ? 'font-bold text-verde-texto' : 'font-bold text-vinho'
+                          "
+                        >
                           {{ conta.ativa ? 'Ativa' : 'Desativada' }}
                         </span>
                       </td>
@@ -126,7 +156,9 @@ function mensagemDeErro(erro: unknown): string {
                           <button
                             type="button"
                             class="botao-contorno"
-                            [attr.aria-label]="(conta.ativa ? 'Desativar ' : 'Reativar ') + conta.email"
+                            [attr.aria-label]="
+                              (conta.ativa ? 'Desativar ' : 'Reativar ') + conta.email
+                            "
                             [disabled]="ocupado()"
                             (click)="alternar(conta)"
                           >
@@ -159,8 +191,8 @@ export class ContasEmpresa {
   private readonly api = inject(ContasApi);
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
-    email: ['', [Validators.required, Validators.email, Validators.pattern(/.+@.+\..+/)]],
-    empresaId: ['', [Validators.required, Validators.pattern(ID_EMPRESA)]],
+    email: ['', VALIDADORES_EMAIL],
+    empresaId: ['', [obrigatorio, Validators.pattern(ID_EMPRESA)]],
   });
   protected readonly contas = signal<ContaEmpresa[]>([]);
   protected readonly carregando = signal(true);

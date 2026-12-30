@@ -14,15 +14,22 @@ import { MarcaSistema } from '../layout/marca';
           <app-marca-sistema class="text-xl" />
         </div>
       </header>
-      <main id="principal" class="conteiner flex flex-1 items-start justify-center py-10 tablet:py-16">
-        <div class="w-full max-w-[30rem] rounded-folha bg-creme-claro px-6 py-8 tablet:px-9 tablet:py-10">
+      <main
+        id="principal"
+        class="conteiner flex flex-1 items-start justify-center py-10 tablet:py-16"
+      >
+        <div
+          class="w-full max-w-[30rem] rounded-folha bg-creme-claro px-6 py-8 tablet:px-9 tablet:py-10"
+        >
           <span class="rotulo text-vinho">Sem permissão</span>
           <h1 class="text-[2rem] text-tinta">Acesso não permitido</h1>
           @if (auth.usuario()?.papel) {
             <p class="mt-3 text-suave">
               Esta página não faz parte do seu acesso. Volte para a sua área para continuar.
             </p>
-            <a class="btn btn-primario mt-6" [routerLink]="auth.paginaInicial()">Ir para a minha área</a>
+            <a class="btn btn-primario mt-6" [routerLink]="auth.paginaInicial()"
+              >Ir para a minha área</a
+            >
           } @else if (auth.usuario()) {
             <p class="mt-3 text-suave">
               Esta conta ainda não tem acesso ao sistema. Fale com a equipe Voir ou entre com outra

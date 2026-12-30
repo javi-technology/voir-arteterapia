@@ -18,7 +18,7 @@ export const CHAVE_EMULADOR_AUTH = 'voir:emuladorAuth';
  * emulador em desenvolvimento: `localStorage.setItem('voir:emuladorAuth', 'http://127.0.0.1:<porta>')`.
  */
 export function configFirebasePadrao(): ConfigFirebase {
-  const sobrescrita = isDevMode() ? globalThis.localStorage?.getItem(CHAVE_EMULADOR_AUTH) : null;
+  const sobrescrita = isDevMode() ? globalThis.localStorage.getItem(CHAVE_EMULADOR_AUTH) : null;
   return {
     apiKey: 'demo-api-key-pendente',
     authDomain: 'demo-voirarteterapia.firebaseapp.com',

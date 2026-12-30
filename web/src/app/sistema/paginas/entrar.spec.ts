@@ -1,12 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { ProvedorAuth } from '../auth/provedor-auth';
 import {
   ADMIN_PROVEDOR,
   EMPRESA_A_PROVEDOR,
   ErroProvedorAuth,
   ProvedorAuthFalso,
+  provideProvedorAuthFalso,
 } from '../auth/provedor-auth-falso';
 import { Entrar } from './entrar';
 
@@ -19,10 +19,10 @@ async function abrir(url = '/sistema/entrar') {
         { path: 'sistema/admin/contas', children: [] },
         { path: 'sistema/empresa', children: [] },
       ]),
-      { provide: ProvedorAuth, useClass: ProvedorAuthFalso },
+      provideProvedorAuthFalso(),
     ],
   });
-  const provedor = TestBed.inject(ProvedorAuth) as ProvedorAuthFalso;
+  const provedor = TestBed.inject(ProvedorAuthFalso);
   provedor.emitir(null);
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl(url, Entrar);
@@ -122,7 +122,9 @@ describe('Entrar: envio', () => {
   });
 
   it('volta para o endereço pedido antes do login, se for do sistema', async () => {
-    const { harness, el, provedor } = await abrir('/sistema/entrar?retorno=%2Fsistema%2Fadmin%2Fcontas');
+    const { harness, el, provedor } = await abrir(
+      '/sistema/entrar?retorno=%2Fsistema%2Fadmin%2Fcontas',
+    );
     provedor.entrar = () => {
       provedor.emitir(ADMIN_PROVEDOR);
       return Promise.resolve();
@@ -148,7 +150,9 @@ describe('Entrar: envio', () => {
   });
 
   it('ignora retorno para a área de outro papel', async () => {
-    const { harness, el, provedor } = await abrir('/sistema/entrar?retorno=%2Fsistema%2Fadmin%2Fcontas');
+    const { harness, el, provedor } = await abrir(
+      '/sistema/entrar?retorno=%2Fsistema%2Fadmin%2Fcontas',
+    );
     provedor.entrar = () => {
       provedor.emitir(EMPRESA_A_PROVEDOR);
       return Promise.resolve();

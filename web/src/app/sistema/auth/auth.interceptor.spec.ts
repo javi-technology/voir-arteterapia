@@ -4,8 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { authInterceptor } from './auth.interceptor';
-import { ProvedorAuth } from './provedor-auth';
-import { ADMIN_PROVEDOR, ProvedorAuthFalso } from './provedor-auth-falso';
+import { ADMIN_PROVEDOR, ProvedorAuthFalso, provideProvedorAuthFalso } from './provedor-auth-falso';
 
 function montar() {
   TestBed.configureTestingModule({
@@ -13,13 +12,13 @@ function montar() {
       provideRouter([]),
       provideHttpClient(withInterceptors([authInterceptor])),
       provideHttpClientTesting(),
-      { provide: ProvedorAuth, useClass: ProvedorAuthFalso },
+      provideProvedorAuthFalso(),
     ],
   });
   return {
     http: TestBed.inject(HttpClient),
     controle: TestBed.inject(HttpTestingController),
-    provedor: TestBed.inject(ProvedorAuth) as ProvedorAuthFalso,
+    provedor: TestBed.inject(ProvedorAuthFalso),
     router: TestBed.inject(Router),
   };
 }
