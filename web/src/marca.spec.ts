@@ -1,0 +1,81 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+/**
+ * Issue #12: os ativos da marca servidos pelo site são os SVG oficiais, sem alteração.
+ * Origem e regras de uso: web/public/marca/LEIA-ME.md.
+ */
+const pastaMarca = resolve(__dirname, '../public/marca');
+const ler = (arquivo: string) => readFileSync(join(pastaMarca, arquivo));
+const sha256 = (dados: Buffer) => createHash('sha256').update(dados).digest('hex');
+
+/** Código de produção do app e o CSS global, sem os testes. */
+function fontes(): string {
+  const raiz = resolve(__dirname, 'app');
+  return [
+    ...readdirSync(raiz, { recursive: true, encoding: 'utf8' })
+      .filter((f) => /\.(ts|html|css)$/.test(f) && !f.endsWith('.spec.ts'))
+      .map((f) => readFileSync(join(raiz, f), 'utf8')),
+    readFileSync(resolve(__dirname, 'styles.css'), 'utf8'),
+  ].join('\n');
+}
+
+const atributo = (svg: string, nome: string) =>
+  new RegExp(`<svg\\b[^>]*\\s${nome}="([^"]*)"`).exec(svg)?.[1];
+
+describe('ativos da marca (SVG oficiais)', () => {
+  it('serve a espiral oficial logo-voir.svg byte a byte (sha256 do arquivo enviado pelo Vinicius)', () => {
+    const svg = ler('logo-voir.svg');
+
+    expect(sha256(svg)).toBe('bf44682e4850f534f0ae58e5211124793a8d9e7da19a008f41ad7c7aeacfc5e0');
+    expect(atributo(svg.toString('utf8'), 'viewBox')).toBe('0 0 328.93 296.28');
+    expect(atributo(svg.toString('utf8'), 'width')).toBeUndefined();
+    expect(atributo(svg.toString('utf8'), 'height')).toBeUndefined();
+  });
+
+  it('não serve mais a espiral placeholder', () => {
+    expect(existsSync(join(pastaMarca, 'espiral-placeholder.svg'))).toBe(false);
+    expect(fontes()).not.toContain('espiral-placeholder');
+  });
+
+  it('mantém as figuras placeholder (oficiais pendentes) com viewBox quadrado e sem alteração', () => {
+    const svg = ler('figuras-placeholder.svg');
+
+    expect(sha256(svg)).toBe('080baa306d1517229be8e9e5c6ad3503ef096dbbc516970a5a3c15c40503649e');
+    expect(atributo(svg.toString('utf8'), 'viewBox')).toBe('0 0 200 200');
+  });
+
+  it('não deforma nem recorta a marca por CSS (sem mask, preserveAspectRatio none ou escala não uniforme)', () => {
+    const codigo = fontes();
+    const svgs = readdirSync(pastaMarca)
+      .filter((f) => f.endsWith('.svg'))
+      .map((f) => ler(f).toString('utf8'))
+      .join('\n');
+
+    expect(codigo).not.toMatch(/\bmask(?:-image)?\s*:/);
+    expect(codigo).not.toContain('marca-espiral');
+    expect(codigo + svgs).not.toMatch(/preserveAspectRatio="none"/);
+    expect(codigo).not.toMatch(/\bscale-[xy]-/);
+  });
+
+  it('usa a espiral e as figuras como <img> com largura e altura na proporção do viewBox', () => {
+    const codigo = fontes();
+    const imgs = [...codigo.matchAll(/<img\b[^>]*src="\/marca\/([^"]+)"[^>]*>/g)];
+    const proporcao = (arquivo: string) => {
+      const [, , w = 0, h = 1] = (atributo(ler(arquivo).toString('utf8'), 'viewBox') ?? '')
+        .split(/\s+/)
+        .map(Number);
+      return w / h;
+    };
+
+    expect(imgs.map((m) => m[1]).sort()).toEqual(['figuras-placeholder.svg', 'logo-voir.svg']);
+    for (const [img, arquivo = ''] of imgs) {
+      const w = Number(/\swidth="([\d.]+)"/.exec(img)?.[1]);
+      const h = Number(/\sheight="([\d.]+)"/.exec(img)?.[1]);
+
+      expect(Math.abs(w / h / proporcao(arquivo) - 1)).toBeLessThanOrEqual(0.01);
+      expect(img).toMatch(/\bh-auto\b/);
+    }
+  });
+});
