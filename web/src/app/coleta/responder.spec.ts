@@ -86,9 +86,7 @@ describe('Responder (página pública /responder/:token)', () => {
 
   function marcar(item: string, rotulo: string): void {
     const fieldset = el.querySelector(`#item-${item}`);
-    const label = [...(fieldset?.querySelectorAll('label') ?? [])].find(
-      (l) => texto(l) === rotulo,
-    );
+    const label = [...(fieldset?.querySelectorAll('label') ?? [])].find((l) => texto(l) === rotulo);
     const radio = label?.querySelector('input');
     if (!radio) throw new Error(`opção ${rotulo} de ${item} não encontrada`);
     radio.click();
