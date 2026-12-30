@@ -38,7 +38,8 @@ describe('AcessoNegado', () => {
     const { el } = await abrir(EMPRESA_A_PROVEDOR);
 
     expect(texto(el.querySelector('h1'))).toBe('Acesso não permitido');
-    expect(el.querySelector('main')).not.toBeNull();
+    // O cabeçalho e o main vêm da casca da área (ver sistema.routes.spec.ts).
+    expect(el.querySelector('header')).toBeNull();
   });
 
   it('leva a empresa de volta para a área dela', async () => {

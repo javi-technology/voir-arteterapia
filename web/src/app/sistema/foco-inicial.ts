@@ -11,7 +11,11 @@ export class FocoInicial implements AfterViewInit {
 }
 
 /** Foca o primeiro campo inválido do formulário (marcado com aria-invalid="true"). */
-export function focarPrimeiroInvalido(raiz: HTMLElement, ids: readonly string[], invalidos: readonly boolean[]): void {
+export function focarPrimeiroInvalido(
+  raiz: HTMLElement,
+  ids: readonly string[],
+  invalidos: readonly boolean[],
+): void {
   const indice = invalidos.findIndex(Boolean);
   const id = indice >= 0 ? ids[indice] : undefined;
   if (id) raiz.querySelector<HTMLElement>(`#${id}`)?.focus();

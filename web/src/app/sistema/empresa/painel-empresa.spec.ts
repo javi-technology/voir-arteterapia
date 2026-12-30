@@ -18,6 +18,6 @@ describe('PainelEmpresa', () => {
     const el = fixture.nativeElement as HTMLElement;
 
     expect(el.querySelector('h1')?.textContent).toContain('Painel da empresa');
-    expect(el.textContent).toContain('projetos');
+    expect(el.textContent).toContain('A equipe Voir vai liberar seus projetos aqui.');
   });
 });

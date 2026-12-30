@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { of } from 'rxjs';
@@ -49,5 +50,90 @@ describe('rotas do sistema (proteção por papel)', () => {
     );
 
     expect(semTitulo).toEqual([]);
+  });
+});
+
+async function abrirTela(url: string, sessao: UsuarioProvedor | null) {
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([{ path: 'sistema', children: SISTEMA_ROUTES }]),
+      provideProvedorAuthFalso(),
+      { provide: ContasApi, useValue: { listar: () => of([]) } },
+    ],
+  });
+  TestBed.inject(ProvedorAuthFalso).emitir(sessao);
+  const harness = await RouterTestingHarness.create();
+  await harness.navigateByUrl(url);
+  harness.detectChanges();
+  await harness.fixture.whenStable();
+  return {
+    el: harness.fixture.nativeElement as HTMLElement,
+    titulo: TestBed.inject(Title).getTitle(),
+    url: TestBed.inject(Router).url,
+  };
+}
+
+const textoDe = (el: Element | null | undefined) =>
+  (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+describe('cada tela do sistema: um único h1 e título de aba próprio', () => {
+  it.each([
+    ['/sistema/entrar', null, 'Entrar | Voir arteterapia', 'Entrar no sistema'],
+    [
+      '/sistema/admin',
+      ADMIN_PROVEDOR,
+      'Painel da equipe | Voir arteterapia',
+      'Painel da equipe Voir',
+    ],
+    [
+      '/sistema/admin/contas',
+      ADMIN_PROVEDOR,
+      'Contas de acesso | Voir arteterapia',
+      'Contas de acesso das empresas',
+    ],
+    [
+      '/sistema/empresa',
+      EMPRESA_A_PROVEDOR,
+      'Painel da empresa | Voir arteterapia',
+      'Painel da empresa',
+    ],
+    [
+      '/sistema/acesso-negado',
+      EMPRESA_A_PROVEDOR,
+      'Acesso não permitido | Voir arteterapia',
+      'Acesso não permitido',
+    ],
+  ] as const)('%s', async (url, sessao, titulo, h1) => {
+    const tela = await abrirTela(url, sessao);
+
+    expect(tela.url).toBe(url);
+    expect(tela.titulo).toBe(titulo);
+    const titulos = tela.el.querySelectorAll('h1');
+    expect(titulos).toHaveLength(1);
+    expect(textoDe(titulos[0])).toBe(h1);
+  });
+});
+
+describe('acesso negado com o cabeçalho da área da pessoa logada', () => {
+  it('admin na área da empresa vê o próprio cabeçalho: papel, e-mail, menu e Sair', async () => {
+    const tela = await abrirTela('/sistema/empresa', ADMIN_PROVEDOR);
+    const cabecalho = tela.el.querySelector('header');
+
+    expect(tela.url).toBe('/sistema/acesso-negado');
+    expect(textoDe(cabecalho)).toContain('Equipe Voir');
+    expect(textoDe(cabecalho)).toContain('admin@voir.test');
+    expect(cabecalho?.querySelector('a[href="/sistema/admin/contas"]')).not.toBeNull();
+    expect([...(cabecalho?.querySelectorAll('button') ?? [])].map(textoDe)).toContain('Sair');
+    expect(tela.el.querySelector('main#principal h1')).not.toBeNull();
+  });
+
+  it('empresa na área do admin vê o cabeçalho da empresa', async () => {
+    const tela = await abrirTela('/sistema/admin/contas', EMPRESA_A_PROVEDOR);
+    const cabecalho = tela.el.querySelector('header');
+
+    expect(tela.url).toBe('/sistema/acesso-negado');
+    expect(textoDe(cabecalho)).toContain('Empresa');
+    expect(textoDe(cabecalho)).toContain('rh@empresa-a.test');
+    expect([...(cabecalho?.querySelectorAll('button') ?? [])].map(textoDe)).toContain('Sair');
   });
 });

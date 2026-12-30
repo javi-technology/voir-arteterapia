@@ -12,7 +12,7 @@ import { AuthService } from '../auth/auth.service';
     </p>
     <div class="mt-8 rounded-folha bg-creme-claro px-6 py-7">
       <h2 class="text-[1.35rem]">Seus projetos</h2>
-      <p class="mt-1 text-suave">Ainda não há projetos para mostrar.</p>
+      <p class="mt-1 text-suave">A equipe Voir vai liberar seus projetos aqui.</p>
     </div>
     <p class="sr-only">Conectado como {{ auth.usuario()?.email }}</p>
   `,

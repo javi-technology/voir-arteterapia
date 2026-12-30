@@ -76,3 +76,47 @@ describe('CascaSistema (cabeçalho das áreas logadas)', () => {
     expect(TestBed.inject(Router).url).toBe('/sistema/entrar?motivo=saiu');
   });
 });
+
+describe('CascaSistema: navegação e marca', () => {
+  it('marca o item atual do menu com aria-current="page"', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          {
+            path: 'sistema/admin',
+            component: CascaSistema,
+            children: [
+              { path: '', children: [] },
+              { path: 'contas', children: [] },
+            ],
+          },
+        ]),
+        provideProvedorAuthFalso(),
+      ],
+    });
+    TestBed.inject(ProvedorAuthFalso).emitir(ADMIN_PROVEDOR);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/sistema/admin/contas');
+    harness.detectChanges();
+    const el = harness.fixture.nativeElement as HTMLElement;
+
+    const atuais = [...el.querySelectorAll('nav a[aria-current="page"]')];
+    expect(atuais.map((a) => a.getAttribute('href'))).toEqual(['/sistema/admin/contas']);
+    expect(el.querySelector('nav a[href="/sistema/admin"]')?.hasAttribute('aria-current')).toBe(
+      false,
+    );
+  });
+
+  it('esconde o menu enquanto houver um item só (empresa)', async () => {
+    const { el } = await abrir(EMPRESA_A_PROVEDOR);
+
+    expect(el.querySelector('nav')).toBeNull();
+  });
+
+  it('a marca leva ao site institucional com rótulo acessível', async () => {
+    const { el } = await abrir(ADMIN_PROVEDOR);
+    const marca = el.querySelector('header a[href="/"]');
+
+    expect(marca?.getAttribute('aria-label')).toBe('Voir arteterapia, voltar ao site');
+  });
+});

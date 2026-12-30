@@ -114,9 +114,8 @@ function mensagemDeErro(erro: unknown): string {
             </p>
             <p id="link-senha-validade" class="mt-2 text-sm font-bold text-tinta">
               Vale por {{ atual.validadeLinkHoras }}
-              {{ atual.validadeLinkHoras === 1 ? 'hora' : 'horas' }}{{
-                atual.linkUsoUnico ? ' e só pode ser usado uma vez.' : '.'
-              }}
+              {{ atual.validadeLinkHoras === 1 ? 'hora' : 'horas'
+              }}{{ atual.linkUsoUnico ? ' e só pode ser usado uma vez.' : '.' }}
               Não compartilhe em grupos.
             </p>
             <label for="link-senha" class="sr-only">Link de definição de senha</label>
@@ -190,7 +189,9 @@ function mensagemDeErro(erro: unknown): string {
                               (conta.ativa ? 'Desativar ' : 'Reativar ') + conta.email
                             "
                             [disabled]="ocupado()"
-                            (click)="conta.ativa ? pedirDesativacao(conta, $event) : alternar(conta)"
+                            (click)="
+                              conta.ativa ? pedirDesativacao(conta, $event) : alternar(conta)
+                            "
                           >
                             {{ conta.ativa ? 'Desativar' : 'Reativar' }}
                           </button>
@@ -232,7 +233,12 @@ function mensagemDeErro(erro: unknown): string {
             A pessoa perde o acesso agora. Pode reativar depois.
           </p>
           <div class="mt-6 flex flex-wrap justify-between gap-3">
-            <button type="button" class="botao-contorno" appFocoInicial (click)="fecharConfirmacao()">
+            <button
+              type="button"
+              class="botao-contorno"
+              appFocoInicial
+              (click)="fecharConfirmacao()"
+            >
               Cancelar
             </button>
             <button type="button" class="btn btn-primario" (click)="confirmarDesativacao()">
