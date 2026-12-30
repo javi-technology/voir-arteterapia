@@ -30,8 +30,8 @@ import { AvisoCarga, SeloStatus } from './ui';
       <p role="status" class="sr-only">{{ aviso() }}</p>
 
       @if (projeto(); as p) {
-        <div class="mt-2 flex flex-wrap items-center gap-3">
-          <span class="rotulo mt-4 text-verde-texto">Projeto</span>
+        <span class="rotulo mt-4 text-verde-texto">Projeto</span>
+        <div class="flex flex-wrap items-center gap-3">
           <h1 class="titulo-secao m-0 text-tinta">{{ p.nome }}</h1>
           <app-selo-status
             [ativo]="p.status === 'ativo'"

@@ -1,0 +1,186 @@
+import type { Page, Route } from '@playwright/test';
+
+/**
+ * `api` falsa em memória para os e2e do sistema (issue #3): responde às rotas de empresas e
+ * projetos como a função `api`, isolando por papel a partir do cabeçalho Authorization.
+ * O backend real tem os próprios testes (supertest); aqui o foco é a tela no navegador.
+ */
+interface Empresa {
+  id: string;
+  nomeFantasia: string;
+  razaoSocial: string;
+  cnpj: string | null;
+  contatoNome: string;
+  contatoEmail: string;
+  ativa: boolean;
+  criadaEm: string;
+}
+interface Projeto {
+  id: string;
+  empresaId: string;
+  nome: string;
+  inicioColeta: string;
+  fimColeta: string;
+  status: 'ativo' | 'encerrado';
+  criadoEm: string;
+}
+
+export interface EstadoApiFalsa {
+  empresas: Empresa[];
+  projetos: Projeto[];
+}
+
+export function estadoInicial(): EstadoApiFalsa {
+  const base = { cnpj: null, ativa: true, criadaEm: '2027-01-10T12:00:00.000Z' };
+  return {
+    empresas: [
+      {
+        ...base,
+        id: 'emp-a',
+        nomeFantasia: 'Ateliê Horizonte',
+        razaoSocial: 'Horizonte Serviços Ltda',
+        cnpj: '11222333000181',
+        contatoNome: 'Ana Lima',
+        contatoEmail: 'ana@horizonte.test',
+      },
+      {
+        ...base,
+        id: 'emp-b',
+        nomeFantasia: 'Clínica Bem Viver',
+        razaoSocial: 'Bem Viver Saúde S.A.',
+        contatoNome: 'Bruno Reis',
+        contatoEmail: 'bruno@bemviver.test',
+      },
+      {
+        ...base,
+        id: 'emp-c',
+        nomeFantasia: 'Cooperativa Raiz',
+        razaoSocial: 'Cooperativa Raiz de Trabalho',
+        contatoNome: 'Carla Dias',
+        contatoEmail: 'carla@raiz.test',
+        ativa: false,
+      },
+    ],
+    projetos: [
+      {
+        id: 'p-1',
+        empresaId: 'emp-a',
+        nome: 'Clima e bem-estar 2027',
+        inicioColeta: '2027-03-01',
+        fimColeta: '2027-03-31',
+        status: 'ativo',
+        criadoEm: '2027-01-12T12:00:00.000Z',
+      },
+      {
+        id: 'p-2',
+        empresaId: 'emp-a',
+        nome: 'Diagnóstico inicial 2026',
+        inicioColeta: '2026-09-01',
+        fimColeta: '2026-09-20',
+        status: 'encerrado',
+        criadoEm: '2026-08-20T12:00:00.000Z',
+      },
+      {
+        id: 'p-3',
+        empresaId: 'emp-b',
+        nome: 'Projeto da Bem Viver',
+        inicioColeta: '2027-04-01',
+        fimColeta: '2027-04-30',
+        status: 'ativo',
+        criadoEm: '2027-01-15T12:00:00.000Z',
+      },
+    ],
+  };
+}
+
+/** Lê papel e empresa do ID token (JWT do emulador, sem verificar assinatura: só teste). */
+function claims(route: Route): { papel?: string; empresaId?: string } {
+  const token = /^Bearer (.+)$/.exec(route.request().headers()['authorization'] ?? '')?.[1];
+  const meio = token?.split('.')[1];
+  if (!meio) return {};
+  return JSON.parse(Buffer.from(meio, 'base64url').toString('utf8')) as {
+    papel?: string;
+    empresaId?: string;
+  };
+}
+
+export async function instalarApiFalsa(
+  page: Page,
+  estado = estadoInicial(),
+): Promise<EstadoApiFalsa> {
+  let seq = 100;
+  await page.route('**/api/**', async (route) => {
+    const req = route.request();
+    const caminho = new URL(req.url()).pathname;
+    const metodo = req.method();
+    const corpo = (req.postDataJSON() ?? {}) as Record<string, unknown>;
+    const { papel, empresaId } = claims(route);
+    const json = (status: number, body: unknown) =>
+      route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (!papel) return json(401, { erro: 'nao_autenticado' });
+
+    const adm = /^\/api\/admin\/empresas(?:\/([^/]+))?(?:\/projetos(?:\/([^/]+))?)?$/.exec(caminho);
+    if (adm) {
+      if (papel !== 'admin') return json(403, { erro: 'sem_permissao' });
+      const [, eId, pId] = adm;
+      const temProjetos = caminho.includes('/projetos');
+      if (!eId) {
+        if (metodo === 'GET') return json(200, { empresas: estado.empresas });
+        const nova = {
+          ...(corpo as unknown as Empresa),
+          id: `emp-${String(seq++)}`,
+          cnpj:
+            typeof corpo['cnpj'] === 'string' && corpo['cnpj']
+              ? corpo['cnpj'].replace(/\D/g, '')
+              : null,
+          ativa: true,
+          criadaEm: new Date().toISOString(),
+        };
+        estado.empresas.push(nova);
+        return json(201, { empresa: nova });
+      }
+      const empresa = estado.empresas.find((e) => e.id === eId);
+      if (!empresa) return json(404, { erro: 'nao_encontrado' });
+      if (!temProjetos) {
+        if (metodo === 'PATCH') Object.assign(empresa, corpo);
+        return json(200, { empresa });
+      }
+      if (!pId) {
+        if (metodo === 'GET') {
+          return json(200, { projetos: estado.projetos.filter((p) => p.empresaId === eId) });
+        }
+        if (!empresa.ativa) return json(409, { erro: 'empresa_inativa' });
+        const novo: Projeto = {
+          ...(corpo as unknown as Projeto),
+          id: `p-${String(seq++)}`,
+          empresaId: eId,
+          status: 'ativo',
+          criadoEm: new Date().toISOString(),
+        };
+        estado.projetos.push(novo);
+        return json(201, { projeto: novo });
+      }
+      const projeto = estado.projetos.find((p) => p.id === pId && p.empresaId === eId);
+      if (!projeto) return json(404, { erro: 'nao_encontrado' });
+      if (metodo === 'PATCH') Object.assign(projeto, corpo);
+      return json(200, { projeto });
+    }
+
+    const emp = /^\/api\/empresa(?:\/projetos(?:\/([^/]+))?)?$/.exec(caminho);
+    if (emp) {
+      if (papel !== 'empresa' || !empresaId) return json(403, { erro: 'sem_permissao' });
+      if (caminho === '/api/empresa') {
+        return json(200, { empresa: estado.empresas.find((e) => e.id === empresaId) });
+      }
+      const [, pId] = emp;
+      const meus = estado.projetos.filter((p) => p.empresaId === empresaId);
+      if (!pId) return json(200, { projetos: meus });
+      const projeto = meus.find((p) => p.id === pId);
+      return projeto ? json(200, { projeto }) : json(404, { erro: 'nao_encontrado' });
+    }
+
+    if (caminho === '/api/admin/contas') return json(200, { contas: [] });
+    return json(404, { ok: false, error: 'not_found' });
+  });
+  return estado;
+}

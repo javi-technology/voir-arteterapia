@@ -10,8 +10,8 @@ import { AvisoCarga, SeloStatus } from './ui';
   imports: [RouterLink, SeloStatus, AvisoCarga],
   template: `
     <div>
+      <span class="rotulo text-verde-texto">Equipe Voir</span>
       <div class="flex flex-wrap items-end justify-between gap-4">
-        <span class="rotulo mt-4 text-verde-texto">Equipe Voir</span>
         <h1 class="titulo-secao m-0 text-tinta">Empresas clientes</h1>
         <a class="btn btn-primario" routerLink="/sistema/admin/empresas/nova">Cadastrar empresa</a>
       </div>

@@ -31,8 +31,8 @@ import { AvisoCarga, SeloStatus } from './ui';
       <p role="status" class="sr-only">{{ aviso() }}</p>
 
       @if (empresa(); as e) {
-        <div class="mt-2 flex flex-wrap items-center gap-3">
-          <span class="rotulo mt-4 text-verde-texto">Empresa cliente</span>
+        <span class="rotulo mt-4 text-verde-texto">Empresa cliente</span>
+        <div class="flex flex-wrap items-center gap-3">
           <h1 class="titulo-secao m-0 text-tinta">{{ e.nomeFantasia }}</h1>
           <app-selo-status [ativo]="e.ativa" />
         </div>
