@@ -5,7 +5,7 @@
 @layer base {
   /* Anel de foco visível em todo elemento focável. */
   :focus-visible {
-    outline: 3px solid var(--color-indigo-800);
+    outline: 3px solid currentColor;
     outline-offset: 3px;
   }
 }
