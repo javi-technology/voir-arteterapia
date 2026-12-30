@@ -44,6 +44,15 @@ const CORPO = 10;
 
 const LOGO = { largura: 328.93, altura: 296.28 };
 
+/**
+ * Sobretítulo "Relatório COPSOQ II" sobre o verde da capa. Creme sobre verde-profundo dá 8,0:1
+ * (o caramelo anterior dava 3,55:1, abaixo do AA de 4,5:1 para texto pequeno).
+ */
+export const CORES_SOBRETITULO = { texto: COR.creme, fundo: COR.verdeProfundo } as const;
+
+/** Tamanho máximo de cada parte do nome do arquivo (empresa e projeto), em caracteres ASCII. */
+const MAXIMO_SLUG = 60;
+
 type Documento = PDFKit.PDFDocument;
 type Estrutura = PDFKit.PDFStructureElement;
 
@@ -64,6 +73,14 @@ export function gerarPdfRelatorio(relatorio: RelatorioDoProjeto): Promise<Buffer
     return Promise.reject(new Error('Relatório bloqueado: abaixo do limiar de respondentes'));
   }
 
+  try {
+    return desenharPdf(relatorio, resultado);
+  } catch (erro) {
+    return Promise.reject(erro instanceof Error ? erro : new Error(String(erro)));
+  }
+}
+
+function desenharPdf(relatorio: RelatorioDoProjeto, resultado: RelatorioLiberado): Promise<Buffer> {
   const doc = new PDFDocument({
     size: 'A4',
     margin: MARGEM,
@@ -88,27 +105,34 @@ export function gerarPdfRelatorio(relatorio: RelatorioDoProjeto): Promise<Buffer
     doc.on('error', reject);
   });
 
-  registrarFontes(doc);
-  const raiz = doc.struct('Document');
-  doc.addStructure(raiz);
-  const ctx: Contexto = { doc, raiz, relatorio, logo: carregarLogo() };
+  try {
+    registrarFontes(doc);
+    const raiz = doc.struct('Document');
+    doc.addStructure(raiz);
+    const ctx: Contexto = { doc, raiz, relatorio, logo: carregarLogo() };
 
-  let y = desenharCapa(ctx, resultado);
-  y = desenharTituloSecao(ctx, 'Resultados por dimensão', y);
-  y = desenharLegenda(ctx, y);
-  y = desenharEixo(ctx, y);
-  for (const dimensao of resultado.dimensoes) {
-    if (y + ALTURA_LINHA > LIMITE_CONTEUDO) {
-      y = desenharEixo(ctx, novaPagina(ctx, 'Resultados por dimensão (continuação)'));
+    let y = desenharCapa(ctx, resultado);
+    y = desenharTituloSecao(ctx, 'Resultados por dimensão', y);
+    y = desenharLegenda(ctx, y);
+    y = desenharEixo(ctx, y);
+    for (const dimensao of resultado.dimensoes) {
+      if (y + ALTURA_LINHA > LIMITE_CONTEUDO) {
+        y = desenharEixo(ctx, novaPagina(ctx, 'Resultados por dimensão (continuação)'));
+      }
+      desenharDimensao(ctx, dimensao, y);
+      y += ALTURA_LINHA;
     }
-    desenharDimensao(ctx, dimensao, y);
-    y += ALTURA_LINHA;
-  }
-  desenharComoLer(ctx, y + 18);
+    desenharComoLer(ctx, y + 18);
 
-  raiz.end();
-  desenharRodapes(doc);
-  doc.end();
+    raiz.end();
+    desenharRodapes(doc);
+    doc.end();
+  } catch (erro) {
+    // Descarta o documento pela metade: nada de stream aberto nem resposta pendurada.
+    doc.removeAllListeners('data');
+    doc.destroy();
+    throw erro;
+  }
   return pronto;
 }
 
@@ -125,6 +149,11 @@ function slug(texto: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+/** Slug limitado a MAXIMO_SLUG caracteres, sem hífen no fim (nome total abaixo de 255 bytes). */
+function slugCurto(texto: string): string {
+  return slug(texto).slice(0, MAXIMO_SLUG).replace(/-+$/, '');
+}
+
 /**
  * Nome do arquivo: relatorio-copsoq-<empresa>-<projeto>-<data>.pdf, só [a-z0-9-] (seguro para o
  * Content-Disposition, sem aspas, barras ou quebras de linha). Data do dia em America/Sao_Paulo.
@@ -136,7 +165,11 @@ export function nomeArquivoPdf(relatorio: RelatorioDoProjeto): string {
     month: '2-digit',
     day: '2-digit',
   }).format(new Date(relatorio.geradoEm));
-  const partes = [slug(relatorio.empresa.nomeFantasia), slug(relatorio.projeto.nome), dia];
+  const partes = [
+    slugCurto(relatorio.empresa.nomeFantasia),
+    slugCurto(relatorio.projeto.nome),
+    dia,
+  ];
   return `relatorio-copsoq-${partes.filter(Boolean).join('-')}.pdf`;
 }
 
@@ -148,9 +181,16 @@ function registrarFontes(doc: Documento): void {
   doc.registerFont('negrito', fonte(700));
 }
 
+let logoMemorizado: string[] | undefined;
+
+/** Caminhos do SVG oficial, lidos uma vez por instância da função. */
 function carregarLogo(): string[] {
-  const svg = readFileSync(caminhoAtivo('marca/logo-voir.svg'), 'utf8');
-  return [...svg.matchAll(/<path[^>]*\sd="([^"]+)"/g)].map((achado) => achado[1] ?? '');
+  logoMemorizado ??= [
+    ...readFileSync(caminhoAtivo('marca/logo-voir.svg'), 'utf8').matchAll(
+      /<path[^>]*\sd="([^"]+)"/g,
+    ),
+  ].map((achado) => achado[1] ?? '');
+  return logoMemorizado;
 }
 
 /** Conteúdo decorativo (faixas, barras, linhas, logo): fora da árvore de leitura. */
@@ -230,7 +270,7 @@ function desenharCapa(ctx: Contexto, resultado: RelatorioLiberado): number {
     doc
       .font('negrito')
       .fontSize(CORPO)
-      .fillColor(COR.caramelo)
+      .fillColor(CORES_SOBRETITULO.texto)
       .text('Relatório COPSOQ II', MARGEM, 48, {
         width: LARGURA_UTIL,
         align: 'right',
@@ -252,7 +292,8 @@ function desenharCapa(ctx: Contexto, resultado: RelatorioLiberado): number {
       .fillColor(COR.creme)
       .text(relatorio.empresa.nomeFantasia, MARGEM, 136, {
         width: LARGURA_UTIL,
-        lineBreak: false,
+        height: 16,
+        ellipsis: true,
       });
   });
 
@@ -386,7 +427,7 @@ function novaPagina(ctx: Contexto, titulo: string): number {
     doc
       .font('negrito')
       .fontSize(CORPO)
-      .fillColor(COR.caramelo)
+      .fillColor(CORES_SOBRETITULO.texto)
       .text('Relatório COPSOQ II', MARGEM, 23, {
         width: LARGURA_UTIL,
         align: 'right',

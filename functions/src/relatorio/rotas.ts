@@ -48,7 +48,7 @@ export async function montarRelatorio(
   );
   // Decidido pelo Vinicius: para a empresa, nada de resultado parcial durante a coleta.
   const resultado: ResultadoRelatorio =
-    leitor === 'empresa' && situacao !== 'encerrado' && calculado.status === 'liberado'
+    leitor === 'empresa' && situacao !== 'encerrado'
       ? {
           status: 'bloqueado',
           motivo: 'coleta_em_andamento',
@@ -66,9 +66,13 @@ export async function montarRelatorio(
   };
 }
 
-/** Respostas autenticadas do relatório nunca vão para cache (nem as de erro). */
+/**
+ * Respostas autenticadas do relatório nunca vão para cache (nem as de erro) e não passam por
+ * MIME sniffing (JSON, erro e PDF).
+ */
 function semCache(_req: Request, res: Response, next: NextFunction): void {
   res.set('Cache-Control', 'private, no-store');
+  res.set('X-Content-Type-Options', 'nosniff');
   next();
 }
 
