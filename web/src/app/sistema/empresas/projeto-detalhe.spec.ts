@@ -82,7 +82,7 @@ describe('ProjetoDetalhe (admin)', () => {
     http.expectNone(URL_ADMIN);
     const grupo = el.querySelector('[role="group"]');
     expect(nomeDoGrupo(grupo)).toBe(
-      'Encerrar Clima 2027? A coleta deixa de aceitar respostas. Você pode reabrir depois.',
+      'Encerrar Clima 2027? A coleta também é encerrada: ninguém mais responde. Você pode reabrir depois.',
     );
     expect(document.activeElement).toBe(porTexto(el, 'button', 'Cancelar'));
   });

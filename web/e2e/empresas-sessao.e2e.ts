@@ -138,7 +138,7 @@ for (const largura of [1440, 360]) {
 
       await page.getByRole('button', { name: 'Encerrar projeto' }).click();
       const grupo = page.getByRole('group', { name: /^Encerrar Clima e bem-estar 2027\?/ });
-      await expect(grupo).toContainText('A coleta deixa de aceitar respostas.');
+      await expect(grupo).toContainText('A coleta também é encerrada: ninguém mais responde.');
       await expect(page.getByRole('button', { name: 'Cancelar' })).toBeFocused();
       await print(page, '04b-admin-projeto-ativo-confirmar-encerrar');
 
