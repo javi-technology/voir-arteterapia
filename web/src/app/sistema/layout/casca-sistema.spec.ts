@@ -120,3 +120,22 @@ describe('CascaSistema: navegação e marca', () => {
     expect(marca?.getAttribute('aria-label')).toBe('Voir arteterapia, voltar ao site');
   });
 });
+
+describe('CascaSistema sem sessão', () => {
+  it('não mostra Sair nem identificação quando ninguém está conectado', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'sistema/area', component: CascaSistema, children: [] }]),
+        provideProvedorAuthFalso(),
+      ],
+    });
+    TestBed.inject(ProvedorAuthFalso).emitir(null);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/sistema/area', CascaSistema);
+    harness.detectChanges();
+    const el = harness.routeNativeElement as HTMLElement;
+
+    expect([...el.querySelectorAll('button')].map((b) => texto(b))).not.toContain('Sair');
+    expect(texto(el.querySelector('header'))).not.toContain('Sem acesso');
+  });
+});

@@ -133,7 +133,7 @@ function mensagemDeErro(erro: unknown): string {
               />
               <button type="button" class="botao-contorno" (click)="copiar()">Copiar link</button>
             </div>
-            <p role="status" class="mt-2 min-h-6 text-sm font-bold text-verde-texto">
+            <p role="status" class="mt-2 min-h-5 text-sm text-verde-texto">
               {{ copiado() }}
             </p>
           </section>
@@ -238,13 +238,18 @@ function mensagemDeErro(erro: unknown): string {
           <div class="mt-6 flex flex-wrap justify-between gap-3">
             <button
               type="button"
-              class="botao-contorno"
+              class="botao-contorno focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-vinho"
               appFocoInicial
               (click)="fecharConfirmacao()"
             >
               Cancelar
             </button>
-            <button type="button" class="btn btn-primario" (click)="confirmarDesativacao()">
+            <button
+              type="button"
+              class="btn btn-primario"
+              [disabled]="ocupado()"
+              (click)="confirmarDesativacao()"
+            >
               Desativar
             </button>
           </div>
@@ -397,6 +402,7 @@ export class ContasEmpresa {
   }
 
   private async executar(acao: () => Promise<void>): Promise<void> {
+    if (this.ocupado()) return;
     this.erro.set('');
     this.ocupado.set(true);
     try {

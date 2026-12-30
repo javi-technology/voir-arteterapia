@@ -15,7 +15,12 @@ function usuarioSdk(uid: string, pendentes: Pendente[]) {
     email: `${uid}@x.test`,
     getIdTokenResult: () =>
       new Promise<{ claims: Record<string, unknown> }>((resolver, rejeitar) => {
-        pendentes.push({ resolver: (claims) => resolver({ claims }), rejeitar });
+        pendentes.push({
+          resolver: (claims) => {
+            resolver({ claims });
+          },
+          rejeitar,
+        });
       }),
   };
 }

@@ -47,23 +47,25 @@ const MENUS: Record<'admin' | 'empresa', ItemMenu[]> = {
               }
             </nav>
           }
-          <div class="flex items-center gap-3">
-            <p class="hidden text-right text-sm leading-tight tablet:block">
-              <span class="block font-bold">{{ papel() }}</span>
-              <span class="block break-all opacity-90">{{ auth.usuario()?.email }}</span>
+          @if (auth.usuario()) {
+            <div class="flex items-center gap-3">
+              <p class="hidden text-right text-sm leading-tight tablet:block">
+                <span class="block font-bold">{{ papel() }}</span>
+                <span class="block break-all opacity-90">{{ auth.usuario()?.email }}</span>
+              </p>
+              <button
+                type="button"
+                class="inline-flex min-h-11 items-center rounded-full border-2 border-creme-claro/70 px-4 font-bold text-creme-claro hover:bg-creme-claro hover:text-verde-profundo"
+                (click)="sair()"
+              >
+                Sair
+              </button>
+            </div>
+            <p class="w-full text-sm tablet:hidden">
+              <span class="font-bold">{{ papel() }}</span> ·
+              <span class="break-all">{{ auth.usuario()?.email }}</span>
             </p>
-            <button
-              type="button"
-              class="inline-flex min-h-11 items-center rounded-full border-2 border-creme-claro/70 px-4 font-bold text-creme-claro hover:bg-creme-claro hover:text-verde-profundo"
-              (click)="sair()"
-            >
-              Sair
-            </button>
-          </div>
-          <p class="w-full text-sm tablet:hidden">
-            <span class="font-bold">{{ papel() }}</span> ·
-            <span class="break-all">{{ auth.usuario()?.email }}</span>
-          </p>
+          }
         </div>
       </header>
       <main id="principal" tabindex="-1" class="conteiner flex-1 py-8 tablet:py-12">
