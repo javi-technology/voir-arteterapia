@@ -219,6 +219,12 @@ describe('contraste WCAG AA das combinações usadas', () => {
   });
 });
 
+describe('issue 14: transição', () => {
+  it('não define mais a borda ondulada (@utility onda)', () => {
+    expect(cssSemComentarios).not.toMatch(/@utility\s+onda\b/);
+  });
+});
+
 describe('acessibilidade nos estilos globais', () => {
   it('mostra anel de foco visível com cor de token', () => {
     expect(foraDoTheme).toMatch(/:focus-visible\s*\{[^}]*outline:[^;]*var\(--color-[a-z-]+\)/);
