@@ -14,6 +14,51 @@
  * @font-face { font-family: 'Avenir'; src: url('/fontes/avenir-light-italic.woff2') format('woff2'); font-weight: 300; font-style: italic; font-display: swap; }
  */
 
+/*
+ * Nunito Sans (SIL Open Font License 1.1, licença em web/public/fontes/nunito-sans/OFL.txt):
+ * fallback hospedado localmente até sair a licença web da Avenir. Arquivos do subconjunto latino
+ * do pacote @fontsource/nunito-sans 6.0.1, só nos pesos usados no site.
+ */
+@font-face {
+  font-family: 'Nunito Sans';
+  src: url('/fontes/nunito-sans/nunito-sans-latin-300-normal.woff2') format('woff2');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Nunito Sans';
+  src: url('/fontes/nunito-sans/nunito-sans-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Nunito Sans';
+  src: url('/fontes/nunito-sans/nunito-sans-latin-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Nunito Sans';
+  src: url('/fontes/nunito-sans/nunito-sans-latin-800-normal.woff2') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Nunito Sans';
+  src: url('/fontes/nunito-sans/nunito-sans-latin-300-italic.woff2') format('woff2');
+  font-weight: 300;
+  font-style: italic;
+  font-display: swap;
+}
+
 /* Tokens de design: o único lugar com cores, fonte, raios e quebras do site. */
 /* static: emite todas as variáveis, pois o canvas da galeria lê os tokens em runtime. */
 @theme static {
@@ -40,7 +85,7 @@
   --color-veu: #e4dad2; /* capa da revelação da galeria */
   --color-veu-escuro: #d9cec4;
 
-  --font-sans: 'Avenir', 'Avenir Next', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Avenir', 'Nunito Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
   --text-base: 1.0625rem;
   --text-base--line-height: 1.55;
