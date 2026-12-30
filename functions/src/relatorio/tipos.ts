@@ -74,3 +74,20 @@ export interface RelatorioLiberado {
 }
 
 export type ResultadoRelatorio = RelatorioBloqueado | RelatorioLiberado;
+
+/** Relatório de um projeto como sai da `api` (JSON da tela e base do PDF). */
+export interface RelatorioDoProjeto {
+  readonly empresa: { readonly id: string; readonly nomeFantasia: string };
+  readonly projeto: {
+    readonly id: string;
+    readonly nome: string;
+    readonly inicioColeta: string;
+    readonly fimColeta: string;
+    readonly status: 'ativo' | 'encerrado';
+  };
+  readonly questionario: { readonly id: string; readonly versao: string };
+  readonly configuracao: ConfiguracaoRelatorio;
+  /** ISO 8601. */
+  readonly geradoEm: string;
+  readonly resultado: ResultadoRelatorio;
+}
