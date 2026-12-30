@@ -51,7 +51,9 @@ export function texto(el: Element | null | undefined): string {
 }
 
 export function porTexto(el: ParentNode, seletor: string, t: string): HTMLElement {
-  const achado = [...el.querySelectorAll<HTMLElement>(seletor)].find((e) => texto(e) === t);
+  const achado = [...el.querySelectorAll<HTMLElement>(seletor)].find(
+    (e) => texto(e) === t || e.getAttribute('aria-label') === t,
+  );
   if (!achado) throw new Error(`não achei ${seletor} com o texto "${t}"`);
   return achado;
 }

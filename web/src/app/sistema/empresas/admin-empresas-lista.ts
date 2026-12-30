@@ -37,8 +37,8 @@ import { AvisoCarga, SeloStatus } from './ui';
                   <a
                     class="text-xl font-bold text-verde-texto underline underline-offset-4"
                     [routerLink]="['/sistema/admin/empresas', e.id]"
-                    >{{ e.nomeFantasia
-                    }}<span class="sr-only">, {{ e.ativa ? 'ativa' : 'encerrada' }}</span></a
+                    [attr.aria-label]="e.nomeFantasia + (e.ativa ? ', ativa' : ', encerrada')"
+                    >{{ e.nomeFantasia }}</a
                   >
                   <app-selo-status [ativo]="e.ativa" />
                   <p class="m-0 text-suave">{{ e.razaoSocial }}</p>

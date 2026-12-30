@@ -18,7 +18,8 @@ import { SeloSituacao } from './ui';
             <a
               class="text-lg font-bold text-verde-texto underline underline-offset-4"
               [routerLink]="[base(), p.id]"
-              >{{ p.nome }}<span class="sr-only">, {{ situacaoMinuscula(p) }}</span></a
+              [attr.aria-label]="p.nome + ', ' + situacaoMinuscula(p)"
+              >{{ p.nome }}</a
             >
             <app-selo-situacao [situacao]="p.situacao" />
             <p class="m-0 text-sm text-suave">
