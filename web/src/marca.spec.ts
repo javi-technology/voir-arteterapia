@@ -49,6 +49,8 @@ describe('ativos da marca (SVG oficiais)', () => {
     const png = ler('figuras-referencia.png');
 
     expect(png.subarray(1, 4).toString('latin1')).toBe('PNG');
+    // Saída de scripts/extrair-figuras.mjs (reproduzível byte a byte a partir da referência).
+    expect(sha256(png)).toBe('f22191f5e4dc2ff0bdb3e49bb637cfb6ff3ba4c897dd899671a6270a6b15478c');
     expect(dimensoesPng(png)).toEqual({ largura: 463, altura: 446 });
     expect(png[25]).toBe(6); // tipo de cor RGBA: o fundo branco virou transparente
     expect(existsSync(join(pastaMarca, 'figuras-placeholder.svg'))).toBe(false);

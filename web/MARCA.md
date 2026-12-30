@@ -5,17 +5,20 @@ altura, viewBox nem geometria**. O encaixe é feito só com escala uniforme via 
 largura e a altura fica `auto`, ou `object-fit: contain`). Nada de `preserveAspectRatio="none"`,
 escala não uniforme, `border-radius`, `clip-path`, `mask` ou `overflow` que corte a forma.
 
-| Arquivo                   | Origem                                                                                                                                                        | Uso                                                                                                                                     |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `logo-voir.svg`           | Cópia byte a byte de `logo-voir.svg` enviado pelo Vinicius (sha256 `bf44682e…c5e0`, viewBox `0 0 328.93 296.28`, creme `#eee5dd`). Sem recorte nem conversão. | Espiral da marca: logo do cabeçalho e do rodapé (com o texto HTML "Voir arteterapia"), herói, rodapé e cartão "Atendimento individual". |
-| `figuras-placeholder.svg` | PLACEHOLDER (viewBox `0 0 200 200`). O SVG oficial das figuras com olhos ainda não foi enviado.                                                               | Figuras do herói e do cartão "Para pessoas".                                                                                            |
+| Arquivo                  | Origem                                                                                                                                                                                                                                                                                                                                                                                           | Uso                                                                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `logo-voir.svg`          | Cópia byte a byte de `logo-voir.svg` enviado pelo Vinicius (sha256 `bf44682e…c5e0`, viewBox `0 0 328.93 296.28`, creme `#eee5dd`). Sem recorte nem conversão.                                                                                                                                                                                                                                    | Espiral da marca: logo do cabeçalho e do rodapé (com o texto HTML "Voir arteterapia"), herói, rodapé e cartão "Atendimento individual". |
+| `figuras-referencia.png` | Recorte exato (463 x 446, sem redimensionar) do PNG de referência `correcao-frontend-referencia-figuras-e-logo.png` (x 1703, y 747), com só o branco do fundo ligado às bordas tornado transparente. Gerado por `node scripts/extrair-figuras.mjs <referencia.png> web/public/marca/figuras-referencia.png`. **Não é o SVG oficial** (pendente; decisão do Vinicius de usar o PNG por enquanto). | Figuras do herói e do cartão "Para pessoas".                                                                                            |
 
 - `identidade-visual-voir.svg` (espiral + texto em paths de fonte serifada + fundo branco opaco)
   **não** é usado: não bate com o print de referência (texto em Avenir) e poria uma caixa branca
   no cabeçalho verde.
-- Para trocar as figuras pelo oficial: substitua `figuras-placeholder.svg` (ou aponte o `src` em
-  `src/app/site/figuras.ts` para o novo arquivo) e ajuste `width`/`height` da `<img>` para a
-  proporção do viewBox oficial. Os testes `src/marca.spec.ts` e `e2e/marca.e2e.ts` conferem a
+- Para trocar as figuras pelo SVG oficial: adicione o arquivo, aponte o `src` em
+  `src/app/site/figuras.ts` para ele e ajuste `width`/`height` da `<img>` para a proporção do
+  viewBox oficial. O recorte tem 463 px de largura; o maior uso exibe 150 px (3x, suficiente
+  para telas retina).
+- Logo em preto: permitida pelo Vinicius só em fundo claro. Hoje a logo aparece só no cabeçalho e
+  no rodapé, ambos em fundo verde escuro, então a variante preta não existe. Os testes `src/marca.spec.ts` e `e2e/marca.e2e.ts` conferem a
   proporção.
 - A cor não é trocada (nada de recolorir por CSS). A opacidade de 16% da espiral decorativa do
   herói e do rodapé não muda forma, proporção nem arquivo.

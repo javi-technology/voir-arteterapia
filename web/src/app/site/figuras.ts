@@ -1,18 +1,19 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 
 /**
- * Quatro figuras com olhos, decorativas. PLACEHOLDER até chegar o SVG oficial: para trocar,
- * substitua public/marca/figuras-placeholder.svg (viewBox quadrado) e ajuste width/height abaixo
- * se a proporção do oficial for outra. Encaixe só por escala uniforme, sem corte.
+ * Quatro figuras com olhos, decorativas. Por enquanto, recorte do PNG de referência do Vinicius
+ * (public/marca/figuras-referencia.png, 463 x 446, gerado por scripts/extrair-figuras.mjs); o SVG
+ * oficial está pendente. Para trocar: substitua o arquivo e ajuste width/height abaixo para a
+ * proporção do novo. Encaixe só por escala uniforme (largura definida, altura auto), sem corte.
  */
 @Component({
   selector: 'app-figuras',
   template: `<img
     class="block h-auto w-full"
-    src="/marca/figuras-placeholder.svg"
+    src="/marca/figuras-referencia.png"
     alt=""
-    width="200"
-    height="200"
+    width="463"
+    height="446"
   />`,
   host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
