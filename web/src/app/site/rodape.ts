@@ -10,7 +10,7 @@ import { PlaceholderTag } from './placeholder-tag';
   template: `
     <footer id="contato" class="escuro relative overflow-hidden bg-verde-profundo text-creme-claro">
       <span class="onda absolute inset-x-0 top-0 -scale-y-100 bg-creme" aria-hidden="true"></span>
-      <app-espiral class="pointer-events-none absolute top-2.5 right-0 w-[180px]" />
+      <app-espiral class="pointer-events-none absolute top-2.5 right-0 w-[180px] opacity-16" />
       <div
         class="conteiner relative grid gap-[18px] pt-11 pb-[26px] tablet:grid-cols-[1.2fr_1fr] tablet:pt-[60px] tablet:pb-[30px]"
       >

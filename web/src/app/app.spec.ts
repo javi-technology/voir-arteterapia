@@ -244,6 +244,21 @@ describe('site institucional: placeholders e imagens', () => {
     });
   });
 
+  it('mantém a espiral decorativa do herói e do rodapé discreta (16%), como no layout aprovado', async () => {
+    const el = await render();
+    const decorativas = [
+      el.querySelector('app-heroi app-espiral'),
+      el.querySelector('app-rodape footer > app-espiral'),
+    ];
+
+    decorativas.forEach((espiral) => {
+      expect(espiral?.className).toMatch(/\bopacity-16\b/);
+    });
+    el.querySelectorAll('app-logo app-espiral, #pessoas app-espiral').forEach((espiral) => {
+      expect(espiral.className).not.toMatch(/\bopacity-/);
+    });
+  });
+
   it('esconde dos leitores de tela as imagens decorativas', async () => {
     const el = await render();
 

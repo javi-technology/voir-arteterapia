@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 
 /**
  * Issue #12: os ativos da marca servidos pelo site são os SVG oficiais, sem alteração.
- * Origem e regras de uso: web/public/marca/LEIA-ME.md.
+ * Origem e regras de uso: web/MARCA.md.
  */
 const pastaMarca = resolve(__dirname, '../public/marca');
 const ler = (arquivo: string) => readFileSync(join(pastaMarca, arquivo));
