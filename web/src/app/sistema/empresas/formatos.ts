@@ -63,7 +63,7 @@ export function mensagemDeErro(erro: unknown): string {
   if (status === 404)
     return 'Não encontrado. O item pode ter sido removido ou o endereço está errado.';
   if (codigo === 'empresa_inativa') {
-    return 'A empresa está encerrada: reative a empresa antes de criar ou reabrir projetos.';
+    return 'A empresa está encerrada e fica só para consulta: reative a empresa antes de alterar os dados ou os projetos dela.';
   }
   if (status === 400) return 'Alguns dados não estão certos. Revise os campos indicados.';
   return 'Algo deu errado do nosso lado. Tente de novo em instantes.';

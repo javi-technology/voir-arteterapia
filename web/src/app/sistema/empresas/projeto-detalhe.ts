@@ -3,18 +3,20 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   type ElementRef,
   inject,
   Injector,
   signal,
   viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Carga } from './carga';
 import { EmpresasApi, type StatusProjeto } from './empresas.api';
 import { dataBR, diaDoInstante, mensagemDeErro, motivoEncerramentoTexto } from './formatos';
 import { ConfirmacaoEncerrar } from './confirmacao-encerrar';
-import { avisoDaNavegacao, tituloDaAba } from './pagina';
+import { aoMudarParametros, avisoDaNavegacao, tituloDaAba } from './pagina';
 import { AvisoCarga, SeloSituacao } from './ui';
 
 /**
@@ -26,7 +28,10 @@ import { AvisoCarga, SeloSituacao } from './ui';
   imports: [RouterLink, SeloSituacao, AvisoCarga, ConfirmacaoEncerrar],
   template: `
     <div class="max-w-4xl">
-      <a class="inline-flex min-h-11 items-center text-verde-texto underline" [routerLink]="voltar">
+      <a
+        class="inline-flex min-h-11 items-center text-verde-texto underline"
+        [routerLink]="voltar()"
+      >
         {{ ehAdmin ? '← Voltar para a empresa' : '← Seus projetos' }}
       </a>
       <p role="status" class="sr-only">{{ aviso() }}</p>
@@ -56,8 +61,9 @@ import { AvisoCarga, SeloSituacao } from './ui';
           @if (ehAdmin) {
             <div class="flex flex-wrap gap-3">
               <a
+                #linkEditar
                 class="btn btn-secundario text-verde-texto"
-                [routerLink]="[voltar, 'projetos', p.id, 'editar']"
+                [routerLink]="[voltar(), 'projetos', p.id, 'editar']"
               >
                 Editar projeto
               </a>
@@ -71,18 +77,24 @@ import { AvisoCarga, SeloSituacao } from './ui';
                 >
                   Reabrir projeto
                 </button>
+              } @else if (p.motivoEncerramento === 'prazo') {
+                <!-- Encerrado por prazo: encerrar à mão não muda nada; o caminho é o período. -->
               } @else if (!confirmando()) {
                 <button
                   #botaoEncerrar
                   type="button"
                   class="btn btn-secundario text-vinho"
+                  [disabled]="alterando()"
                   (click)="confirmando.set(true)"
                 >
                   Encerrar projeto
                 </button>
               }
             </div>
-            @if (p.status === 'ativo' && confirmando()) {
+            @if (p.status === 'ativo' && p.motivoEncerramento === 'prazo') {
+              <p class="m-0 text-suave">Para retomar a coleta, edite o período.</p>
+            }
+            @if (p.status === 'ativo' && p.motivoEncerramento !== 'prazo' && confirmando()) {
               <app-confirmacao-encerrar
                 [pergunta]="
                   'Encerrar ' +
@@ -115,20 +127,20 @@ import { AvisoCarga, SeloSituacao } from './ui';
 export class ProjetoDetalhe {
   private readonly api = inject(EmpresasApi);
   private readonly injector = inject(Injector);
-  private readonly rota = inject(ActivatedRoute).snapshot;
-  protected readonly ehAdmin = this.rota.data['area'] !== 'empresa';
-  private readonly empresaId = this.rota.paramMap.get('empresaId') ?? '';
-  private readonly projetoId = this.rota.paramMap.get('projetoId') ?? '';
-  protected readonly voltar = this.ehAdmin
-    ? `/sistema/admin/empresas/${this.empresaId}`
-    : '/sistema/empresa';
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly ehAdmin = inject(ActivatedRoute).snapshot.data['area'] !== 'empresa';
+  private readonly empresaId = signal('');
+  private readonly projetoId = signal('');
+  protected readonly voltar = computed(() =>
+    this.ehAdmin ? `/sistema/admin/empresas/${this.empresaId()}` : '/sistema/empresa',
+  );
 
   private readonly titulo = tituloDaAba();
   protected readonly carga = new Carga(
     () =>
       this.ehAdmin
-        ? this.api.obterProjeto(this.empresaId, this.projetoId)
-        : this.api.meuProjeto(this.projetoId),
+        ? this.api.obterProjeto(this.empresaId(), this.projetoId())
+        : this.api.meuProjeto(this.projetoId()),
     (p) => {
       this.titulo(p.nome);
     },
@@ -139,6 +151,7 @@ export class ProjetoDetalhe {
   protected readonly erroAcao = signal<string | null>(null);
   private readonly botaoEncerrar = viewChild<ElementRef<HTMLButtonElement>>('botaoEncerrar');
   private readonly botaoReabrir = viewChild<ElementRef<HTMLButtonElement>>('botaoReabrir');
+  private readonly linkEditar = viewChild<ElementRef<HTMLAnchorElement>>('linkEditar');
 
   protected readonly projeto = computed(() => {
     const e = this.carga.estado();
@@ -149,7 +162,14 @@ export class ProjetoDetalhe {
   protected readonly motivo = motivoEncerramentoTexto;
 
   constructor() {
-    this.carga.carregar();
+    aoMudarParametros((params) => {
+      this.empresaId.set(params.get('empresaId') ?? '');
+      this.projetoId.set(params.get('projetoId') ?? '');
+      this.confirmando.set(false);
+      this.alterando.set(false);
+      this.erroAcao.set(null);
+      this.carga.carregar();
+    });
     avisoDaNavegacao(this.aviso);
   }
 
@@ -169,21 +189,38 @@ export class ProjetoDetalhe {
   }
 
   protected definirStatus(status: StatusProjeto): void {
+    if (this.alterando()) return;
     this.alterando.set(true);
     this.erroAcao.set(null);
-    this.api.alterarProjeto(this.empresaId, this.projetoId, { status }).subscribe({
-      next: (projeto) => {
-        this.alterando.set(false);
-        this.confirmando.set(false);
-        this.carga.definir(projeto);
-        this.aviso.set(status === 'ativo' ? 'Projeto reaberto.' : 'Projeto encerrado.');
-        // O botão clicado some: o foco vai para a ação oposta, que toma o lugar dele.
-        this.focarDepois(() => (status === 'ativo' ? this.botaoEncerrar() : this.botaoReabrir()));
-      },
-      error: (erro: unknown) => {
-        this.alterando.set(false);
-        this.erroAcao.set(mensagemDeErro(erro));
-      },
-    });
+    this.api
+      .alterarProjeto(this.empresaId(), this.projetoId(), { status })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (projeto) => {
+          this.alterando.set(false);
+          this.confirmando.set(false);
+          this.carga.definir(projeto);
+          const venceu = status === 'ativo' && projeto.motivoEncerramento === 'prazo';
+          this.aviso.set(
+            venceu
+              ? `Projeto reaberto, mas a coleta terminou em ${dataBR(projeto.fimColeta)}. Para retomar a coleta, edite o período.`
+              : status === 'ativo'
+                ? 'Projeto reaberto.'
+                : 'Projeto encerrado.',
+          );
+          // O botão clicado some: o foco vai para a ação que toma o lugar dele.
+          this.focarDepois(() =>
+            venceu
+              ? this.linkEditar()
+              : status === 'ativo'
+                ? this.botaoEncerrar()
+                : this.botaoReabrir(),
+          );
+        },
+        error: (erro: unknown) => {
+          this.alterando.set(false);
+          this.erroAcao.set(mensagemDeErro(erro));
+        },
+      });
   }
 }

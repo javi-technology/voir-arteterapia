@@ -3,19 +3,21 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   type ElementRef,
   inject,
   Injector,
   signal,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 import { Carga } from './carga';
 import { EmpresasApi, type Empresa } from './empresas.api';
 import { cnpjFormatado, diaDoInstante, mensagemDeErro } from './formatos';
 import { ConfirmacaoEncerrar } from './confirmacao-encerrar';
 import { ListaProjetos } from './lista-projetos';
-import { avisoDaNavegacao, tituloDaAba } from './pagina';
+import { aoMudarParametros, avisoDaNavegacao, tituloDaAba } from './pagina';
 import { AvisoCarga, SeloStatus } from './ui';
 
 /** `/sistema/admin/empresas/:empresaId`: dados, ciclo (encerrar/reativar) e projetos. */
@@ -66,12 +68,15 @@ import { AvisoCarga, SeloStatus } from './ui';
             </dl>
 
             <div class="flex flex-wrap gap-3">
-              <a
-                class="btn btn-secundario text-verde-texto"
-                [routerLink]="['/sistema/admin/empresas', e.id, 'editar']"
-              >
-                Editar dados
-              </a>
+              <!-- Decidido pelo Vinicius: empresa inativa fica só leitura (só pode ser reativada). -->
+              @if (e.ativa) {
+                <a
+                  class="btn btn-secundario text-verde-texto"
+                  [routerLink]="['/sistema/admin/empresas', e.id, 'editar']"
+                >
+                  Editar dados
+                </a>
+              }
               @if (!e.ativa) {
                 <button
                   #botaoReativar
@@ -87,6 +92,7 @@ import { AvisoCarga, SeloStatus } from './ui';
                   #botaoEncerrar
                   type="button"
                   class="btn btn-secundario text-vinho"
+                  [disabled]="alterando()"
                   (click)="confirmando.set(true)"
                 >
                   Encerrar empresa
@@ -124,7 +130,9 @@ import { AvisoCarga, SeloStatus } from './ui';
               }
             </div>
             @if (!e.ativa) {
-              <p class="m-0 text-suave">Reative a empresa para criar ou reabrir projetos.</p>
+              <p class="m-0 text-suave">
+                Reative a empresa para editar os dados ou criar, editar e reabrir projetos.
+              </p>
             }
             @switch (projetos.estado().tipo) {
               @case ('ok') {
@@ -160,16 +168,17 @@ import { AvisoCarga, SeloStatus } from './ui';
 export class AdminEmpresaDetalhe {
   private readonly api = inject(EmpresasApi);
   private readonly injector = inject(Injector);
-  private readonly empresaId = inject(ActivatedRoute).snapshot.paramMap.get('empresaId') ?? '';
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly empresaId = signal('');
 
   private readonly titulo = tituloDaAba();
   protected readonly carga = new Carga(
-    () => this.api.obterEmpresa(this.empresaId),
+    () => this.api.obterEmpresa(this.empresaId()),
     (e) => {
       this.titulo(e.nomeFantasia);
     },
   );
-  protected readonly projetos = new Carga(() => this.api.listarProjetos(this.empresaId));
+  protected readonly projetos = new Carga(() => this.api.listarProjetos(this.empresaId()));
   protected readonly confirmando = signal(false);
   protected readonly alterando = signal(false);
   protected readonly aviso = signal('');
@@ -197,7 +206,13 @@ export class AdminEmpresaDetalhe {
   protected readonly dia = diaDoInstante;
 
   constructor() {
-    this.recarregar();
+    aoMudarParametros((params) => {
+      this.empresaId.set(params.get('empresaId') ?? '');
+      this.confirmando.set(false);
+      this.alterando.set(false);
+      this.erroAcao.set(null);
+      this.recarregar();
+    });
     avisoDaNavegacao(this.aviso);
   }
 
@@ -217,21 +232,25 @@ export class AdminEmpresaDetalhe {
   }
 
   protected definirAtiva(ativa: boolean): void {
+    if (this.alterando()) return;
     this.alterando.set(true);
     this.erroAcao.set(null);
-    this.api.alterarEmpresa(this.empresaId, { ativa }).subscribe({
-      next: (empresa: Empresa) => {
-        this.alterando.set(false);
-        this.confirmando.set(false);
-        this.carga.definir(empresa);
-        this.aviso.set(ativa ? 'Empresa reativada.' : 'Empresa encerrada.');
-        // O botão clicado some: o foco vai para a ação oposta, que toma o lugar dele.
-        this.focarDepois(() => (ativa ? this.botaoEncerrar() : this.botaoReativar()));
-      },
-      error: (erro: unknown) => {
-        this.alterando.set(false);
-        this.erroAcao.set(mensagemDeErro(erro));
-      },
-    });
+    this.api
+      .alterarEmpresa(this.empresaId(), { ativa })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (empresa: Empresa) => {
+          this.alterando.set(false);
+          this.confirmando.set(false);
+          this.carga.definir(empresa);
+          this.aviso.set(ativa ? 'Empresa reativada.' : 'Empresa encerrada.');
+          // O botão clicado some: o foco vai para a ação oposta, que toma o lugar dele.
+          this.focarDepois(() => (ativa ? this.botaoEncerrar() : this.botaoReativar()));
+        },
+        error: (erro: unknown) => {
+          this.alterando.set(false);
+          this.erroAcao.set(mensagemDeErro(erro));
+        },
+      });
   }
 }

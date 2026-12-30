@@ -14,6 +14,7 @@ const rotas = [
 ];
 const URL_ADMIN = '/api/admin/empresas/e1/projetos/p1';
 const EM_COLETA: Projeto = { ...PROJETO, situacao: 'em-coleta' };
+const ENCERRADO_PRAZO: Projeto = { ...PROJETO, situacao: 'encerrado', motivoEncerramento: 'prazo' };
 const ENCERRADO_EQUIPE: Projeto = {
   ...PROJETO,
   status: 'encerrado',
@@ -126,6 +127,81 @@ describe('ProjetoDetalhe (admin)', () => {
     await harness.fixture.whenStable();
 
     expect(texto(el.querySelector('[role="alert"]'))).toMatch(/empresa está encerrada/);
+  });
+
+  it('encerrado por prazo não oferece Encerrar projeto e orienta editar o período (I2)', async () => {
+    const { el } = await abrirAdmin(ENCERRADO_PRAZO);
+
+    expect(botoes(el)).not.toContain('Encerrar projeto');
+    expect(texto(el)).toContain('Para retomar a coleta, edite o período.');
+    expect(porTexto(el, 'a', 'Editar projeto')).toBeTruthy();
+  });
+
+  it('reabrir com o prazo vencido não anuncia "Projeto reaberto.": avisa que a coleta já terminou (I2)', async () => {
+    const { harness, http, el } = await abrirAdmin({
+      ...ENCERRADO_EQUIPE,
+      fimColeta: '2026-01-31',
+    });
+    document.body.appendChild(el);
+
+    porTexto(el, 'button', 'Reabrir projeto').click();
+    http
+      .expectOne({ method: 'PATCH', url: URL_ADMIN })
+      .flush({ projeto: { ...ENCERRADO_PRAZO, fimColeta: '2026-01-31' } });
+    await harness.fixture.whenStable();
+
+    expect(texto(el.querySelector('[role="status"]'))).toBe(
+      'Projeto reaberto, mas a coleta terminou em 31/01/2026. Para retomar a coleta, edite o período.',
+    );
+    expect(situacao(el)).toBe('Encerrado');
+    expect(botoes(el)).not.toContain('Encerrar projeto');
+    expect(document.activeElement).toBe(porTexto(el, 'a', 'Editar projeto'));
+  });
+
+  it('reabrir dentro do prazo anuncia "Projeto reaberto." (I2)', async () => {
+    const { harness, http, el } = await abrirAdmin(ENCERRADO_EQUIPE);
+
+    porTexto(el, 'button', 'Reabrir projeto').click();
+    http.expectOne({ method: 'PATCH', url: URL_ADMIN }).flush({ projeto: EM_COLETA });
+    await harness.fixture.whenStable();
+
+    expect(texto(el.querySelector('[role="status"]'))).toBe('Projeto reaberto.');
+  });
+
+  it('duplo clique em Confirmar envia um só PATCH; durante o envio Cancelar fica desabilitado (I4)', async () => {
+    const { harness, http, el } = await abrirAdmin(EM_COLETA);
+    porTexto(el, 'button', 'Encerrar projeto').click();
+    await harness.fixture.whenStable();
+
+    const confirmar = porTexto(el, 'button', 'Confirmar encerramento');
+    confirmar.click();
+    confirmar.click();
+    await harness.fixture.whenStable();
+
+    const req = http.expectOne({ method: 'PATCH', url: URL_ADMIN });
+    expect((porTexto(el, 'button', 'Cancelar') as HTMLButtonElement).disabled).toBe(true);
+    req.flush({ projeto: ENCERRADO_EQUIPE });
+  });
+
+  it('trocar :projetoId na mesma rota recarrega o projeto, limpa a confirmação e age no novo id (I3)', async () => {
+    const { harness, http, el } = await abrirAdmin(EM_COLETA);
+    porTexto(el, 'button', 'Encerrar projeto').click();
+    await harness.fixture.whenStable();
+
+    await harness.navigateByUrl('/sistema/admin/empresas/e1/projetos/p2');
+    http
+      .expectOne({ method: 'GET', url: '/api/admin/empresas/e1/projetos/p2' })
+      .flush({ projeto: { ...EM_COLETA, id: 'p2', nome: 'Outro projeto' } });
+    await harness.fixture.whenStable();
+
+    const atual = harness.routeNativeElement as HTMLElement;
+    expect(atual).toBe(el);
+    expect(texto(atual.querySelector('h1'))).toBe('Outro projeto');
+    expect(atual.querySelector('[role="group"]')).toBeNull();
+    porTexto(atual, 'button', 'Encerrar projeto').click();
+    await harness.fixture.whenStable();
+    porTexto(atual, 'button', 'Confirmar encerramento').click();
+    http.expectOne({ method: 'PATCH', url: '/api/admin/empresas/e1/projetos/p2' });
   });
 
   it('vindo da criação, anuncia "Projeto criado." em role=status (3e)', async () => {
