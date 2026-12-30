@@ -177,22 +177,27 @@ describe('AuthService: geração da sessão', () => {
 describe('AuthService: nova sessão durante uma saída ainda em voo', () => {
   /** provedor.sair() fica pendente até o teste concluir ou falhar. */
   function sairPendente(provedor: ProvedorAuthFalso) {
-    const controle = {
-      concluir: () => undefined as void,
-      falhar: (_e: unknown) => undefined as void,
-    };
+    let concluir: () => void = () => undefined;
+    let falhar: (erro: Error) => void = () => undefined;
     provedor.sair = () => {
       provedor.saidas++;
       return new Promise<void>((resolver, rejeitar) => {
-        controle.concluir = () => {
+        concluir = () => {
           resolver();
         };
-        controle.falhar = (erro) => {
+        falhar = (erro) => {
           rejeitar(erro);
         };
       });
     };
-    return controle;
+    return {
+      concluir: () => {
+        concluir();
+      },
+      falhar: (erro: Error) => {
+        falhar(erro);
+      },
+    };
   }
 
   const esperar = () => new Promise((r) => setTimeout(r, 0));
