@@ -551,6 +551,48 @@ describe('rotas de empresas e projetos', () => {
       expect(corpo(b).projetos?.[0]).toMatchObject({ situacao: 'em-coleta' });
     });
 
+    it('respostas de projeto dizem se a empresa está ativa (empresaAtiva, I1-R3)', async () => {
+      await repo.alterarEmpresa(empresaA, { ativa: false });
+
+      const respostas = await Promise.all([
+        request(app).get(`/api/admin/empresas/${empresaA}/projetos`).set(comoAdmin),
+        request(app).get(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`).set(comoAdmin),
+        request(app).get('/api/empresa/projetos').set(comoA),
+        request(app).get(`/api/empresa/projetos/${projetoA}`).set(comoA),
+        request(app)
+          .patch(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`)
+          .set(comoAdmin)
+          .send({ status: 'encerrado' }),
+        request(app).get(`/api/admin/empresas/${empresaB}/projetos/${projetoB}`).set(comoAdmin),
+      ]);
+      const ativa = respostas.map((r) => {
+        const c = r.body as {
+          projeto?: { empresaAtiva: boolean };
+          projetos?: { empresaAtiva: boolean }[];
+        };
+        return (c.projeto ?? c.projetos?.[0])?.empresaAtiva;
+      });
+
+      expect(ativa).toEqual([false, false, false, false, false, true]);
+    });
+
+    it('criar e alterar projeto não leem a empresa de novo depois da transação (S2-R3)', async () => {
+      const obter = vi.spyOn(repo, 'obterEmpresa');
+
+      const cria = await request(app)
+        .post(`/api/admin/empresas/${empresaA}/projetos`)
+        .set(comoAdmin)
+        .send(novoProjeto);
+      const altera = await request(app)
+        .patch(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`)
+        .set(comoAdmin)
+        .send({ nome: 'Renomeado' });
+
+      expect(cria.body).toMatchObject({ projeto: { empresaAtiva: true } });
+      expect(altera.body).toMatchObject({ projeto: { nome: 'Renomeado', empresaAtiva: true } });
+      expect(obter).not.toHaveBeenCalled();
+    });
+
     it('criar e encerrar devolvem a situação já calculada', async () => {
       const criado = await request(app)
         .post(`/api/admin/empresas/${empresaA}/projetos`)

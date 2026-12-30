@@ -59,13 +59,21 @@ export function situacaoProjeto(
   return { situacao: 'em-coleta', motivoEncerramento: null };
 }
 
-export type ProjetoComSituacao<P extends Projeto = Projeto> = P & Situacao;
+export type ProjetoComSituacao<P extends Projeto = Projeto> = P &
+  Situacao & {
+    /** A empresa dona está ativa? Inativa: o projeto só pode ser lido (e encerrado). */
+    empresaAtiva: boolean;
+  };
 
-/** Projeto como a `api` devolve: campos gravados + situação derivada. */
+/** Projeto como a `api` devolve: campos gravados + situação derivada + empresa ativa. */
 export function comSituacao<P extends Projeto>(
   projeto: P,
   agora: Date,
   contexto: ContextoSituacao = {},
 ): ProjetoComSituacao<P> {
-  return { ...projeto, ...situacaoProjeto(projeto, agora, contexto) };
+  return {
+    ...projeto,
+    ...situacaoProjeto(projeto, agora, contexto),
+    empresaAtiva: contexto.empresaAtiva ?? true,
+  };
 }

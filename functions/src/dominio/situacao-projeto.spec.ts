@@ -103,6 +103,16 @@ describe('comSituacao', () => {
       ...p,
       situacao: 'em-coleta',
       motivoEncerramento: null,
+      empresaAtiva: true,
+    });
+  });
+
+  it('informa empresaAtiva, para a tela saber que o projeto só pode ser lido (I1-R3)', () => {
+    const p = { ...projeto, id: 'p1', empresaId: 'e1', nome: 'P', criadoEm: 'x' };
+
+    expect(comSituacao(p, sp('2027-03-10T10:00:00'), { empresaAtiva: false })).toMatchObject({
+      situacao: 'pausado',
+      empresaAtiva: false,
     });
   });
 });

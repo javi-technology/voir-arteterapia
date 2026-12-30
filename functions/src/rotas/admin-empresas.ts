@@ -16,21 +16,20 @@ export function rotasAdminEmpresas(deps: DependenciasApp): Router {
     const agora = deps.relogio();
     return projetos.map((p) => comSituacao(p, agora, { empresaAtiva }));
   };
-  /** A situação depende da empresa (encerrada pausa a coleta); lida só para exibir. */
-  const empresaAtiva = async (empresaId: string) =>
-    (await repo().obterEmpresa(empresaId))?.ativa ?? true;
   r.use('/admin/empresas', semCache, exigirAutenticacao(deps.verificador), exigirPapel('admin'));
   r.param('empresaId', exigirIdValido);
   r.param('projetoId', exigirIdValido);
 
   /** Recusas do repositório (decididas na transação) viram o status HTTP do contrato. */
-  const responderProjeto = async (
+  // A empresa ativa vem da própria transação: criar só passa com empresa ativa e alterar
+  // devolve o que leu. Nada de ler a empresa de novo depois da escrita.
+  const responderProjeto = (
     res: Response,
     r: ResultadoCriarProjeto | ResultadoAlterarProjeto,
     status = 200,
   ) => {
     if (r.ok) {
-      const contexto = { empresaAtiva: await empresaAtiva(r.valor.empresaId) };
+      const contexto = { empresaAtiva: 'empresaAtiva' in r ? r.empresaAtiva : true };
       res.status(status).json({ projeto: comSituacao(r.valor, deps.relogio(), contexto) });
     } else if (r.erro === 'nao_encontrado') {
       naoEncontrado(res);
@@ -102,7 +101,7 @@ export function rotasAdminEmpresas(deps: DependenciasApp): Router {
       const dados = validado(res, validarNovoProjeto(req.body));
       if (!dados) return;
       // Existência e empresa ativa são conferidas na transação que cria o projeto.
-      await responderProjeto(res, await repo().criarProjeto(param(req, 'empresaId'), dados), 201);
+      responderProjeto(res, await repo().criarProjeto(param(req, 'empresaId'), dados), 201);
     }),
   );
 
@@ -128,7 +127,7 @@ export function rotasAdminEmpresas(deps: DependenciasApp): Router {
       const alteracao = validado(res, validarAlteracaoProjeto(req.body));
       if (!alteracao) return;
       // Empresa ativa e período (contra o valor gravado) são conferidos na transação da escrita.
-      await responderProjeto(
+      responderProjeto(
         res,
         await repo().alterarProjeto(param(req, 'empresaId'), param(req, 'projetoId'), alteracao),
       );

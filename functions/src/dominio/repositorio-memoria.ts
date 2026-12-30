@@ -116,6 +116,6 @@ export class RepositorioEmpresasEmMemoria implements RepositorioEmpresas {
     if (recusa) return Promise.resolve({ ok: false, erro: recusa });
     const alterado = { ...p, ...alteracao };
     this.projetos.get(empresaId)?.set(projetoId, alterado);
-    return Promise.resolve({ ok: true, valor: { ...alterado } });
+    return Promise.resolve({ ok: true, valor: { ...alterado }, empresaAtiva: e.ativa });
   }
 }
