@@ -52,6 +52,13 @@ import { AvisoCarga, SeloStatus } from './ui';
             </div>
           </dl>
 
+          <!-- Issue #5: relatório COPSOQ do projeto (resultados agregados e anônimos). -->
+          <div>
+            <a class="btn btn-primario" [routerLink]="[rotaProjeto, 'relatorio']">
+              Ver relatório
+            </a>
+          </div>
+
           @if (ehAdmin) {
             <div class="flex flex-wrap gap-3">
               <a
@@ -138,6 +145,9 @@ export class ProjetoDetalhe {
   protected readonly voltar = this.ehAdmin
     ? `/sistema/admin/empresas/${this.empresaId}`
     : '/sistema/empresa';
+  protected readonly rotaProjeto = this.ehAdmin
+    ? `/sistema/admin/empresas/${this.empresaId}/projetos/${this.projetoId}`
+    : `/sistema/empresa/projetos/${this.projetoId}`;
 
   protected readonly carga = new Carga(() =>
     this.ehAdmin
