@@ -1,6 +1,8 @@
 import { type NextFunction, type Request, type Response, Router } from 'express';
 import type { DependenciasApp } from '../dependencias';
-import { ErroContas } from './contas';
+import { ErroContas, LINK_USO_UNICO, VALIDADE_LINK_HORAS } from './contas';
+
+const VALIDADE = { validadeLinkHoras: VALIDADE_LINK_HORAS, linkUsoUnico: LINK_USO_UNICO };
 import { exigirAutenticacao, exigirPapel } from './middlewares';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -64,7 +66,7 @@ export function rotasAdminContas(deps: DependenciasApp): Router {
         return;
       }
       const criada = await deps.contas.criarContaEmpresa({ email: emailNormalizado, empresaId });
-      res.status(201).json(criada);
+      res.status(201).json({ ...criada, ...VALIDADE });
     }),
   );
 
@@ -85,7 +87,7 @@ export function rotasAdminContas(deps: DependenciasApp): Router {
     '/admin/contas/:uid/link-senha',
     tratar(async (req, res) => {
       const link = await deps.contas.gerarLinkDefinicaoSenha(String(req.params['uid']));
-      res.json({ linkDefinicaoSenha: link });
+      res.json({ linkDefinicaoSenha: link, ...VALIDADE });
     }),
   );
 

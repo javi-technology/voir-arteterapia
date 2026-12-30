@@ -115,6 +115,8 @@ describe('POST /api/admin/contas', () => {
     expect(res.body).toEqual({
       conta: CONTA_A,
       linkDefinicaoSenha: 'https://link.test/?mode=resetPassword&oobCode=x',
+      validadeLinkHoras: 1,
+      linkUsoUnico: true,
     });
     expect(contas.criarContaEmpresa).toHaveBeenCalledWith({
       email: 'rh@a.test',
@@ -259,7 +261,11 @@ describe('POST /api/admin/contas/:uid/link-senha', () => {
       .set('Authorization', bearer(TOKENS_TESTE.admin));
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ linkDefinicaoSenha: 'https://link.test/?oobCode=y' });
+    expect(res.body).toEqual({
+      linkDefinicaoSenha: 'https://link.test/?oobCode=y',
+      validadeLinkHoras: 1,
+      linkUsoUnico: true,
+    });
     expect(contas.gerarLinkDefinicaoSenha).toHaveBeenCalledWith('c-a');
   });
 });
