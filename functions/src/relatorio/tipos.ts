@@ -47,6 +47,11 @@ export interface ConfiguracaoRelatorio {
   /** Abaixo disso o relatório fica bloqueado (e cada dimensão, escondida) para preservar o anonimato. */
   readonly limiarMinimoRespondentes: number;
   readonly faixas: CortesFaixas;
+  /**
+   * Rótulos das faixas, num ponto só (tela e PDF usam estes). PENDENTE: trocar "Risco" por
+   * "Atenção" é decisão do Vinicius.
+   */
+  readonly rotulosFaixas: Readonly<Record<Faixa, string>>;
 }
 
 export interface ResultadoDimensao {

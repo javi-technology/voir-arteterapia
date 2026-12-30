@@ -74,10 +74,7 @@ export function criarRotasRelatorio(deps: DependenciasRelatorio): Router {
       res
         .status(200)
         .type('application/pdf')
-        .set(
-          'Content-Disposition',
-          `attachment; filename="${nomeArquivoPdf(relatorio.projeto.nome)}"`,
-        )
+        .set('Content-Disposition', `attachment; filename="${nomeArquivoPdf(relatorio)}"`)
         .send(pdf);
     };
 

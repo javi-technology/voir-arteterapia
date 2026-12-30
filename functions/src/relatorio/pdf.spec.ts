@@ -204,7 +204,8 @@ describe('PDF: ajustes do Ateliê', () => {
     const { info } = (await documento.getMetadata()) as { info: Record<string, unknown> };
     expect(info['Title']).toBe('Relatório COPSOQ II · Clima e saúde 2026 · Padaria Aurora');
     expect(info['Language']).toBe('pt-BR');
-    expect(await documento.getMarkInfo()).toMatchObject({ Marked: true });
+    const marcacao: unknown = await documento.getMarkInfo();
+    expect(marcacao instanceof Map ? marcacao.get('Marked') : marcacao).toBe(true);
     const arvore = JSON.stringify(await (await documento.getPage(1)).getStructTree());
     expect(arvore).toContain('"role":"H1"');
     expect(arvore).toContain('"role":"P"');
