@@ -157,3 +157,19 @@ describe('ProjetoDetalhe: link de coleta (issue #4)', () => {
     expect(texto(el)).toMatch(/coleta encerrada/i);
   });
 });
+
+describe('ProjetoDetalhe: efeito de encerrar o projeto (issue #4, item 3)', () => {
+  it('explica junto do botão e na confirmação que encerrar o projeto encerra também a coleta', async () => {
+    const { harness, el } = await abrirAdmin();
+
+    const botao = porTexto(el, 'button', 'Encerrar projeto');
+    const efeito = el.querySelector('#' + (botao.getAttribute('aria-describedby') ?? '_'));
+    expect(texto(efeito)).toBe(
+      'Encerrar projeto: encerra o projeto e a coleta; ninguém mais responde.',
+    );
+
+    botao.click();
+    await harness.fixture.whenStable();
+    expect(texto(el)).toMatch(/a coleta também é encerrada: ninguém mais responde/i);
+  });
+});

@@ -81,17 +81,24 @@ import { AvisoCarga, SeloStatus } from './ui';
                 <button
                   type="button"
                   class="btn btn-secundario text-vinho"
+                  aria-describedby="efeito-encerrar-projeto"
                   (click)="pedirConfirmacao()"
                 >
                   Encerrar projeto
                 </button>
               }
             </div>
+            @if (p.status === 'ativo' && !confirmando()) {
+              <p id="efeito-encerrar-projeto" class="m-0 text-sm text-suave">
+                Encerrar projeto: encerra o projeto e a coleta; ninguém mais responde.
+              </p>
+            }
             @if (p.status === 'ativo' && confirmando()) {
               <div class="flex flex-col gap-3 rounded-xl border-2 border-vinho p-4">
                 <p #confirmacao tabindex="-1" class="m-0">
-                  Encerrar {{ p.nome }}? O projeto continua visível para a empresa, só para
-                  consulta. Você pode reabrir depois.
+                  Encerrar {{ p.nome }}? A coleta também é encerrada: ninguém mais responde. O
+                  projeto continua visível para a empresa, só para consulta. Você pode reabrir
+                  depois.
                 </p>
                 <div class="flex flex-wrap gap-3">
                   <button

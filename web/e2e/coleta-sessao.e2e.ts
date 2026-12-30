@@ -77,10 +77,23 @@ for (const largura of [1440, 360]) {
       await expect(painel).toContainText('Recebendo respostas');
       await print(page, 'coleta-admin-aberta');
 
+      // Item 3: o efeito de cada ação fica escrito na própria tela.
+      await expect(
+        page.getByText('Encerrar projeto: encerra o projeto e a coleta; ninguém mais responde.'),
+      ).toBeVisible();
+      await expect(
+        painel.getByText(
+          'Encerrar coleta: fecha só o link; o projeto continua e você pode reabrir.',
+        ),
+      ).toBeVisible();
+      await print(page, 'coleta-admin-acoes');
+
       await painel.getByRole('button', { name: 'Encerrar coleta' }).click();
-      await expect(painel.getByRole('button', { name: 'Confirmar encerramento' })).toBeFocused();
+      await expect(
+        painel.getByRole('button', { name: 'Confirmar: encerrar coleta' }),
+      ).toBeFocused();
       await print(page, 'coleta-admin-confirmar');
-      await painel.getByRole('button', { name: 'Confirmar encerramento' }).click();
+      await painel.getByRole('button', { name: 'Confirmar: encerrar coleta' }).click();
       await expect(painel).toContainText('Coleta fechada');
 
       await painel.getByRole('button', { name: 'Reabrir coleta' }).click();
@@ -106,5 +119,32 @@ for (const largura of [1440, 360]) {
       await expect(painel.getByRole('button', { name: /Encerrar|Reabrir|Gerar/ })).toHaveCount(0);
       await print(page, 'coleta-empresa');
     });
+
+    for (const [nome, coleta, esperado] of [
+      ['sem-link', undefined, 'A equipe Voir vai gerar o link de coleta.'],
+      [
+        'encerrada',
+        { token: TOKEN, aberta: false, situacao: 'fechada' },
+        'Copiar está desativado porque a coleta não está recebendo respostas agora.',
+      ],
+      [
+        'fora-do-prazo',
+        { token: TOKEN, aberta: true, situacao: 'nao_iniciada' },
+        'Fora do prazo: as respostas só entram a partir do início do período de coleta.',
+      ],
+    ] as const) {
+      test(`recomendação 8: estado da empresa ${nome}`, async ({ page }) => {
+        const estado = await instalarApiFalsa(page);
+        if (coleta) estado.coletas = { 'p-1': { ...coleta } };
+        await entrar(page, EMPRESA_A, '/sistema/empresa/projetos/p-1');
+        const painel = page.getByRole('region', { name: 'Link de coleta' });
+
+        await expect(painel).toContainText(esperado);
+        if (nome === 'encerrada') {
+          await expect(painel.getByRole('button', { name: 'Copiar link' })).toBeDisabled();
+        }
+        await print(page, `coleta-empresa-${nome}`);
+      });
+    }
   });
 }

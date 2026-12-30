@@ -12,12 +12,12 @@
   <main id="principal" class="mx-auto max-w-3xl px-5 pt-8 pb-16 tablet:pt-12">
     @switch (estado()) {
       @case ('carregando') {
-        <p role="status" class="text-suave">Carregando a pesquisa…</p>
+        <h1 class="text-2xl text-suave">Carregando a pesquisa…</h1>
       }
 
       @case ('indisponivel') {
         <section class="rounded-folha bg-creme-claro p-6 tablet:p-10">
-          <h1 #titulo tabindex="-1" class="text-3xl tablet:text-4xl">
+          <h1 #titulo tabindex="-1" class="text-3xl focus:outline-none tablet:text-4xl">
             {{ indisponivel().titulo }}
           </h1>
           <p class="mt-4 text-suave">{{ indisponivel().texto }}</p>
@@ -26,7 +26,9 @@
 
       @case ('enviado') {
         <section class="rounded-folha bg-creme-claro p-6 tablet:p-10">
-          <h1 #titulo tabindex="-1" class="text-3xl tablet:text-4xl">Obrigado por responder!</h1>
+          <h1 #titulo tabindex="-1" class="text-3xl focus:outline-none tablet:text-4xl">
+            Obrigado por responder!
+          </h1>
           <p class="mt-4 text-suave">
             Suas respostas foram enviadas de forma anônima. Você já pode fechar esta página.
           </p>
@@ -53,8 +55,12 @@
           >
             <h2 id="titulo-anonimato" class="text-lg font-bold">Suas respostas são anônimas</h2>
             <p class="mt-1">
-              Não pedimos seu nome, e-mail nem login, e não guardamos o seu IP. A empresa só vê os
-              resultados reunidos de todo o grupo, nunca respostas individuais.
+              Não ligamos suas respostas ao seu nome, e-mail ou login. Nada do que você responder
+              identifica você.
+            </p>
+            <p class="mt-1">
+              A empresa só vê resultados reunidos, de grupos de pelo menos
+              {{ c.minimoRespondentes }} pessoas.
             </p>
           </section>
 
@@ -82,7 +88,10 @@
                   <ul class="mt-2 list-disc pl-5">
                     @for (item of itensPendentes(); track item.id) {
                       <li>
-                        <a class="text-vinho-escuro underline" [href]="'#item-' + item.id"
+                        <a
+                          class="text-vinho-escuro underline"
+                          [href]="'#' + item.opcoes[0]?.id"
+                          (click)="irPara($event, item.opcoes[0]?.id ?? '')"
                           >Pergunta {{ item.numero }}</a
                         >
                       </li>
@@ -106,6 +115,7 @@
                   <fieldset
                     [id]="'item-' + item.id"
                     [attr.aria-describedby]="pendente ? 'erro-' + item.id : null"
+                    [attr.aria-invalid]="pendente ? 'true' : null"
                     class="mb-5 scroll-mt-6 rounded-gota border-2 bg-creme-claro p-4 tablet:p-5"
                     [class.border-vinho]="pendente"
                     [class.border-transparent]="!pendente"
@@ -124,11 +134,13 @@
                     <div class="clear-left grid gap-2 tablet:auto-cols-fr tablet:grid-flow-col">
                       @for (opcao of item.opcoes; track opcao.valor) {
                         <label
-                          class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-2 border-veu-escuro bg-branco px-3 py-2 has-checked:border-verde-profundo has-checked:bg-azul-claro has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-vinho tablet:flex-col tablet:justify-center tablet:gap-1 tablet:px-1 tablet:text-center"
+                          class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-2 border-veu-escuro bg-branco px-3 py-2 has-checked:border-verde-profundo has-checked:bg-azul-claro has-checked:font-bold has-checked:shadow-[inset_0_0_0_2px_var(--color-verde-profundo)] has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-vinho tablet:flex-col tablet:justify-center tablet:gap-1 tablet:px-1 tablet:text-center"
+                          [attr.data-marcada]="respostas()[item.id] === opcao.valor ? 'true' : null"
                         >
                           <input
                             type="radio"
-                            class="size-5 shrink-0 accent-verde-profundo focus-visible:outline-none"
+                            [id]="opcao.id"
+                            class="size-5 shrink-0 cursor-pointer appearance-none rounded-full border-2 border-suave bg-branco checked:border-verde-profundo checked:bg-verde-profundo checked:shadow-[inset_0_0_0_3px_var(--color-branco)] focus-visible:outline-none"
                             [name]="'resposta-' + item.id"
                             [value]="opcao.valor"
                             [checked]="respostas()[item.id] === opcao.valor"
@@ -149,7 +161,7 @@
                 class="btn btn-primario w-full tablet:w-auto"
                 [disabled]="estado() === 'enviando'"
               >
-                {{ estado() === 'enviando' ? 'Enviando…' : 'Enviar respostas' }}
+                {{ estado() === 'enviando' ? 'Enviando...' : 'Enviar respostas' }}
               </button>
               <p class="text-sm text-suave">
                 {{ respondidas() }} de {{ itens().length }} respondidas

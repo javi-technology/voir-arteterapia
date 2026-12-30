@@ -29,7 +29,7 @@ export interface EstadoApiFalsa {
   empresas: Empresa[];
   projetos: Projeto[];
   /** Issue #4: link de coleta por projeto (id do projeto → estado). */
-  coletas?: Record<string, { token: string; aberta: boolean }>;
+  coletas?: Record<string, { token: string; aberta: boolean; situacao?: string }>;
 }
 
 export function estadoInicial(): EstadoApiFalsa {
@@ -144,13 +144,15 @@ export async function instalarApiFalsa(
         atual.aberta = false;
       }
       const c = coletas[projeto.id];
-      const situacao = !c
-        ? 'sem_link'
-        : projeto.status === 'encerrado'
-          ? 'encerrada'
-          : c.aberta
-            ? 'aberta'
-            : 'fechada';
+      const situacao = c?.situacao
+        ? c.situacao
+        : !c
+          ? 'sem_link'
+          : projeto.status === 'encerrado'
+            ? 'encerrada'
+            : c.aberta
+              ? 'aberta'
+              : 'fechada';
       return json(200, {
         token: c?.token ?? null,
         aberta: c?.aberta ?? false,

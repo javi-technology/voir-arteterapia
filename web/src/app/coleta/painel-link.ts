@@ -66,6 +66,16 @@ export class PainelLinkColeta implements OnInit {
     const caminho = this.link()?.caminho;
     return caminho ? `${this.origem}${caminho}` : '';
   });
+  /** A empresa não copia um link que não recebe respostas (fechado, encerrado ou inativo). */
+  protected readonly copiaBloqueada = computed(() => {
+    const link = this.link();
+    return (
+      this.modo() === 'empresa' &&
+      !!link &&
+      ['fechada', 'encerrada', 'empresa_inativa'].includes(link.situacao)
+    );
+  });
+  protected readonly podeCompartilhar = typeof navigator.share === 'function';
   protected readonly situacao = computed(() => {
     const link = this.link();
     return link ? SITUACAO[link.situacao] : '';
@@ -99,6 +109,14 @@ export class PainelLinkColeta implements OnInit {
       const campo = this.campo()?.nativeElement;
       campo?.focus();
       campo?.select();
+    }
+  }
+
+  protected async compartilhar(): Promise<void> {
+    try {
+      await navigator.share({ title: 'Pesquisa', url: this.url() });
+    } catch {
+      // Cancelado pela pessoa ou indisponível: nada a fazer, o Copiar continua ali.
     }
   }
 
