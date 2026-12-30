@@ -13,5 +13,5 @@ function exigirPapel(papel: Papel): CanActivateFn {
   };
 }
 
-export const adminGuard: CanActivateFn = exigirPapel('admin');
-export const empresaGuard: CanActivateFn = exigirPapel('empresa');
+export const adminGuard = exigirPapel('admin');
+export const empresaGuard = exigirPapel('empresa');

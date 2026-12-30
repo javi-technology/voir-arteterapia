@@ -21,7 +21,7 @@ interface SessaoStub extends UsuarioSessao {
 }
 
 function lerSessao(): SessaoStub | null {
-  const bruto = globalThis.sessionStorage?.getItem(CHAVE_SESSAO_STUB);
+  const bruto = globalThis.sessionStorage.getItem(CHAVE_SESSAO_STUB);
   return bruto ? (JSON.parse(bruto) as SessaoStub) : null;
 }
 
