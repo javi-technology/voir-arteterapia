@@ -1,0 +1,145 @@
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DOCUMENT,
+  type ElementRef,
+  inject,
+  Injector,
+  input,
+  type OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
+import type { Observable } from 'rxjs';
+import { ColetaApi, erroDaColeta } from './coleta.api';
+import type { LinkColeta, SituacaoColeta } from './tipos';
+
+const SITUACAO: Record<SituacaoColeta, string> = {
+  aberta: 'Recebendo respostas',
+  sem_link: 'Link ainda não gerado',
+  fechada: 'Coleta fechada',
+  nao_iniciada: 'Link pronto, aguardando o início do período de coleta',
+  encerrada: 'Coleta encerrada (fim do período ou projeto encerrado)',
+  empresa_inativa: 'Empresa inativa: a coleta não recebe respostas',
+};
+
+const ERRO_ACAO: Record<string, string> = {
+  projeto_encerrado: 'Não dá para abrir a coleta: o período do projeto já terminou.',
+  empresa_inativa: 'Não dá para abrir a coleta: a empresa está inativa.',
+  sem_link: 'Este projeto ainda não tem link de coleta.',
+};
+
+let proximoId = 0;
+
+/**
+ * Link de coleta de um projeto. Admin gera, encerra (com confirmação) e reabre; a empresa só vê
+ * e copia o link para distribuir aos participantes.
+ */
+@Component({
+  selector: 'app-painel-link-coleta',
+  templateUrl: './painel-link.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class PainelLinkColeta implements OnInit {
+  readonly modo = input.required<'admin' | 'empresa'>();
+  readonly projetoId = input.required<string>();
+  readonly empresaId = input('');
+
+  private readonly api = inject(ColetaApi);
+  private readonly injector = inject(Injector);
+  private readonly documento = inject(DOCUMENT);
+  private readonly origem = this.documento.location.origin;
+
+  protected readonly idCampo = `link-coleta-${String(++proximoId)}`;
+  protected readonly link = signal<LinkColeta | null>(null);
+  protected readonly carregando = signal(true);
+  protected readonly ocupado = signal(false);
+  protected readonly confirmando = signal(false);
+  protected readonly aviso = signal('');
+  protected readonly erro = signal('');
+
+  private readonly campo = viewChild<ElementRef<HTMLInputElement>>('campo');
+
+  protected readonly url = computed(() => {
+    const caminho = this.link()?.caminho;
+    return caminho ? `${this.origem}${caminho}` : '';
+  });
+  protected readonly situacao = computed(() => {
+    const link = this.link();
+    return link ? SITUACAO[link.situacao] : '';
+  });
+
+  ngOnInit(): void {
+    const pedido =
+      this.modo() === 'admin'
+        ? this.api.obterLinkAdmin(this.empresaId(), this.projetoId())
+        : this.api.obterLinkEmpresa(this.projetoId());
+    pedido.subscribe({
+      next: (link) => {
+        this.link.set(link);
+        this.carregando.set(false);
+      },
+      error: () => {
+        this.erro.set('Não foi possível carregar o link de coleta. Recarregue a página.');
+        this.carregando.set(false);
+      },
+    });
+  }
+
+  protected async copiar(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.url());
+      this.aviso.set('Link copiado. Agora é só colar na mensagem para os participantes.');
+    } catch {
+      this.aviso.set(
+        'Não foi possível copiar automaticamente: o link está selecionado, copie manualmente.',
+      );
+      const campo = this.campo()?.nativeElement;
+      campo?.focus();
+      campo?.select();
+    }
+  }
+
+  protected abrir(): void {
+    const gerando = !this.link()?.token;
+    this.agir(
+      this.api.abrirColeta(this.empresaId(), this.projetoId()),
+      gerando ? 'Link gerado.' : 'Coleta reaberta.',
+    );
+  }
+
+  protected encerrar(): void {
+    this.confirmando.set(false);
+    this.agir(this.api.encerrarColeta(this.empresaId(), this.projetoId()), 'Coleta encerrada.');
+  }
+
+  private agir(pedido: Observable<LinkColeta>, sucesso: string): void {
+    this.ocupado.set(true);
+    this.erro.set('');
+    this.aviso.set('');
+    pedido.subscribe({
+      next: (link) => {
+        this.link.set(link);
+        this.ocupado.set(false);
+        this.aviso.set(sucesso);
+      },
+      error: (falha: unknown) => {
+        const { codigo } = erroDaColeta(falha);
+        this.ocupado.set(false);
+        this.erro.set(ERRO_ACAO[codigo] ?? 'Não foi possível concluir. Tente de novo.');
+      },
+    });
+  }
+
+  protected pedirConfirmacao(): void {
+    this.confirmando.set(true);
+    afterNextRender(
+      () => {
+        this.documento.getElementById(`${this.idCampo}-confirmar`)?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+}
