@@ -175,27 +175,15 @@ describe('AuthService: geração da sessão', () => {
 });
 
 describe('AuthService: nova sessão durante uma saída ainda em voo', () => {
-  /** provedor.sair() fica pendente até o teste concluir ou falhar. */
+  /** provedor.sair() fica pendente até o teste concluir ou falhar (em ordem). */
   function sairPendente(provedor: ProvedorAuthFalso) {
-    let concluir: () => void = () => undefined;
-    let falhar: (erro: Error) => void = () => undefined;
-    provedor.sair = () => {
-      provedor.saidas++;
-      return new Promise<void>((resolver, rejeitar) => {
-        concluir = () => {
-          resolver();
-        };
-        falhar = (erro) => {
-          rejeitar(erro);
-        };
-      });
-    };
+    provedor.segurarSaidas();
     return {
       concluir: () => {
-        concluir();
+        provedor.concluirSaida();
       },
       falhar: (erro: Error) => {
-        falhar(erro);
+        provedor.falharSaida(erro);
       },
     };
   }
@@ -297,5 +285,266 @@ describe('AuthService: nova sessão durante uma saída ainda em voo', () => {
 
     await expect(segunda).resolves.toBe(true);
     expect(auth.usuario()).toBeNull();
+  });
+});
+
+describe('AuthService: expiração da sessão atual enquanto a de uma anterior está em voo', () => {
+  const esperar = () => new Promise((r) => setTimeout(r, 0));
+
+  /** A ativa, expirarSessao(A) pendente e B entrando pelo caminho pedido. */
+  async function bEntraDuranteExpiracaoDeA(via: 'login' | 'outra aba') {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas();
+    const expiracaoA = auth.expirarSessao(auth.geracaoSessao());
+    if (via === 'login') {
+      provedor.usuarioAoEntrar = EMPRESA_A_PROVEDOR;
+      await auth.entrar('rh@empresa-a.test', 'x');
+      await esperar();
+    } else {
+      provedor.emitir(EMPRESA_A_PROVEDOR);
+    }
+    return { auth, provedor, expiracaoA };
+  }
+
+  it.each(['login', 'outra aba'] as const)(
+    'B entra por %s durante expirarSessao(A) pendente e o 401 de B encerra B antes de A concluir',
+    async (via) => {
+      const { auth, provedor, expiracaoA } = await bEntraDuranteExpiracaoDeA(via);
+
+      const expiracaoB = auth.expirarSessao(auth.geracaoSessao());
+      expect(provedor.saidas).toBe(2);
+      provedor.concluirSaida(); // A
+      await expect(expiracaoA).resolves.toBe(false);
+      expect(auth.usuario()?.uid).toBe('uid-a');
+      provedor.concluirSaida(); // B
+
+      await expect(expiracaoB).resolves.toBe(true);
+      expect(auth.usuario()).toBeNull();
+      expect(auth.estado()).toBe('anonimo');
+    },
+  );
+
+  it.each(['resolve', 'rejeita'] as const)(
+    'quando o provedor.sair() de A %s, o fim de A não libera a trava de B (outro 401 de B continua deduplicado)',
+    async (fim) => {
+      const { auth, provedor, expiracaoA } = await bEntraDuranteExpiracaoDeA('outra aba');
+      const geracaoB = auth.geracaoSessao();
+      const expiracaoB = auth.expirarSessao(geracaoB);
+
+      if (fim === 'resolve') provedor.concluirSaida();
+      else provedor.falharSaida(new Error('signOut falhou'));
+      await expiracaoA;
+      await expect(auth.expirarSessao(geracaoB)).resolves.toBe(false);
+      expect(provedor.saidas).toBe(2);
+
+      provedor.concluirSaida();
+      await expect(expiracaoB).resolves.toBe(true);
+      expect(auth.usuario()).toBeNull();
+    },
+  );
+
+  it('B encerrado antes de A concluir: A concluindo depois devolve true e não ressuscita ninguém', async () => {
+    const { auth, provedor, expiracaoA } = await bEntraDuranteExpiracaoDeA('outra aba');
+    const expiracaoB = auth.expirarSessao(auth.geracaoSessao());
+    provedor.concluirSaida(1); // B conclui antes de A
+    await expect(expiracaoB).resolves.toBe(true);
+    provedor.concluirSaida();
+
+    await expect(expiracaoA).resolves.toBe(true);
+    expect(auth.usuario()).toBeNull();
+    expect(auth.estado()).toBe('anonimo');
+  });
+});
+
+describe('AuthService: 401 ou erro de token durante uma saída voluntária (sair)', () => {
+  const esperar = () => new Promise((r) => setTimeout(r, 0));
+
+  it('expirarSessao(A) durante sair() de A devolve false e não chama o provedor de novo', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas();
+    const geracaoA = auth.geracaoSessao();
+
+    const saindo = auth.sair();
+    const expiracao = auth.expirarSessao(geracaoA);
+    await expect(expiracao).resolves.toBe(false);
+    expect(provedor.saidas).toBe(1);
+
+    provedor.concluirSaida();
+    await saindo;
+    expect(auth.usuario()).toBeNull();
+    expect(auth.estado()).toBe('anonimo');
+  });
+
+  it('se o sair() de A falha, a trava é liberada e um 401 posterior de A encerra a sessão', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas();
+    const geracaoA = auth.geracaoSessao();
+
+    const saindo = auth.sair();
+    provedor.falharSaida(new Error('signOut falhou'));
+    await expect(saindo).rejects.toThrow('signOut falhou');
+    expect(auth.usuario()?.uid).toBe('uid-admin');
+
+    const expiracao = auth.expirarSessao(geracaoA);
+    provedor.concluirSaida();
+    await expect(expiracao).resolves.toBe(true);
+    expect(auth.usuario()).toBeNull();
+  });
+
+  it('login de B durante sair() de A pendente: o 401 de B encerra B', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas();
+
+    const saindo = auth.sair();
+    provedor.usuarioAoEntrar = EMPRESA_A_PROVEDOR;
+    await auth.entrar('rh@empresa-a.test', 'x');
+    await esperar();
+    const expiracaoB = auth.expirarSessao(auth.geracaoSessao());
+    provedor.concluirSaida(); // A
+    await saindo;
+    expect(auth.usuario()?.uid).toBe('uid-a');
+    provedor.concluirSaida(); // B
+
+    await expect(expiracaoB).resolves.toBe(true);
+    expect(auth.usuario()).toBeNull();
+  });
+
+  it('login de B durante sair() de A: quando o provedor.sair() rejeita, o erro sobe e B continua', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas();
+
+    const saindo = auth.sair();
+    provedor.usuarioAoEntrar = EMPRESA_A_PROVEDOR;
+    await auth.entrar('rh@empresa-a.test', 'x');
+    await esperar();
+    provedor.falharSaida(new Error('signOut falhou'));
+
+    await expect(saindo).rejects.toThrow('signOut falhou');
+    expect(auth.usuario()?.uid).toBe('uid-a');
+    expect(auth.estado()).toBe('autenticado');
+  });
+});
+
+describe('AuthService: outras intercalações com operações em voo', () => {
+  it('outra aba sai durante sair() de A: termina anônimo sem erro', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas();
+
+    const saindo = auth.sair();
+    provedor.emitir(null);
+    provedor.concluirSaida();
+
+    await expect(saindo).resolves.toBeUndefined();
+    expect(auth.usuario()).toBeNull();
+    expect(auth.estado()).toBe('anonimo');
+  });
+
+  it('outra aba sai durante expirarSessao(A): termina anônimo e devolve true', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas();
+
+    const expiracao = auth.expirarSessao(auth.geracaoSessao());
+    provedor.emitir(null);
+    provedor.concluirSaida();
+
+    await expect(expiracao).resolves.toBe(true);
+    expect(auth.estado()).toBe('anonimo');
+  });
+
+  it('Sair clicado durante expirarSessao(A): as duas terminam e a sessão fica anônima', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas();
+
+    const expiracao = auth.expirarSessao(auth.geracaoSessao());
+    const saindo = auth.sair();
+    provedor.concluirSaida();
+    provedor.concluirSaida();
+
+    await expect(expiracao).resolves.toBe(true);
+    await expect(saindo).resolves.toBeUndefined();
+    expect(auth.usuario()).toBeNull();
+    expect(auth.estado()).toBe('anonimo');
+  });
+
+  it('renovação do token da mesma conta durante expirarSessao(A) não impede o encerramento', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas();
+
+    const expiracao = auth.expirarSessao(auth.geracaoSessao());
+    provedor.emitir({ ...ADMIN_PROVEDOR });
+    provedor.concluirSaida();
+
+    await expect(expiracao).resolves.toBe(true);
+    expect(auth.usuario()).toBeNull();
+  });
+
+  /** Login de B que fica pendente até o teste resolver ou rejeitar. */
+  function entrarPendente(provedor: ProvedorAuthFalso) {
+    let resolver: (u: typeof EMPRESA_A_PROVEDOR) => void = () => undefined;
+    let rejeitar: (e: Error) => void = () => undefined;
+    provedor.entrar = () =>
+      new Promise((res, rej) => {
+        resolver = res;
+        rejeitar = rej;
+      });
+    return {
+      resolver: (u: typeof EMPRESA_A_PROVEDOR) => {
+        resolver(u);
+      },
+      rejeitar: (e: Error) => {
+        rejeitar(e);
+      },
+    };
+  }
+
+  it('401 de A com o login de B ainda pendente encerra A e, quando o login conclui, B entra', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    const login = entrarPendente(provedor);
+
+    const entrando = auth.entrar('rh@empresa-a.test', 'x');
+    await expect(auth.expirarSessao(auth.geracaoSessao())).resolves.toBe(true);
+    expect(auth.usuario()).toBeNull();
+    login.resolver(EMPRESA_A_PROVEDOR);
+    await entrando;
+
+    expect(auth.usuario()?.uid).toBe('uid-a');
+    expect(auth.estado()).toBe('autenticado');
+  });
+
+  it('login de B que falha durante expirarSessao(A): o erro sobe e a sessão fica anônima', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas();
+    const login = entrarPendente(provedor);
+
+    const expiracao = auth.expirarSessao(auth.geracaoSessao());
+    const entrando = auth.entrar('rh@empresa-a.test', 'errada');
+    login.rejeitar(new ErroProvedorAuth('auth/invalid-credential'));
+    await expect(entrando).rejects.toBeInstanceOf(ErroEntrar);
+    provedor.concluirSaida();
+
+    await expect(expiracao).resolves.toBe(true);
+    expect(auth.estado()).toBe('anonimo');
+  });
+
+  it('401 de uma requisição feita sem sessão não encerra a sessão B que entrou depois', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(null);
+    const geracaoAnonima = auth.geracaoSessao();
+    provedor.emitir(EMPRESA_A_PROVEDOR);
+
+    await expect(auth.expirarSessao(geracaoAnonima)).resolves.toBe(false);
+    expect(provedor.saidas).toBe(0);
+    expect(auth.usuario()?.uid).toBe('uid-a');
   });
 });
