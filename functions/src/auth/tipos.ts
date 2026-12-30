@@ -1,4 +1,3 @@
-// STUB da issue #3 com o contrato da #2: substituído pelo arquivo da #2 no merge.
 /** Papéis com login no sistema. Funcionários respondem o questionário sem login. */
 export type Papel = 'admin' | 'empresa';
 

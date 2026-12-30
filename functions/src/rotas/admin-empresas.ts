@@ -9,7 +9,7 @@ import { assincrono, naoEncontrado, param, validado } from './http';
 export function rotasAdminEmpresas(deps: DependenciasApp): Router {
   const r = Router();
   const repo = () => deps.repositorioEmpresas;
-  r.use('/admin', exigirAutenticacao(deps.verificador), exigirPapel('admin'));
+  r.use('/admin/empresas', exigirAutenticacao(deps.verificador), exigirPapel('admin'));
 
   r.get(
     '/admin/empresas',

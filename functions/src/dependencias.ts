@@ -1,54 +1,53 @@
-import { getApps, initializeApp } from 'firebase-admin/app';
+import { getApp, getApps, initializeApp, type App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { type Firestore, getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import type { ServicoContas } from './auth/contas';
+import { criarServicoContasFirebase } from './auth/contas-firebase';
 import type { VerificadorToken } from './auth/tipos';
 import type { RepositorioEmpresas } from './dominio/repositorio';
 import { RepositorioEmpresasFirestore } from './dominio/repositorio-firestore';
+import { criarVerificadorFirebase } from './auth/verificador-firebase';
 
 /**
- * Dependências da `api`. Cada issue acrescenta os próprios campos, com padrão real em produção
- * e falso nos testes. (A base deste arquivo é da issue #2; a #3 acrescenta repositorioEmpresas.)
+ * Dependências da `api`. Em produção usam o Firebase (Admin SDK); nos testes, passe falsos em
+ * `createApp({ ... })`. Cada issue acrescenta aqui os próprios campos (repositórios).
  */
 export interface DependenciasApp {
   verificador: VerificadorToken;
+  /** Firestore do Admin SDK, obtido só no primeiro acesso (lazy). */
   db: Firestore;
   relogio: () => Date;
-  /** Issue #3: empresas e projetos. */
+  contas: ServicoContas;
+  /** Issue #3: empresas e projetos (Firestore em produção, memória nos testes). */
   repositorioEmpresas: RepositorioEmpresas;
 }
 
-function appAdmin() {
-  return getApps()[0] ?? initializeApp();
+function appFirebase(): App {
+  return getApps().length ? getApp() : initializeApp();
 }
 
-/** Completa as dependências com os padrões de produção, criados só no primeiro uso (lazy). */
+/**
+ * Completa as dependências faltantes com os padrões reais, sem inicializar o firebase-admin
+ * até que alguém use o banco ou o Auth.
+ */
 export function resolverDependencias(parciais: Partial<DependenciasApp> = {}): DependenciasApp {
-  const cache: Partial<DependenciasApp> = { ...parciais };
+  let db: Firestore | undefined = parciais.db;
+  let repositorioEmpresas = parciais.repositorioEmpresas;
   const deps: DependenciasApp = {
-    get relogio() {
-      return (cache.relogio ??= () => new Date());
+    verificador: parciais.verificador ?? criarVerificadorFirebase(() => getAuth(appFirebase())),
+    relogio: parciais.relogio ?? (() => new Date()),
+    contas:
+      parciais.contas ??
+      criarServicoContasFirebase(() => getAuth(appFirebase()), {
+        urlContinuacao: process.env['URL_DEFINICAO_SENHA'],
+      }),
+    get db(): Firestore {
+      db ??= getFirestore(appFirebase());
+      return db;
     },
-    get db() {
-      return (cache.db ??= getFirestore(appAdmin()));
-    },
-    get verificador() {
-      return (cache.verificador ??= {
-        async verificar(token) {
-          const t = await getAuth(appAdmin()).verifyIdToken(token);
-          const papel = t['papel'] as unknown;
-          if (papel !== 'admin' && papel !== 'empresa') throw new Error('sem papel');
-          const empresaId = t['empresaId'] as unknown;
-          return typeof empresaId === 'string'
-            ? { uid: t.uid, papel, empresaId }
-            : { uid: t.uid, papel };
-        },
-      });
-    },
-    get repositorioEmpresas() {
-      return (cache.repositorioEmpresas ??= new RepositorioEmpresasFirestore(
-        deps.db,
-        deps.relogio,
-      ));
+    get repositorioEmpresas(): RepositorioEmpresas {
+      repositorioEmpresas ??= new RepositorioEmpresasFirestore(deps.db, deps.relogio);
+      return repositorioEmpresas;
     },
   };
   return deps;

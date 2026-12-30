@@ -1,0 +1,38 @@
+import type { Routes } from '@angular/router';
+import { ContasEmpresa } from './admin/contas-empresa';
+import { PainelAdmin } from './admin/painel-admin';
+import { adminGuard, empresaGuard, entradaGuard, inicioSistemaGuard } from './auth/auth.guards';
+import { PainelEmpresa } from './empresa/painel-empresa';
+import { CascaSistema } from './layout/casca-sistema';
+import { AcessoNegado } from './paginas/acesso-negado';
+import { Entrar } from './paginas/entrar';
+
+const titulo = (pagina: string) => `${pagina} | Voir arteterapia`;
+
+/**
+ * Rotas filhas de `/sistema` (carregadas sob demanda). As próximas issues acrescentam as suas
+ * dentro de `admin` (adminGuard) ou `empresa` (empresaGuard).
+ */
+export const SISTEMA_ROUTES: Routes = [
+  { path: '', pathMatch: 'full', canActivate: [inicioSistemaGuard], children: [] },
+  { path: 'entrar', component: Entrar, canActivate: [entradaGuard], title: titulo('Entrar') },
+  { path: 'acesso-negado', component: AcessoNegado, title: titulo('Acesso não permitido') },
+  {
+    path: 'admin',
+    component: CascaSistema,
+    canActivate: [adminGuard],
+    canActivateChild: [adminGuard],
+    children: [
+      { path: '', component: PainelAdmin, title: titulo('Painel da equipe') },
+      { path: 'contas', component: ContasEmpresa, title: titulo('Contas de acesso') },
+    ],
+  },
+  {
+    path: 'empresa',
+    component: CascaSistema,
+    canActivate: [empresaGuard],
+    canActivateChild: [empresaGuard],
+    children: [{ path: '', component: PainelEmpresa, title: titulo('Painel da empresa') }],
+  },
+  { path: '**', redirectTo: '' },
+];

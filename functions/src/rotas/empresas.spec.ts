@@ -2,6 +2,7 @@ import request from 'supertest';
 import type { Express } from 'express';
 import { createApp } from '../app';
 import type { UsuarioAutenticado, VerificadorToken } from '../auth/tipos';
+import { criarVerificadorFalso, TOKENS_TESTE, USUARIOS_TESTE } from '../auth/verificador-falso';
 import type { Empresa } from '../dominio/empresa';
 import type { Projeto } from '../dominio/projeto';
 import { RepositorioEmpresasEmMemoria } from '../dominio/repositorio-memoria';
@@ -46,24 +47,33 @@ describe('rotas de empresas e projetos', () => {
   let projetoA: string;
   let projetoB: string;
 
-  const comoAdmin = { Authorization: 'Bearer t-admin' };
-  const comoA = { Authorization: 'Bearer t-empresa-a' };
-  const comoB = { Authorization: 'Bearer t-empresa-b' };
+  const comoAdmin = { Authorization: `Bearer ${TOKENS_TESTE.admin}` };
+  const comoA = { Authorization: `Bearer ${TOKENS_TESTE.empresaA}` };
+  const comoB = { Authorization: `Bearer ${TOKENS_TESTE.empresaB}` };
 
   beforeEach(async () => {
     repo = new RepositorioEmpresasEmMemoria(() => AGORA);
-    empresaA = (await repo.criarEmpresa({ ...novaEmpresa('Alfa'), cnpj: null })).id;
-    empresaB = (await repo.criarEmpresa({ ...novaEmpresa('Beta'), cnpj: null })).id;
+    // Ids fixos dos TOKENS_TESTE da #2 (empresa A = emp-a, empresa B = emp-b).
+    empresaA = String(USUARIOS_TESTE.empresaA.empresaId);
+    empresaB = String(USUARIOS_TESTE.empresaB.empresaId);
+    for (const [id, nome] of [
+      [empresaA, 'Alfa'],
+      [empresaB, 'Beta'],
+    ] as const) {
+      repo.semear({
+        ...novaEmpresa(nome),
+        cnpj: null,
+        id,
+        ativa: true,
+        criadaEm: AGORA.toISOString(),
+      });
+    }
     projetoA = (await repo.criarProjeto(empresaA, { ...novoProjeto, nome: 'Projeto A' })).id;
     projetoB = (await repo.criarProjeto(empresaB, { ...novoProjeto, nome: 'Projeto B' })).id;
     app = createApp({
       repositorioEmpresas: repo,
       relogio: () => AGORA,
-      verificador: verificadorFalso({
-        't-admin': { uid: 'u-admin', papel: 'admin' },
-        't-empresa-a': { uid: 'u-a', papel: 'empresa', empresaId: empresaA },
-        't-empresa-b': { uid: 'u-b', papel: 'empresa', empresaId: empresaB },
-      }),
+      verificador: criarVerificadorFalso(),
     });
   });
 
