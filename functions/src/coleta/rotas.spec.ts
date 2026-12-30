@@ -1,5 +1,5 @@
 import request from 'supertest';
-import type { Express } from 'express';
+import express, { type Express } from 'express';
 import { createApp } from '../app';
 import type { UsuarioAutenticado, VerificadorToken } from '../auth/tipos';
 import { QUESTIONARIO, idsDosItens } from '../questionario/definicao';
@@ -13,6 +13,7 @@ const USUARIOS: Record<string, UsuarioAutenticado> = {
   'tk-admin': { uid: 'u-admin', papel: 'admin' },
   'tk-empresa-a': { uid: 'u-a', papel: 'empresa', empresaId: 'empresa-a' },
   'tk-empresa-b': { uid: 'u-b', papel: 'empresa', empresaId: 'empresa-b' },
+  'tk-empresa-sem': { uid: 'u-sem', papel: 'empresa' },
 };
 
 const verificador: VerificadorToken = {
@@ -438,5 +439,172 @@ describe('rotas da coleta na api', () => {
     const res = await request(app).get(`/api/coleta/${outro}`);
 
     expect(res.body).toMatchObject({ empresa: 'Empresa B', projeto: 'Projeto B' });
+  });
+});
+
+describe('rotas da coleta: cabeçalhos, IDs e limite do corpo (Prumo r1)', () => {
+  let repo: RepositorioColetaMemoria;
+  let app: Express;
+
+  beforeEach(() => {
+    repo = criarRepositorioColetaMemoria(SEMENTE);
+    app = createApp({
+      verificador,
+      relogio: () => DENTRO,
+      repositorioColeta: repo,
+      gerarToken: () => TOKEN_NOVO,
+    });
+  });
+
+  describe('I1: nenhuma resposta da coleta fica em cache (o token é segredo)', () => {
+    it.each([
+      ['GET', ADMIN_A, 'tk-admin'],
+      ['POST', `${ADMIN_A}/abrir`, 'tk-admin'],
+      ['POST', `${ADMIN_A}/encerrar`, 'tk-admin'],
+      ['GET', '/api/empresa/projetos/projeto-a/coleta', 'tk-empresa-a'],
+      ['GET', ADMIN_A, 'tk-invalido'],
+    ])('%s %s (%s) responde Cache-Control: no-store', async (metodo, url, token) => {
+      const res = await request(app)
+        [metodo === 'GET' ? 'get' : 'post'](url)
+        .set(bearer(token));
+
+      expect(res.headers['cache-control']).toBe('no-store');
+    });
+
+    it('rotas que não são da coleta não ganham o cabeçalho', async () => {
+      const res = await request(app).get('/api/health');
+
+      expect(res.headers['cache-control']).toBeUndefined();
+    });
+  });
+
+  describe('I2: empresaId e projetoId só como segmento único', () => {
+    const invalidos = [
+      'p1%2Frespostas%2Fr1',
+      'a%2Fb',
+      '%2E',
+      '%2E%2E',
+      '__x__',
+      'a.b',
+      'x'.repeat(129),
+    ];
+
+    it.each(invalidos)('admin: projetoId %s dá 404 sem tocar no repositório', async (id) => {
+      const obter = vi.spyOn(repo, 'obterProjeto');
+      const abrir = vi.spyOn(repo, 'abrirColeta');
+      const encerrar = vi.spyOn(repo, 'encerrarColeta');
+      const base = `/api/admin/empresas/empresa-a/projetos/${id}/coleta`;
+
+      for (const res of [
+        await request(app).get(base).set(bearer('tk-admin')),
+        await request(app).post(`${base}/abrir`).set(bearer('tk-admin')),
+        await request(app).post(`${base}/encerrar`).set(bearer('tk-admin')),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(res.body).toEqual({ erro: 'projeto_nao_encontrado' });
+      }
+      expect(obter).not.toHaveBeenCalled();
+      expect(abrir).not.toHaveBeenCalled();
+      expect(encerrar).not.toHaveBeenCalled();
+    });
+
+    it.each(invalidos)('admin: empresaId %s dá 404 sem tocar no repositório', async (id) => {
+      const obter = vi.spyOn(repo, 'obterProjeto');
+
+      const res = await request(app)
+        .get(`/api/admin/empresas/${id}/projetos/projeto-a/coleta`)
+        .set(bearer('tk-admin'));
+
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ erro: 'projeto_nao_encontrado' });
+      expect(obter).not.toHaveBeenCalled();
+    });
+
+    it.each(invalidos)('empresa: projetoId %s dá 404 sem tocar no repositório', async (id) => {
+      const obter = vi.spyOn(repo, 'obterProjeto');
+
+      const res = await request(app)
+        .get(`/api/empresa/projetos/${id}/coleta`)
+        .set(bearer('tk-empresa-a'));
+
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ erro: 'projeto_nao_encontrado' });
+      expect(obter).not.toHaveBeenCalled();
+    });
+
+    it('IDs válidos (letras, números, _ e -, até 128) continuam funcionando', async () => {
+      const id = `p_${'x'.repeat(126)}`;
+      const proprio = criarRepositorioColetaMemoria({
+        ...SEMENTE,
+        projetos: { 'empresa-a': { [id]: { ...SEMENTE.projetos['empresa-a']!['projeto-a']! } } },
+      });
+      app = createApp({ verificador, relogio: () => DENTRO, repositorioColeta: proprio });
+
+      const res = await request(app)
+        .get(`/api/admin/empresas/empresa-a/projetos/${id}/coleta`)
+        .set(bearer('tk-admin'));
+
+      expect(res.status).toBe(200);
+    });
+
+    it('empresa sem empresaId no token: 403 sem_empresa, sem tocar no repositório', async () => {
+      const obter = vi.spyOn(repo, 'obterProjeto');
+
+      const res = await request(app)
+        .get('/api/empresa/projetos/projeto-a/coleta')
+        .set(bearer('tk-empresa-sem'));
+
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({ erro: 'sem_empresa' });
+      expect(obter).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('I3: limite de 16 kB também com o corpo já lido pelo Functions Framework', () => {
+    /**
+     * Simula o Cloud Functions v2: o stream já foi consumido e o corpo vem parseado, com
+     * `rawBody` e `_body` (o express.json vê o pedido terminado e não aplica o limite).
+     */
+    function comCorpoPreLido(bruto: Buffer, corpo: unknown): Express {
+      const externo = express();
+      externo.use((req, _res, next) => {
+        req.resume();
+        req.on('end', () => {
+          Object.assign(req, { _body: true, rawBody: bruto, body: corpo });
+          next();
+        });
+      });
+      externo.use(app);
+      return externo;
+    }
+
+    it('rawBody acima de 16 kB: 413 corpo_grande_demais, sem ler o link nem gravar', async () => {
+      await request(app).post(`${ADMIN_A}/abrir`).set(bearer('tk-admin'));
+      const resolver = vi.spyOn(repo, 'resolverToken');
+      const corpo = { respostas: completas(), lixo: 'x'.repeat(20_000) };
+
+      const res = await request(comCorpoPreLido(Buffer.from(JSON.stringify(corpo)), corpo))
+        .post(`/api/coleta/${TOKEN_NOVO}/respostas`)
+        .set('Content-Type', 'application/json')
+        .send('{}');
+
+      expect(res.status).toBe(413);
+      expect(res.body).toEqual({ erro: 'corpo_grande_demais' });
+      expect(resolver).not.toHaveBeenCalled();
+      expect(repo.respostas('empresa-a', 'projeto-a')).toHaveLength(0);
+    });
+
+    it('rawBody dentro do limite: o corpo já parseado é aceito (201)', async () => {
+      await request(app).post(`${ADMIN_A}/abrir`).set(bearer('tk-admin'));
+      const corpo = { respostas: completas() };
+
+      const res = await request(comCorpoPreLido(Buffer.from(JSON.stringify(corpo)), corpo))
+        .post(`/api/coleta/${TOKEN_NOVO}/respostas`)
+        .set('Content-Type', 'application/json')
+        .send('{}');
+
+      expect(res.status).toBe(201);
+      expect(repo.respostas('empresa-a', 'projeto-a')).toHaveLength(1);
+    });
   });
 });
