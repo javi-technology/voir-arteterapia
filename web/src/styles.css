@@ -110,9 +110,100 @@
   background: linear-gradient(
     135deg,
     var(--color-creme),
-    var(--color-veu-escuro) 55%,
+    var(--color-creme-claro) 55%,
     var(--color-azul-claro)
   );
+}
+
+/* Espiral da marca como máscara: a cor vem do currentColor (PLACEHOLDER do arquivo). */
+@utility marca-espiral {
+  background-color: currentColor;
+  mask: url('/marca/espiral-placeholder.svg') center / contain no-repeat;
+}
+
+/* Botões em pílula com alvo de toque de 48 px. */
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 10px 24px;
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  font-size: 1rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+@utility btn-primario {
+  background-color: var(--color-vinho);
+  color: var(--color-branco);
+
+  &:hover {
+    background-color: var(--color-vinho-escuro);
+  }
+}
+
+@utility btn-secundario {
+  border-color: currentColor;
+  color: inherit;
+}
+
+/* Sobretítulo das seções (a cor fica no text-* de cada uso). */
+@utility rotulo {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+@utility titulo-secao {
+  font-size: clamp(1.7rem, 6.5vw, 2.6rem);
+}
+
+@utility cartao {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 22px;
+  background-color: var(--color-creme-claro);
+}
+
+/* Link que torna o cartão inteiro clicável, com o texto sublinhado por borda. */
+@utility link-cartao {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  text-decoration: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+
+  & > span {
+    border-bottom: 2px solid currentColor;
+  }
+}
+
+/* PLACEHOLDER das miniaturas da galeria. */
+@utility miniatura {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1 / 1;
+  background-color: var(--color-azul-claro);
+  color: var(--color-caramelo-escuro);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  outline: 2px dashed var(--color-caramelo-escuro);
+  outline-offset: -2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
