@@ -68,6 +68,29 @@ clientes, projetos e relatórios COPSOQ. Projeto Firebase: `voirarteterapia`.
 - Questionário em código, orientado a dados, em `functions/src/questionario/definicao.ts`.
   **PENDENTE**: hoje é um placeholder (textos de exemplo) até chegar o material oficial do COPSOQ II.
 
+### Relatório COPSOQ do projeto (issue #5)
+
+| Método | Caminho                                                        | Quem    | Resposta                                      |
+| ------ | -------------------------------------------------------------- | ------- | --------------------------------------------- |
+| GET    | `/api/admin/empresas/:empresaId/projetos/:projetoId/relatorio` | admin   | relatório em JSON (liberado ou bloqueado)     |
+| GET    | `.../relatorio/pdf`                                            | admin   | PDF como anexo (`409 relatorio_bloqueado`)    |
+| GET    | `/api/empresa/projetos/:projetoId/relatorio`                   | empresa | o do próprio projeto (empresaId vem do login) |
+| GET    | `/api/empresa/projetos/:projetoId/relatorio/pdf`               | empresa | PDF do próprio projeto                        |
+
+- Cálculo puro em `functions/src/relatorio/calculo.ts`: cada resposta é levada a 0–100 pela
+  escala do item (itens invertidos espelhados), a média de cada pessoa por dimensão e depois a
+  média entre pessoas. Faixas favorável, intermediário e risco conforme o `sentido` da dimensão.
+  Só entram respostas da `versaoQuestionario` atual.
+- **Anonimato**: abaixo do limiar mínimo de respondentes o relatório fica `bloqueado` (só a
+  contagem aparece); dimensão respondida por menos pessoas que o limiar também fica escondida.
+- O PDF é gerado na hora pela própria `api` (pdfkit, logo oficial e Nunito Sans em
+  `functions/assets`), com `Cache-Control: private, no-store`. Nada vai para o Cloud Storage.
+- Telas: `/sistema/admin/empresas/:empresaId/projetos/:projetoId/relatorio` e
+  `/sistema/empresa/projetos/:projetoId/relatorio` (link "Ver relatório" no detalhe do projeto).
+- **PENDENTE**: fórmula e faixas oficiais do COPSOQ II, limiar mínimo e revisão do Admin antes
+  de liberar para a empresa. Padrão atual em `functions/src/relatorio/configuracao.ts`: limiar 5
+  e cortes em 33,3 e 66,7.
+
 A função atende tanto em `/api/...` (via rewrite do Hosting) quanto na raiz (URL direta).
 
 **Cabeçalho `X-Powered-By` no emulador.** Nosso app desliga o cabeçalho, e o handler exportado
