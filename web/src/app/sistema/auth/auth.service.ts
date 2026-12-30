@@ -94,6 +94,26 @@ export class AuthService {
     this.avisarPronto();
   }
 
+  private expirando = false;
+
+  /**
+   * Encerra a sessão por expiração (401 da api ou falha ao renovar o token). Devolve `false`
+   * sem fazer nada se não há sessão ativa ou se outra expiração já está em curso. Mesmo se o
+   * provedor falhar ao sair, a sessão local fica encerrada (falha fechada).
+   */
+  async expirarSessao(): Promise<boolean> {
+    if (!this.usuario() || this.expirando) return false;
+    this.expirando = true;
+    await this.sair()
+      .catch(() => undefined)
+      .finally(() => {
+        this.usuario.set(null);
+        this.estado.set('anonimo');
+        this.expirando = false;
+      });
+    return true;
+  }
+
   async sair(): Promise<void> {
     await this.provedor.sair();
     this.usuario.set(null);

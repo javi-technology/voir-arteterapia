@@ -18,19 +18,27 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   if (!ehApi(req.url)) return next(req);
   const auth = inject(AuthService);
   const router = inject(Router);
-  return from(auth.token()).pipe(
-    switchMap((token) =>
-      next(token ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req),
-    ),
-    catchError((erro: HttpErrorResponse) => {
-      if (erro.status === 401) {
-        void auth
-          .sair()
-          .then(() =>
-            router.navigate(['/sistema/entrar'], { queryParams: { motivo: 'sessao-expirada' } }),
-          );
+  /** Só age com sessão ativa (não sobrescreve ?motivo=saiu) e uma vez por expiração. */
+  const expirar = (): void => {
+    void auth.expirarSessao().then((expirou) => {
+      if (expirou) {
+        void router.navigate(['/sistema/entrar'], { queryParams: { motivo: 'sessao-expirada' } });
       }
-      return throwError(() => erro);
-    }),
+    });
+  };
+  // Renovar o token pode falhar (conta desativada, sessão revogada): trata como expiração.
+  const token = auth.token().catch((erro: unknown) => {
+    expirar();
+    throw erro;
+  });
+  return from(token).pipe(
+    switchMap((valor) =>
+      next(valor ? req.clone({ setHeaders: { Authorization: `Bearer ${valor}` } }) : req).pipe(
+        catchError((erro: HttpErrorResponse) => {
+          if (erro.status === 401) expirar();
+          return throwError(() => erro);
+        }),
+      ),
+    ),
   );
 };
