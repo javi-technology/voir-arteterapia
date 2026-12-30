@@ -417,4 +417,30 @@ describe('Responder (página pública /responder/:token)', () => {
     expect(meta.getTag('name="referrer"')?.content).toBe('no-referrer');
     expect(meta.getTag('name="robots"')?.content).toBe('noindex, nofollow');
   });
+
+  describe('I4: nada roda depois de sair da página', () => {
+    it('destruir com o questionário carregando cancela a requisição', async () => {
+      await estabilizar();
+      const pendente = http.expectOne('/api/coleta/tk-1');
+
+      fixture.destroy();
+
+      expect(pendente.cancelled).toBe(true);
+    });
+
+    it('destruir com o envio pendente cancela a requisição (sem NG0205 no foco)', async () => {
+      await carregar();
+      marcar('r1', 'Sempre');
+      marcar('r2', 'Sim');
+      marcar('a1', 'Nunca');
+      await estabilizar();
+      enviar();
+      await estabilizar();
+      const pendente = http.expectOne('/api/coleta/tk-1/respostas');
+
+      fixture.destroy();
+
+      expect(pendente.cancelled).toBe(true);
+    });
+  });
 });
