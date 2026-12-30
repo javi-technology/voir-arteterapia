@@ -60,7 +60,7 @@ export class AuthService {
 
   constructor() {
     const cancelar = this.provedor.observar((u) => {
-      this.usuario.set(u ? usuarioDaSessao(u) : null);
+      this.definirUsuario(u ? usuarioDaSessao(u) : null);
       this.estado.set(u ? 'autenticado' : 'anonimo');
       this.avisarPronto();
     });
@@ -89,25 +89,41 @@ export class AuthService {
       const codigo = erro instanceof ErroProvedorAuth ? erro.codigo : '';
       throw new ErroEntrar(ERROS_FIREBASE[codigo] ?? 'erro_desconhecido');
     }
-    this.usuario.set(usuarioDaSessao(usuario));
+    this.definirUsuario(usuarioDaSessao(usuario));
     this.estado.set('autenticado');
     this.avisarPronto();
   }
 
   private expirando = false;
+  private geracao = 0;
+
+  /**
+   * Número da sessão atual: muda a cada login, logout ou troca de conta (não muda na renovação
+   * do token). Serve para descartar respostas atrasadas de uma sessão anterior.
+   */
+  geracaoSessao(): number {
+    return this.geracao;
+  }
+
+  private definirUsuario(usuario: UsuarioSessao | null): void {
+    if ((usuario?.uid ?? null) !== (this.usuario()?.uid ?? null)) this.geracao++;
+    this.usuario.set(usuario);
+  }
 
   /**
    * Encerra a sessão por expiração (401 da api ou falha ao renovar o token). Devolve `false`
-   * sem fazer nada se não há sessão ativa ou se outra expiração já está em curso. Mesmo se o
-   * provedor falhar ao sair, a sessão local fica encerrada (falha fechada).
+   * sem fazer nada se não há sessão ativa, se outra expiração já está em curso ou se
+   * `geracao` (a sessão em que a requisição começou) não é mais a atual. Mesmo se o provedor
+   * falhar ao sair, a sessão local fica encerrada (falha fechada).
    */
-  async expirarSessao(): Promise<boolean> {
+  async expirarSessao(geracao?: number): Promise<boolean> {
     if (!this.usuario() || this.expirando) return false;
+    if (geracao !== undefined && geracao !== this.geracao) return false;
     this.expirando = true;
     await this.sair()
       .catch(() => undefined)
       .finally(() => {
-        this.usuario.set(null);
+        this.definirUsuario(null);
         this.estado.set('anonimo');
         this.expirando = false;
       });
@@ -116,7 +132,7 @@ export class AuthService {
 
   async sair(): Promise<void> {
     await this.provedor.sair();
-    this.usuario.set(null);
+    this.definirUsuario(null);
     this.estado.set('anonimo');
   }
 
