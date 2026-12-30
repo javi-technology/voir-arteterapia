@@ -70,10 +70,11 @@ export function gerarPdfRelatorio(relatorio: RelatorioDoProjeto): Promise<Buffer
 
   let y = desenharCapa(doc, relatorio, resultado, logo);
   y = desenharTituloSecao(doc, 'Resultados por dimensão', y);
+  y = desenharEixo(doc, relatorio, y);
   for (const dimensao of resultado.dimensoes) {
     if (y + ALTURA_LINHA > LIMITE_CONTEUDO) {
       doc.addPage();
-      y = desenharCabecalhoContinuacao(doc, relatorio, logo);
+      y = desenharEixo(doc, relatorio, desenharCabecalhoContinuacao(doc, relatorio, logo));
     }
     desenharDimensao(doc, dimensao, relatorio, y);
     y += ALTURA_LINHA;
@@ -353,12 +354,6 @@ function desenharDimensao(
       .lineWidth(1)
       .stroke(COR.suave);
   }
-  doc
-    .font('regular')
-    .fontSize(7)
-    .fillColor(COR.suave)
-    .text('0', trilhaX, trilhaY + 15, { lineBreak: false })
-    .text('100', trilhaX, trilhaY + 15, { width: trilhaLargura, align: 'right', lineBreak: false });
 
   doc
     .font('negrito')
@@ -370,6 +365,24 @@ function desenharDimensao(
     .fontSize(8.5)
     .fillColor(faixa.texto)
     .text(faixa.rotulo, valorX, y + 18, { lineBreak: false });
+}
+
+/** Régua 0–100 com os cortes das faixas, uma vez no topo da lista de cada página. */
+function desenharEixo(doc: Documento, relatorio: RelatorioDoProjeto, y: number): number {
+  const trilhaX = MARGEM + COLUNA_NOME;
+  const trilhaLargura = LARGURA_UTIL - COLUNA_NOME - COLUNA_VALOR;
+  const { corteInferior, corteSuperior } = relatorio.configuracao.faixas;
+  rotuloPequeno(doc, 'Dimensão', MARGEM, y, COLUNA_NOME - 10);
+  rotuloPequeno(doc, 'Pontuação', trilhaX + trilhaLargura + 14, y, COLUNA_VALOR - 14);
+  doc.font('regular').fontSize(7.5).fillColor(COR.suave);
+  for (const marca of [0, corteInferior, corteSuperior, 100]) {
+    const x = trilhaX + (marca / 100) * trilhaLargura;
+    const texto = marca === 0 || marca === 100 ? String(marca) : numero(marca);
+    const largura = doc.widthOfString(texto);
+    const inicio = Math.min(Math.max(x - largura / 2, trilhaX), trilhaX + trilhaLargura - largura);
+    doc.text(texto, inicio, y, { lineBreak: false });
+  }
+  return y + 18;
 }
 
 function desenharRodapes(doc: Documento): void {
