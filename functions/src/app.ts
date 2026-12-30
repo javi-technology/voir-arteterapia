@@ -25,7 +25,7 @@ export function createApp(parciais: Partial<DependenciasApp> = {}): Express {
   app.use('/api', coleta);
   app.use(coleta);
 
-  app.use(express.json({ limit: '20kb' }));
+  app.use(express.json({ limit: '100kb' }));
 
   const routes = Router();
   routes.get('/health', (_req, res) => {

@@ -11,6 +11,7 @@ interface ItemMenu {
 const MENUS: Record<'admin' | 'empresa', ItemMenu[]> = {
   admin: [
     { rotulo: 'Início', destino: '/sistema/admin' },
+    { rotulo: 'Empresas', destino: '/sistema/admin/empresas' },
     { rotulo: 'Contas de acesso', destino: '/sistema/admin/contas' },
   ],
   empresa: [{ rotulo: 'Início', destino: '/sistema/empresa' }],

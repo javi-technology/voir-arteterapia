@@ -9,10 +9,10 @@ import { AvisoCarga } from './ui';
   selector: 'app-empresa-painel',
   imports: [AvisoCarga, ListaProjetos],
   template: `
-    <div class="conteiner py-8 tablet:py-12">
+    <div>
       @if (empresa(); as e) {
-        <p class="m-0 text-suave">Área da empresa</p>
-        <h1 class="m-0 mt-1 text-4xl text-verde-profundo">{{ e.nomeFantasia }}</h1>
+        <span class="rotulo text-verde-texto">Empresa</span>
+        <h1 class="titulo-secao m-0 text-tinta">{{ e.nomeFantasia }}</h1>
         @if (!e.ativa) {
           <p class="mt-4 rounded-folha border-2 border-caramelo-escuro bg-creme-claro p-4">
             Esta empresa está encerrada no sistema. Os projetos seguem disponíveis só para consulta.
@@ -20,7 +20,7 @@ import { AvisoCarga } from './ui';
         }
 
         <section aria-labelledby="titulo-seus-projetos" class="mt-8 flex flex-col gap-4">
-          <h2 id="titulo-seus-projetos" class="m-0 text-2xl text-verde-profundo">Seus projetos</h2>
+          <h2 id="titulo-seus-projetos" class="m-0 text-[1.5rem] text-tinta">Seus projetos</h2>
           @switch (projetos.estado().tipo) {
             @case ('ok') {
               <app-lista-projetos

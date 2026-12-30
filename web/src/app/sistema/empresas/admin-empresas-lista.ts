@@ -9,9 +9,10 @@ import { AvisoCarga, SeloStatus } from './ui';
   selector: 'app-admin-empresas-lista',
   imports: [RouterLink, SeloStatus, AvisoCarga],
   template: `
-    <div class="conteiner py-8 tablet:py-12">
+    <div>
+      <span class="rotulo text-verde-texto">Equipe Voir</span>
       <div class="flex flex-wrap items-end justify-between gap-4">
-        <h1 class="m-0 text-4xl text-verde-profundo">Empresas clientes</h1>
+        <h1 class="titulo-secao m-0 text-tinta">Empresas clientes</h1>
         <a class="btn btn-primario" routerLink="/sistema/admin/empresas/nova">Cadastrar empresa</a>
       </div>
 
