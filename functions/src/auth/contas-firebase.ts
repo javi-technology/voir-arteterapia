@@ -15,7 +15,7 @@ const HOSTS_LOCAIS = new Set(['localhost', '127.0.0.1']);
 
 /**
  * Valida a URL de volta depois de definir a senha (`URL_DEFINICAO_SENHA`): vazia vira ausente;
- * só `https:`, ou `http:` em localhost/127.0.0.1 quando o emulador do Auth está em uso.
+ * só `https:` (ou `http:` em localhost/127.0.0.1 com o emulador do Auth), sem usuário ou senha.
  */
 export function validarUrlContinuacao(
   valor: string | undefined,
@@ -28,6 +28,9 @@ export function validarUrlContinuacao(
     url = new URL(limpo);
   } catch {
     throw new Error('URL_DEFINICAO_SENHA inválida.');
+  }
+  if (url.username || url.password) {
+    throw new Error('URL_DEFINICAO_SENHA não pode ter usuário ou senha embutidos.');
   }
   const local = url.protocol === 'http:' && emulador && HOSTS_LOCAIS.has(url.hostname);
   if (url.protocol !== 'https:' && !local) {
