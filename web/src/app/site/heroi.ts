@@ -1,13 +1,12 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { Espiral } from './espiral';
 import { Figuras } from './figuras';
-import { PlaceholderTag } from './placeholder-tag';
 import { TEXTO_HEROI } from './textos';
 import { Transicao } from './transicao';
 
 @Component({
   selector: 'app-heroi',
-  imports: [Espiral, Figuras, PlaceholderTag, Transicao],
+  imports: [Espiral, Figuras, Transicao],
   template: `
     <div id="topo" class="escuro relative bg-verde-profundo text-creme-claro">
       <div
@@ -21,7 +20,6 @@ import { Transicao } from './transicao';
           </h1>
           <p class="mt-4 max-w-[46ch] text-[1.1rem]">
             {{ texto.apoio }}
-            <app-placeholder-tag>texto a validar</app-placeholder-tag>
           </p>
           <div class="mt-5 flex flex-wrap gap-3">
             <a class="btn btn-primario" href="#contato">Conversar pelo WhatsApp</a>

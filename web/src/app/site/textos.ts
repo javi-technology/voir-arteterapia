@@ -1,9 +1,9 @@
 /**
- * Texto do herói em um ponto único. PLACEHOLDER: o texto de marca neutro, para empresas e
- * pessoas, ainda será proposto pelo Ateliê e enviado pelo Vinicius; troque só aqui.
+ * Texto do herói em um ponto único: texto de marca neutro, para empresas e pessoas, escolhido
+ * pelo Vinicius (opção 1 do Ateliê). Para mudar a redação, troque só aqui.
  */
 export const TEXTO_HEROI = {
-  titulo: { antes: 'Um espaço para', destaque: 'ver', depois: 'o que você sente' },
+  titulo: { antes: 'Arte para', destaque: 'ver', depois: 'o que importa' },
   apoio:
-    'Arteterapia para olhar para dentro com calma, no seu ritmo, usando cor, forma e criação. Sem precisar saber desenhar.',
+    'Arteterapia para pessoas e equipes: cor, forma e criação para olhar com calma, sem precisar saber desenhar.',
 } as const;
