@@ -64,3 +64,10 @@ export function campo(el: HTMLElement, rotulo: string): HTMLInputElement {
   if (!c) throw new Error(`campo "${rotulo}" sem rótulo associado`);
   return c;
 }
+
+/** Pares termo → descrição do primeiro `dl`. */
+export function paresDl(el: HTMLElement): Record<string, string> {
+  return Object.fromEntries(
+    [...el.querySelectorAll('dl dt')].map((dt) => [texto(dt), texto(dt.nextElementSibling)]),
+  );
+}

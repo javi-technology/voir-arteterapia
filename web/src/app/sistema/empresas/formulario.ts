@@ -53,28 +53,30 @@ export function erroDoControle(c: AbstractControl): string | null {
   imports: [ReactiveFormsModule],
   template: `
     <div class="flex flex-col gap-1.5">
-      <label [for]="id()" class="font-bold">
+      <label [for]="idCampo()" class="font-bold">
         {{ def().rotulo }}
         @if (!def().obrigatorio) {
           <span class="font-normal text-suave">(opcional)</span>
         }
       </label>
       @if (def().dica) {
-        <p [id]="id() + '-dica'" class="m-0 text-sm text-suave">{{ def().dica }}</p>
+        <p [id]="idCampo() + '-dica'" class="m-0 text-sm text-suave">{{ def().dica }}</p>
       }
       <input
-        [id]="id()"
+        [id]="idCampo()"
         [type]="def().tipo"
         [formControl]="controle()"
         [required]="def().obrigatorio"
         [attr.autocomplete]="def().autocomplete ?? null"
         [attr.aria-invalid]="erro() ? 'true' : 'false'"
-        [attr.aria-describedby]="erro() ? id() + '-erro' : def().dica ? id() + '-dica' : null"
+        [attr.aria-describedby]="
+          erro() ? idCampo() + '-erro' : def().dica ? idCampo() + '-dica' : null
+        "
         class="min-h-12 rounded-xl border-2 bg-branco px-4 py-2 text-tinta"
         [class]="erro() ? 'border-vinho' : 'border-suave/50'"
       />
       @if (erro(); as mensagem) {
-        <p [id]="id() + '-erro'" class="m-0 text-sm font-bold text-vinho">{{ mensagem }}</p>
+        <p [id]="idCampo() + '-erro'" class="m-0 text-sm font-bold text-vinho">{{ mensagem }}</p>
       }
     </div>
   `,
@@ -84,5 +86,6 @@ export class Campo {
   readonly def = input.required<DefinicaoCampo>();
   readonly controle = input.required<FormControl<string>>();
   readonly erro = input<string | null>(null);
-  readonly id = input.required<string>();
+  /** Id do `input` (não do host), para o `for` do rótulo e o `aria-describedby`. */
+  readonly idCampo = input.required<string>();
 }

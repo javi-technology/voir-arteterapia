@@ -1,0 +1,179 @@
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  type ElementRef,
+  inject,
+  Injector,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Carga } from './carga';
+import { EmpresasApi, type StatusProjeto } from './empresas.api';
+import { dataBR, diaDoInstante, mensagemDeErro } from './formatos';
+import { AvisoCarga, SeloStatus } from './ui';
+
+/**
+ * Detalhe do projeto. Admin (`/sistema/admin/empresas/:empresaId/projetos/:projetoId`) vê as
+ * ações de ciclo; empresa (`/sistema/empresa/projetos/:projetoId`, `data.area = 'empresa'`) só lê.
+ */
+@Component({
+  selector: 'app-projeto-detalhe',
+  imports: [RouterLink, SeloStatus, AvisoCarga],
+  template: `
+    <div class="conteiner max-w-4xl py-8 tablet:py-12">
+      <a class="inline-flex min-h-11 items-center text-verde-texto underline" [routerLink]="voltar">
+        {{ ehAdmin ? '← Voltar para a empresa' : '← Seus projetos' }}
+      </a>
+      <p role="status" class="sr-only">{{ aviso() }}</p>
+
+      @if (projeto(); as p) {
+        <div class="mt-2 flex flex-wrap items-center gap-3">
+          <h1 class="m-0 text-4xl text-verde-profundo">{{ p.nome }}</h1>
+          <app-selo-status
+            [ativo]="p.status === 'ativo'"
+            rotuloAtivo="Ativo"
+            rotuloEncerrado="Encerrado"
+          />
+        </div>
+
+        <div class="mt-6 flex flex-col gap-4 rounded-folha bg-branco p-5 shadow-tela tablet:p-6">
+          <dl class="m-0 grid gap-3 tablet:grid-cols-2">
+            <div>
+              <dt class="text-sm font-bold text-suave">Período de coleta</dt>
+              <dd class="m-0">{{ data(p.inicioColeta) }} a {{ data(p.fimColeta) }}</dd>
+            </div>
+            <div>
+              <dt class="text-sm font-bold text-suave">Criado em</dt>
+              <dd class="m-0">{{ dia(p.criadoEm) }}</dd>
+            </div>
+          </dl>
+
+          @if (ehAdmin) {
+            <div class="flex flex-wrap gap-3">
+              <a
+                class="btn btn-secundario text-verde-texto"
+                [routerLink]="[voltar, 'projetos', p.id, 'editar']"
+              >
+                Editar projeto
+              </a>
+              @if (p.status === 'encerrado') {
+                <button
+                  type="button"
+                  class="btn btn-primario"
+                  [disabled]="alterando()"
+                  (click)="definirStatus('ativo')"
+                >
+                  Reabrir projeto
+                </button>
+              } @else if (!confirmando()) {
+                <button
+                  type="button"
+                  class="btn btn-secundario text-vinho"
+                  (click)="pedirConfirmacao()"
+                >
+                  Encerrar projeto
+                </button>
+              }
+            </div>
+            @if (p.status === 'ativo' && confirmando()) {
+              <div class="flex flex-col gap-3 rounded-xl border-2 border-vinho p-4">
+                <p #confirmacao tabindex="-1" class="m-0">
+                  Encerrar {{ p.nome }}? O projeto continua visível para a empresa, só para
+                  consulta. Você pode reabrir depois.
+                </p>
+                <div class="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    class="btn btn-primario"
+                    [disabled]="alterando()"
+                    (click)="definirStatus('encerrado')"
+                  >
+                    Confirmar encerramento
+                  </button>
+                  <button type="button" class="btn btn-secundario" (click)="confirmando.set(false)">
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            }
+            @if (erroAcao(); as mensagem) {
+              <p role="alert" class="m-0 font-bold text-vinho">{{ mensagem }}</p>
+            }
+          }
+        </div>
+      } @else {
+        <div class="mt-4">
+          <app-aviso-carga
+            textoCarregando="Carregando projeto…"
+            [erro]="erroCarga()"
+            (tentarDeNovo)="carga.carregar()"
+          />
+        </div>
+      }
+    </div>
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class ProjetoDetalhe {
+  private readonly api = inject(EmpresasApi);
+  private readonly injector = inject(Injector);
+  private readonly rota = inject(ActivatedRoute).snapshot;
+  protected readonly ehAdmin = this.rota.data['area'] !== 'empresa';
+  private readonly empresaId = this.rota.paramMap.get('empresaId') ?? '';
+  private readonly projetoId = this.rota.paramMap.get('projetoId') ?? '';
+  protected readonly voltar = this.ehAdmin
+    ? `/sistema/admin/empresas/${this.empresaId}`
+    : '/sistema/empresa';
+
+  protected readonly carga = new Carga(() =>
+    this.ehAdmin
+      ? this.api.obterProjeto(this.empresaId, this.projetoId)
+      : this.api.meuProjeto(this.projetoId),
+  );
+  protected readonly confirmando = signal(false);
+  protected readonly alterando = signal(false);
+  protected readonly aviso = signal('');
+  protected readonly erroAcao = signal<string | null>(null);
+  private readonly confirmacao = viewChild<ElementRef<HTMLElement>>('confirmacao');
+
+  protected readonly projeto = computed(() => {
+    const e = this.carga.estado();
+    return e.tipo === 'ok' ? e.valor : null;
+  });
+  protected readonly data = dataBR;
+  protected readonly dia = diaDoInstante;
+
+  constructor() {
+    this.carga.carregar();
+  }
+
+  protected erroCarga(): string | null {
+    const e = this.carga.estado();
+    return e.tipo === 'erro' ? e.mensagem : null;
+  }
+
+  protected pedirConfirmacao(): void {
+    this.confirmando.set(true);
+    afterNextRender(() => this.confirmacao()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  protected definirStatus(status: StatusProjeto): void {
+    this.alterando.set(true);
+    this.erroAcao.set(null);
+    this.api.alterarProjeto(this.empresaId, this.projetoId, { status }).subscribe({
+      next: (projeto) => {
+        this.alterando.set(false);
+        this.confirmando.set(false);
+        this.carga.definir(projeto);
+        this.aviso.set(status === 'ativo' ? 'Projeto reaberto.' : 'Projeto encerrado.');
+      },
+      error: (erro: unknown) => {
+        this.alterando.set(false);
+        this.erroAcao.set(mensagemDeErro(erro));
+      },
+    });
+  }
+}

@@ -6,6 +6,13 @@ export function dataBR(dia: string): string {
   return `${d ?? ''}/${mes ?? ''}/${ano ?? ''}`;
 }
 
+const DIA_SP = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' });
+
+/** Instante ISO 8601 → dd/mm/aaaa no fuso de São Paulo. */
+export function diaDoInstante(iso: string): string {
+  return DIA_SP.format(new Date(iso));
+}
+
 export function cnpjFormatado(cnpj: string | null): string {
   if (!cnpj) return 'Não informado';
   return cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');

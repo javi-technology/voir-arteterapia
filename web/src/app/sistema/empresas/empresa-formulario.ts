@@ -73,7 +73,7 @@ type NomeCampo = 'nomeFantasia' | 'razaoSocial' | 'cnpj' | 'contatoNome' | 'cont
           @for (c of campos; track c.nome) {
             <app-campo
               [def]="c"
-              [id]="'empresa-' + c.nome"
+              [idCampo]="'empresa-' + c.nome"
               [controle]="controle(c.nome)"
               [erro]="erroDe(c.nome)"
             />

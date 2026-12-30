@@ -1,0 +1,226 @@
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  type ElementRef,
+  inject,
+  Injector,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Carga } from './carga';
+import { EmpresasApi, type Empresa } from './empresas.api';
+import { cnpjFormatado, diaDoInstante, mensagemDeErro } from './formatos';
+import { ListaProjetos } from './lista-projetos';
+import { AvisoCarga, SeloStatus } from './ui';
+
+/** `/sistema/admin/empresas/:empresaId`: dados, ciclo (encerrar/reativar) e projetos. */
+@Component({
+  selector: 'app-admin-empresa-detalhe',
+  imports: [RouterLink, SeloStatus, AvisoCarga, ListaProjetos],
+  template: `
+    <div class="conteiner py-8 tablet:py-12">
+      <a
+        class="inline-flex min-h-11 items-center text-verde-texto underline"
+        routerLink="/sistema/admin/empresas"
+      >
+        ← Todas as empresas
+      </a>
+      <p role="status" class="sr-only">{{ aviso() }}</p>
+
+      @if (empresa(); as e) {
+        <div class="mt-2 flex flex-wrap items-center gap-3">
+          <h1 class="m-0 text-4xl text-verde-profundo">{{ e.nomeFantasia }}</h1>
+          <app-selo-status [ativo]="e.ativa" />
+        </div>
+
+        <div class="mt-6 grid gap-6 desktop:grid-cols-[2fr_3fr]">
+          <div class="flex flex-col gap-4 rounded-folha bg-branco p-5 shadow-tela tablet:p-6">
+            <h2 class="m-0 text-2xl text-verde-profundo">Dados da empresa</h2>
+            <dl class="m-0 grid gap-3">
+              <div>
+                <dt class="text-sm font-bold text-suave">Razão social</dt>
+                <dd class="m-0">{{ e.razaoSocial }}</dd>
+              </div>
+              <div>
+                <dt class="text-sm font-bold text-suave">CNPJ</dt>
+                <dd class="m-0">{{ cnpj(e.cnpj) }}</dd>
+              </div>
+              <div>
+                <dt class="text-sm font-bold text-suave">Contato</dt>
+                <dd class="m-0">{{ e.contatoNome }}</dd>
+              </div>
+              <div>
+                <dt class="text-sm font-bold text-suave">E-mail do contato</dt>
+                <dd class="m-0 break-all">{{ e.contatoEmail }}</dd>
+              </div>
+              <div>
+                <dt class="text-sm font-bold text-suave">Cadastrada em</dt>
+                <dd class="m-0">{{ dia(e.criadaEm) }}</dd>
+              </div>
+            </dl>
+
+            <div class="flex flex-wrap gap-3">
+              <a
+                class="btn btn-secundario text-verde-texto"
+                [routerLink]="['/sistema/admin/empresas', e.id, 'editar']"
+              >
+                Editar dados
+              </a>
+              @if (!e.ativa) {
+                <button
+                  type="button"
+                  class="btn btn-primario"
+                  [disabled]="alterando()"
+                  (click)="definirAtiva(true)"
+                >
+                  Reativar empresa
+                </button>
+              } @else if (!confirmando()) {
+                <button
+                  type="button"
+                  class="btn btn-secundario text-vinho"
+                  (click)="pedirConfirmacao()"
+                >
+                  Encerrar empresa
+                </button>
+              }
+            </div>
+
+            @if (e.ativa && confirmando()) {
+              <div class="flex flex-col gap-3 rounded-xl border-2 border-vinho p-4">
+                <p #confirmacao tabindex="-1" class="m-0">
+                  Encerrar {{ e.nomeFantasia }}? A empresa continua vendo os próprios projetos, só
+                  para consulta, e não recebe projetos novos. Você pode reativar depois.
+                </p>
+                <div class="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    class="btn btn-primario"
+                    [disabled]="alterando()"
+                    (click)="definirAtiva(false)"
+                  >
+                    Confirmar encerramento
+                  </button>
+                  <button type="button" class="btn btn-secundario" (click)="confirmando.set(false)">
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            }
+            @if (erroAcao(); as mensagem) {
+              <p role="alert" class="m-0 font-bold text-vinho">{{ mensagem }}</p>
+            }
+          </div>
+
+          <section aria-labelledby="titulo-projetos" class="flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="titulo-projetos" class="m-0 text-2xl text-verde-profundo">Projetos</h2>
+              @if (e.ativa) {
+                <a
+                  class="btn btn-primario"
+                  [routerLink]="['/sistema/admin/empresas', e.id, 'projetos', 'novo']"
+                >
+                  Novo projeto
+                </a>
+              }
+            </div>
+            @if (!e.ativa) {
+              <p class="m-0 text-suave">Reative a empresa para criar ou reabrir projetos.</p>
+            }
+            @switch (projetos.estado().tipo) {
+              @case ('ok') {
+                <app-lista-projetos
+                  [projetos]="listaProjetos()"
+                  [base]="'/sistema/admin/empresas/' + e.id + '/projetos'"
+                  textoVazio="Nenhum projeto ainda. Crie o primeiro para preparar a coleta."
+                />
+              }
+              @default {
+                <app-aviso-carga
+                  textoCarregando="Carregando projetos…"
+                  [erro]="erroProjetos()"
+                  (tentarDeNovo)="projetos.carregar()"
+                />
+              }
+            }
+          </section>
+        </div>
+      } @else {
+        <div class="mt-4">
+          <app-aviso-carga
+            textoCarregando="Carregando empresa…"
+            [erro]="erroEmpresa()"
+            (tentarDeNovo)="recarregar()"
+          />
+        </div>
+      }
+    </div>
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class AdminEmpresaDetalhe {
+  private readonly api = inject(EmpresasApi);
+  private readonly injector = inject(Injector);
+  private readonly empresaId = inject(ActivatedRoute).snapshot.paramMap.get('empresaId') ?? '';
+
+  protected readonly carga = new Carga(() => this.api.obterEmpresa(this.empresaId));
+  protected readonly projetos = new Carga(() => this.api.listarProjetos(this.empresaId));
+  protected readonly confirmando = signal(false);
+  protected readonly alterando = signal(false);
+  protected readonly aviso = signal('');
+  protected readonly erroAcao = signal<string | null>(null);
+  private readonly confirmacao = viewChild<ElementRef<HTMLElement>>('confirmacao');
+
+  protected readonly empresa = computed(() => {
+    const e = this.carga.estado();
+    return e.tipo === 'ok' ? e.valor : null;
+  });
+  protected readonly erroEmpresa = computed(() => {
+    const e = this.carga.estado();
+    return e.tipo === 'erro' ? e.mensagem : null;
+  });
+  protected readonly listaProjetos = computed(() => {
+    const e = this.projetos.estado();
+    return e.tipo === 'ok' ? e.valor : [];
+  });
+  protected readonly erroProjetos = computed(() => {
+    const e = this.projetos.estado();
+    return e.tipo === 'erro' ? e.mensagem : null;
+  });
+  protected readonly cnpj = cnpjFormatado;
+  protected readonly dia = diaDoInstante;
+
+  constructor() {
+    this.recarregar();
+  }
+
+  protected recarregar(): void {
+    this.carga.carregar();
+    this.projetos.carregar();
+  }
+
+  protected pedirConfirmacao(): void {
+    this.confirmando.set(true);
+    afterNextRender(() => this.confirmacao()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  protected definirAtiva(ativa: boolean): void {
+    this.alterando.set(true);
+    this.erroAcao.set(null);
+    this.api.alterarEmpresa(this.empresaId, { ativa }).subscribe({
+      next: (empresa: Empresa) => {
+        this.alterando.set(false);
+        this.confirmando.set(false);
+        this.carga.definir(empresa);
+        this.aviso.set(ativa ? 'Empresa reativada.' : 'Empresa encerrada.');
+      },
+      error: (erro: unknown) => {
+        this.alterando.set(false);
+        this.erroAcao.set(mensagemDeErro(erro));
+      },
+    });
+  }
+}

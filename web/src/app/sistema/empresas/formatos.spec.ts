@@ -1,10 +1,22 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { cnpjFormatado, dataBR, errosDeCampo, mensagemDeErro, MENSAGENS_CAMPO } from './formatos';
+import {
+  cnpjFormatado,
+  dataBR,
+  diaDoInstante,
+  errosDeCampo,
+  mensagemDeErro,
+  MENSAGENS_CAMPO,
+} from './formatos';
 
 describe('formatos da área de empresas', () => {
   it('dataBR mostra YYYY-MM-DD como dd/mm/aaaa sem passar por fuso horário', () => {
     expect(dataBR('2027-03-01')).toBe('01/03/2027');
     expect(dataBR('2027-12-31')).toBe('31/12/2027');
+  });
+
+  it('diaDoInstante mostra o dia em America/Sao_Paulo', () => {
+    expect(diaDoInstante('2027-01-15T12:00:00.000Z')).toBe('15/01/2027');
+    expect(diaDoInstante('2027-01-16T02:00:00.000Z')).toBe('15/01/2027');
   });
 
   it('cnpjFormatado aplica a máscara e mostra "Não informado" quando ausente', () => {
