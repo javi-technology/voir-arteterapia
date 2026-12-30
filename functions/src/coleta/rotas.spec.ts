@@ -202,6 +202,7 @@ describe('rotas da coleta na api', () => {
         empresa: 'Empresa A',
         projeto: 'Clima 2027',
         questionario: JSON.parse(JSON.stringify(QUESTIONARIO)) as unknown,
+        minimoRespondentes: 5,
       });
     });
 
@@ -245,7 +246,41 @@ describe('rotas da coleta na api', () => {
       const res = await request(app).get(`/api/coleta/${TOKEN_NOVO}`);
 
       expect(res.status).toBe(409);
-      expect(res.body).toEqual({ erro: 'coleta_nao_iniciada' });
+      expect(res.body).toEqual({ erro: 'coleta_nao_iniciada', inicioColeta: '2027-03-01' });
+    });
+
+    it('agendada e indisponível não vazam nome da empresa nem do projeto', async () => {
+      agora = new Date('2027-02-20T15:00:00Z');
+      await abrirA();
+      const agendada = await request(app).get(`/api/coleta/${TOKEN_NOVO}`);
+
+      agora = DENTRO;
+      await request(app).post(`${ADMIN_A}/encerrar`).set(bearer('tk-admin'));
+      const fechada = await request(app).get(`/api/coleta/${TOKEN_NOVO}`);
+
+      for (const res of [agendada, fechada]) {
+        const texto = JSON.stringify(res.body);
+        expect(texto).not.toContain('Empresa A');
+        expect(texto).not.toContain('Clima 2027');
+        expect(Object.keys(res.body as object).sort()).toEqual(
+          res === agendada ? ['erro', 'inicioColeta'] : ['erro'],
+        );
+      }
+    });
+
+    it('410 neutro também para empresa inativa e projeto encerrado (mesmo corpo)', async () => {
+      await abrirA();
+      const inativa = criarRepositorioColetaMemoria({
+        ...SEMENTE,
+        empresas: { ...SEMENTE.empresas, 'empresa-a': { nomeFantasia: 'A', ativa: false } },
+      });
+      await inativa.abrirColeta('empresa-a', 'projeto-a', TOKEN_NOVO);
+      app = createApp({ verificador, relogio: () => agora, repositorioColeta: inativa });
+
+      const res = await request(app).get(`/api/coleta/${TOKEN_NOVO}`);
+
+      expect(res.status).toBe(410);
+      expect(res.body).toEqual({ erro: 'coleta_encerrada' });
     });
   });
 
