@@ -45,6 +45,26 @@ describe('regras do Firestore (fechadas por padrão)', () => {
     await assertFails(getDoc(doc(db, 'empresas/e1')));
   });
 
+  // Issue #3: empresas e projetos só pela `api` (Admin SDK), nem a própria empresa lê direto.
+  it('nega à empresa ler a própria empresa e os próprios projetos direto no Firestore', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'empresas/e1'), { nomeFantasia: 'E1', ativa: true });
+      await setDoc(doc(ctx.firestore(), 'empresas/e1/projetos/p1'), { nome: 'P1' });
+    });
+    const db = env
+      .authenticatedContext('usuario-e1', { papel: 'empresa', empresaId: 'e1' })
+      .firestore();
+    await assertFails(getDoc(doc(db, 'empresas/e1')));
+    await assertFails(getDoc(doc(db, 'empresas/e1/projetos/p1')));
+    await assertFails(getDocs(collection(db, 'empresas/e1/projetos')));
+  });
+
+  it('nega escrita direta em projetos até para admin (escrita só pela api)', async () => {
+    const db = env.authenticatedContext('admin-1', { papel: 'admin' }).firestore();
+    await assertFails(setDoc(doc(db, 'empresas/e1/projetos/p1'), { nome: 'P1' }));
+    await assertFails(getDocs(collection(db, 'empresas')));
+  });
+
   describe('coleta anônima (issue #4): só a api acessa, pelo Admin SDK', () => {
     const TOKEN = 'a'.repeat(43);
     const RESPOSTAS = 'empresas/e1/projetos/p1/respostas';

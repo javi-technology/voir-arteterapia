@@ -11,7 +11,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "build": "tsup",
-    "test:integracao": "vitest run --config vitest.integracao.config.ts"
+    "test:integracao": "vitest run --config vitest.integracao.config.ts",
+    "test:emulador": "vitest run src/dominio/repositorio-firestore.spec.ts"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

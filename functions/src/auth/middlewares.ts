@@ -1,3 +1,4 @@
+// STUB da issue #3 com o contrato da #2: substituído pelo arquivo da #2 no merge.
 import type { Request, RequestHandler, Response } from 'express';
 import type { Papel, UsuarioAutenticado, VerificadorToken } from './tipos';
 
