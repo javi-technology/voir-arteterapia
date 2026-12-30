@@ -20,7 +20,9 @@ describe('urlRelatorio', () => {
 
 describe('RelatorioService', () => {
   function configurar() {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
     return {
       servico: TestBed.inject(RelatorioService),
       http: TestBed.inject(HttpTestingController),
