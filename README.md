@@ -41,6 +41,14 @@ clientes, projetos e relatórios COPSOQ. Projeto Firebase: `voirarteterapia`.
 
 A função atende tanto em `/api/...` (via rewrite do Hosting) quanto na raiz (URL direta).
 
+**Cabeçalho `X-Powered-By` no emulador.** Nosso app desliga o cabeçalho, e o handler exportado
+não o envia (teste em `functions/src/index.spec.ts`). Mesmo assim, no emulador de Functions a
+resposta traz `X-Powered-By: Express`: o runtime do emulador (`firebase-tools`) embrulha a
+função no próprio app Express, que deixa esse padrão ligado, e o Express só acrescenta o
+cabeçalho, nunca o remove. No runtime real (Cloud Functions 2nd Gen, com o
+`@google-cloud/functions-framework`), o app externo chama `app.disable('x-powered-by')`, então
+o cabeçalho não aparece. É uma diferença só do ambiente local.
+
 ## Pré-requisitos
 
 - Node.js 22 (veja `.nvmrc`) e npm 10.
