@@ -33,7 +33,12 @@ const questionario: DefinicaoQuestionario = {
   ],
 };
 
-function projeto(empresaId: string, projetoId: string, nome: string): ProjetoDoRelatorio {
+function projeto(
+  empresaId: string,
+  projetoId: string,
+  nome: string,
+  extra: Partial<ProjetoDoRelatorio['projeto']> = {},
+): ProjetoDoRelatorio {
   return {
     empresa: { id: empresaId, nomeFantasia: `Empresa ${empresaId}` },
     projeto: {
@@ -42,6 +47,7 @@ function projeto(empresaId: string, projetoId: string, nome: string): ProjetoDoR
       inicioColeta: '2026-03-01',
       fimColeta: '2026-03-31',
       status: 'encerrado',
+      ...extra,
     },
   };
 }
@@ -52,11 +58,20 @@ function criarFonte(): FonteRelatorio & { chamadas: string[] } {
     'emp-a/proj-a': projeto('emp-a', 'proj-a', 'Clima 2026 A'),
     'emp-a/proj-pequeno': projeto('emp-a', 'proj-pequeno', 'Projeto pequeno'),
     'emp-b/proj-b': projeto('emp-b', 'proj-b', 'Clima 2026 B'),
+    // Relógio dos testes: 2026-04-02.
+    'emp-a/proj-em-coleta': projeto('emp-a', 'proj-em-coleta', 'Em coleta', {
+      status: 'ativo',
+      fimColeta: '2026-04-30',
+    }),
+    'emp-a/proj-prazo': projeto('emp-a', 'proj-prazo', 'Prazo vencido', { status: 'ativo' }),
   };
+  const cinco = [{ a1: 4 }, { a1: 4 }, { a1: 3 }, { a1: 4 }, { a1: 4 }, { a1: 2 }];
   const respostas: Record<string, RespostasIndividuais[]> = {
     'emp-a/proj-a/v2': [{ a1: 4 }, { a1: 4 }, { a1: 3 }, { a1: 4 }, { a1: 4 }],
     'emp-a/proj-pequeno/v2': [{ a1: 1 }, { a1: 2 }],
     'emp-b/proj-b/v2': [{ a1: 0 }, { a1: 0 }, { a1: 0 }, { a1: 0 }, { a1: 0 }],
+    'emp-a/proj-em-coleta/v2': cinco,
+    'emp-a/proj-prazo/v2': cinco,
   };
   const chamadas: string[] = [];
   return {
@@ -150,6 +165,7 @@ describe('GET relatório (JSON)', () => {
       status: 'bloqueado',
       totalRespondentes: 2,
       limiarMinimo: 5,
+      motivo: 'limiar',
     });
   });
 
@@ -221,16 +237,173 @@ describe('isolamento entre empresas e papéis (relatório)', () => {
     },
   );
 
-  it('empresa sem empresaId nas claims recebe 403', async () => {
-    usuarios['token-sem-empresa'] = { uid: 'u-x', papel: 'empresa' };
+  it.each([ROTA_EMPRESA_A, `${ROTA_EMPRESA_A}/pdf`])(
+    'empresa sem empresaId nas claims recebe 403 sem_empresa (%s)',
+    async (rota) => {
+      usuarios['token-sem-empresa'] = { uid: 'u-x', papel: 'empresa' };
+      const { app, fonteRelatorio } = montar();
+
+      const res = await request(app).get(rota).set('Authorization', 'Bearer token-sem-empresa');
+
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({ erro: 'sem_empresa' });
+      expect(fonteRelatorio.chamadas).toEqual([]);
+    },
+  );
+
+  it('empresa com empresaId que não é um segmento válido recebe 403 sem_empresa', async () => {
+    usuarios['token-empresa-torta'] = { uid: 'u-y', papel: 'empresa', empresaId: 'emp-a/x' };
     const { app, fonteRelatorio } = montar();
 
     const res = await request(app)
       .get(ROTA_EMPRESA_A)
-      .set('Authorization', 'Bearer token-sem-empresa');
+      .set('Authorization', 'Bearer token-empresa-torta');
 
     expect(res.status).toBe(403);
+    expect(res.body).toEqual({ erro: 'sem_empresa' });
     expect(fonteRelatorio.chamadas).toEqual([]);
+  });
+});
+
+describe('IDs de rota do relatório (segmento único antes do Firestore)', () => {
+  const invalidos = [
+    'emp-a%2Fprojetos%2Fx',
+    '%2E%2E',
+    '.',
+    '__x__',
+    'a.b',
+    'a%20b',
+    'x'.repeat(129),
+  ];
+
+  it.each(invalidos)(
+    'empresaId inválido (%s) na rota do admin responde 404 sem ler nada',
+    async (id) => {
+      const { app, fonteRelatorio } = montar();
+
+      for (const sufixo of ['', '/pdf']) {
+        const res = await request(app)
+          .get(`/api/admin/empresas/${id}/projetos/proj-a/relatorio${sufixo}`)
+          .set('Authorization', 'Bearer token-admin');
+
+        expect(res.status).toBe(404);
+        expect(res.headers['cache-control']).toContain('no-store');
+      }
+      expect(fonteRelatorio.chamadas).toEqual([]);
+    },
+  );
+
+  it.each(invalidos)('projetoId inválido (%s) responde 404 sem ler nada', async (id) => {
+    const { app, fonteRelatorio } = montar();
+
+    for (const rota of [
+      `/api/admin/empresas/emp-a/projetos/${id}/relatorio`,
+      `/api/admin/empresas/emp-a/projetos/${id}/relatorio/pdf`,
+      `/api/empresa/projetos/${id}/relatorio`,
+      `/api/empresa/projetos/${id}/relatorio/pdf`,
+    ]) {
+      const res = await request(app)
+        .get(rota)
+        .set('Authorization', rota.includes('/admin/') ? 'Bearer token-admin' : 'Bearer token-a');
+
+      expect(res.status).toBe(404);
+    }
+    expect(fonteRelatorio.chamadas).toEqual([]);
+  });
+
+  it('aceita IDs com letras, números, hífen e sublinhado', async () => {
+    const { app, fonteRelatorio } = montar();
+
+    await request(app)
+      .get('/api/admin/empresas/Emp_9-z/projetos/P_1-x/relatorio')
+      .set('Authorization', 'Bearer token-admin');
+
+    expect(fonteRelatorio.chamadas).toEqual(['projeto:Emp_9-z/P_1-x']);
+  });
+});
+
+describe('Cache-Control nas rotas do relatório', () => {
+  const casos: [string, string | undefined][] = [
+    [ROTA_ADMIN_A, undefined],
+    [`${ROTA_ADMIN_A}/pdf`, undefined],
+    [ROTA_EMPRESA_A, undefined],
+    [`${ROTA_EMPRESA_A}/pdf`, undefined],
+    [ROTA_ADMIN_A, 'token-a'],
+    [ROTA_EMPRESA_A, 'token-admin'],
+    [ROTA_EMPRESA_A, 'token-a'],
+    [`${ROTA_EMPRESA_A}/pdf`, 'token-a'],
+    ['/api/empresa/projetos/nao-existe/relatorio', 'token-a'],
+    ['/api/empresa/projetos/proj-pequeno/relatorio/pdf', 'token-a'],
+  ];
+
+  it.each(casos)(
+    '%s (token %s) responde com no-store, inclusive em 401, 403, 404 e 409',
+    async (rota, token) => {
+      const { app } = montar();
+
+      const pedido = request(app).get(rota);
+      const res = await (token ? pedido.set('Authorization', `Bearer ${token}`) : pedido);
+
+      expect(res.headers['cache-control']).toContain('no-store');
+    },
+  );
+});
+
+describe('limiar de anonimato e textos livres (caminhos de borda)', () => {
+  function montarCom(respostas: RespostasIndividuais[]) {
+    const fonte = criarFonte();
+    const fonteRelatorio: FonteRelatorio = {
+      buscarProjeto: fonte.buscarProjeto,
+      listarRespostas: () => Promise.resolve(respostas),
+    };
+    return createApp({
+      verificador,
+      fonteRelatorio,
+      questionarioRelatorio: questionario,
+      relogio: () => new Date('2026-04-02T15:00:00Z'),
+    });
+  }
+
+  it.each([
+    ['0 respostas (ou só de versões antigas, que a fonte não devolve)', 0],
+    ['4 respostas', 4],
+  ])('%s: bloqueado, só com a contagem, e sem PDF', async (_nome, total) => {
+    const app = montarCom(Array.from({ length: total }, () => ({ a1: 4 })));
+
+    const json = await request(app).get(ROTA_EMPRESA_A).set('Authorization', 'Bearer token-a');
+    const pdf = await request(app)
+      .get(`${ROTA_EMPRESA_A}/pdf`)
+      .set('Authorization', 'Bearer token-a');
+
+    expect((json.body as { resultado: unknown }).resultado).toEqual({
+      status: 'bloqueado',
+      totalRespondentes: total,
+      limiarMinimo: 5,
+      motivo: 'limiar',
+    });
+    expect(pdf.status).toBe(409);
+  });
+
+  it('pede à fonte só as respostas da versão atual do questionário', async () => {
+    const { app, fonteRelatorio } = montar();
+
+    await request(app).get(ROTA_EMPRESA_A).set('Authorization', 'Bearer token-a');
+
+    expect(fonteRelatorio.chamadas).toContain('respostas:emp-a/proj-a/v2');
+    expect(fonteRelatorio.chamadas.filter((c) => c.startsWith('respostas:'))).toHaveLength(1);
+  });
+
+  it('não devolve textos livres nem campos desconhecidos das respostas', async () => {
+    const segredo = 'texto livre que identifica alguém';
+    const app = montarCom(
+      Array.from({ length: 5 }, () => ({ a1: 3, comentario: segredo, a2: segredo })),
+    );
+
+    const res = await request(app).get(ROTA_EMPRESA_A).set('Authorization', 'Bearer token-a');
+
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(res.body)).not.toContain(segredo);
+    expect(JSON.stringify(res.body)).not.toContain('comentario');
   });
 });
 
@@ -280,5 +453,56 @@ describe('GET relatório em PDF', () => {
 
     expect(res.status).toBe(409);
     expect(res.body).toEqual({ erro: 'relatorio_bloqueado' });
+  });
+});
+
+describe('ataque de diferença (decidido pelo Vinicius): a empresa só vê o relatório com o projeto encerrado', () => {
+  const EM_COLETA = '/api/empresa/projetos/proj-em-coleta/relatorio';
+
+  it('projeto em coleta, mesmo acima do limiar: a empresa recebe bloqueado coleta_em_andamento, só com a contagem', async () => {
+    const { app } = montar();
+
+    const res = await request(app).get(EM_COLETA).set('Authorization', 'Bearer token-a');
+
+    expect(res.status).toBe(200);
+    const corpo = res.body as { resultado: unknown; projeto: { situacao: string } };
+    expect(corpo.resultado).toEqual({
+      status: 'bloqueado',
+      motivo: 'coleta_em_andamento',
+      totalRespondentes: 6,
+      limiarMinimo: 5,
+    });
+    expect(corpo.projeto.situacao).toBe('em-coleta');
+  });
+
+  it('projeto em coleta: a empresa não baixa PDF (409)', async () => {
+    const { app } = montar();
+
+    const res = await request(app).get(`${EM_COLETA}/pdf`).set('Authorization', 'Bearer token-a');
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ erro: 'relatorio_bloqueado' });
+  });
+
+  it('o admin continua vendo o parcial do projeto em coleta', async () => {
+    const { app } = montar();
+
+    const res = await request(app)
+      .get('/api/admin/empresas/emp-a/projetos/proj-em-coleta/relatorio')
+      .set('Authorization', 'Bearer token-admin');
+
+    expect((res.body as { resultado: { status: string } }).resultado.status).toBe('liberado');
+  });
+
+  it('projeto ativo com o prazo vencido conta como encerrado pela situação da #3 e libera para a empresa', async () => {
+    const { app } = montar();
+
+    const res = await request(app)
+      .get('/api/empresa/projetos/proj-prazo/relatorio')
+      .set('Authorization', 'Bearer token-a');
+
+    const corpo = res.body as { resultado: { status: string }; projeto: { situacao: string } };
+    expect(corpo.resultado.status).toBe('liberado');
+    expect(corpo.projeto.situacao).toBe('encerrado');
   });
 });

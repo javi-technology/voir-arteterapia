@@ -88,7 +88,12 @@ describe('calcularRelatorio', () => {
       config,
     );
 
-    expect(relatorio).toEqual({ status: 'bloqueado', totalRespondentes: 2, limiarMinimo: 3 });
+    expect(relatorio).toEqual({
+      status: 'bloqueado',
+      motivo: 'limiar',
+      totalRespondentes: 2,
+      limiarMinimo: 3,
+    });
   });
 
   it('libera no limiar exato e calcula a média 0–100 por dimensão com a faixa', () => {
@@ -201,6 +206,11 @@ describe('calcularRelatorio', () => {
   it('não conta como respondente quem não respondeu nenhum item válido', () => {
     const relatorio = calcularRelatorio(modelo, [{ a1: 5 }, { a1: 5 }, {}, { x: 3 }], config);
 
-    expect(relatorio).toEqual({ status: 'bloqueado', totalRespondentes: 2, limiarMinimo: 3 });
+    expect(relatorio).toEqual({
+      status: 'bloqueado',
+      motivo: 'limiar',
+      totalRespondentes: 2,
+      limiarMinimo: 3,
+    });
   });
 });
