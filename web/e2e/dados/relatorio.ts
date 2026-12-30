@@ -41,6 +41,7 @@ export const RELATORIO_LIBERADO: RelatorioDoProjeto = {
     inicioColeta: '2026-03-02',
     fimColeta: '2026-03-27',
     status: 'encerrado',
+    situacao: 'encerrado',
   },
   questionario: { id: 'copsoq-ii-placeholder', versao: 'placeholder-1' },
   configuracao: {
@@ -54,6 +55,22 @@ export const RELATORIO_LIBERADO: RelatorioDoProjeto = {
 
 export const RELATORIO_BLOQUEADO: RelatorioDoProjeto = {
   ...RELATORIO_LIBERADO,
-  projeto: { ...RELATORIO_LIBERADO.projeto, status: 'ativo', fimColeta: '2026-04-30' },
-  resultado: { status: 'bloqueado', totalRespondentes: 3, limiarMinimo: 5 },
+  projeto: {
+    ...RELATORIO_LIBERADO.projeto,
+    status: 'ativo',
+    situacao: 'em-coleta',
+    fimColeta: '2026-04-30',
+  },
+  resultado: { status: 'bloqueado', motivo: 'limiar', totalRespondentes: 3, limiarMinimo: 5 },
+};
+
+/** Decidido pelo Vinicius: durante a coleta a empresa vê só a contagem, mesmo acima do limiar. */
+export const RELATORIO_EM_COLETA: RelatorioDoProjeto = {
+  ...RELATORIO_BLOQUEADO,
+  resultado: {
+    status: 'bloqueado',
+    motivo: 'coleta_em_andamento',
+    totalRespondentes: 12,
+    limiarMinimo: 5,
+  },
 };

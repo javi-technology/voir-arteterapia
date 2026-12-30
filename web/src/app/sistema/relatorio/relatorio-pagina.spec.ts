@@ -25,6 +25,7 @@ const LIBERADO: RelatorioDoProjeto = {
     inicioColeta: '2026-03-02',
     fimColeta: '2026-03-27',
     status: 'encerrado',
+    situacao: 'encerrado',
   },
   questionario: { id: 'q', versao: 'placeholder-1' },
   configuracao: {
@@ -77,7 +78,7 @@ async function montar(url = '/sistema/empresa/projetos/proj-a/relatorio') {
     await harness.fixture.whenStable();
     harness.detectChanges();
   };
-  return { http, el, atualizar };
+  return { http, el, atualizar, harness };
 }
 
 describe('RelatorioPagina', () => {
@@ -148,7 +149,7 @@ describe('RelatorioPagina', () => {
     const { el, http, atualizar } = await montar();
     http.expectOne(URL_EMPRESA).flush({
       ...LIBERADO,
-      resultado: { status: 'bloqueado', totalRespondentes: 2, limiarMinimo: 5 },
+      resultado: { status: 'bloqueado', motivo: 'limiar', totalRespondentes: 2, limiarMinimo: 5 },
     });
     await atualizar();
 
@@ -380,8 +381,8 @@ describe('RelatorioPagina: ajustes do Ateliê', () => {
   it('6. bloqueado com coleta aberta mostra só "Coleta em andamento"', async () => {
     const { el } = await liberado({
       ...LIBERADO,
-      projeto: { ...LIBERADO.projeto, status: 'ativo' },
-      resultado: { status: 'bloqueado', totalRespondentes: 2, limiarMinimo: 5 },
+      projeto: { ...LIBERADO.projeto, status: 'ativo', situacao: 'em-coleta' },
+      resultado: { status: 'bloqueado', motivo: 'limiar', totalRespondentes: 2, limiarMinimo: 5 },
     });
 
     expect(texto(el)).toContain('Coleta em andamento');
@@ -392,5 +393,105 @@ describe('RelatorioPagina: ajustes do Ateliê', () => {
     const { el } = await liberado();
 
     expect(texto(el)).toContain('PENDENTE');
+  });
+});
+
+describe('RelatorioPagina: auditoria antes do Prumo', () => {
+  const EM_COLETA: RelatorioDoProjeto = {
+    ...LIBERADO,
+    projeto: {
+      ...LIBERADO.projeto,
+      status: 'ativo',
+      situacao: 'em-coleta',
+      fimColeta: '2026-04-30',
+    },
+    resultado: {
+      status: 'bloqueado',
+      motivo: 'coleta_em_andamento',
+      totalRespondentes: 12,
+      limiarMinimo: 5,
+    },
+  };
+
+  it('coleta em andamento (decidido pelo Vinicius): mesma tela de bloqueio, só com a contagem e a data de fim', async () => {
+    const { el } = await liberado(EM_COLETA);
+
+    expect(el.querySelectorAll('[aria-labelledby="titulo-bloqueado"]')).toHaveLength(1);
+    expect(texto(el)).toContain('Coleta em andamento');
+    expect(texto(el)).toContain('Relatório ainda não disponível');
+    expect(texto(el)).toContain('12 respostas recebidas');
+    expect(texto(el)).toContain('quando a coleta terminar, em 30/04/2026');
+    expect(el.querySelector('[role="progressbar"]')).toBeNull();
+    expect(el.querySelector('[data-dimensao]')).toBeNull();
+    expect(texto(el)).not.toContain('Baixar PDF');
+    expect(texto(el)).not.toContain('respostas mínimas');
+  });
+
+  it('a etiqueta usa a situação do projeto: ativo com prazo vencido aparece como "Coleta encerrada"', async () => {
+    const { el } = await liberado({
+      ...LIBERADO,
+      projeto: { ...LIBERADO.projeto, status: 'ativo', situacao: 'encerrado' },
+    });
+
+    expect(texto(el)).toContain('Coleta encerrada');
+    expect(texto(el)).not.toContain('Coleta em andamento');
+  });
+
+  it('4. duplo clique em "Baixar PDF" faz um só pedido', async () => {
+    const { el, http } = await liberado();
+
+    const baixar = botao(el, 'Baixar PDF');
+    baixar?.click();
+    baixar?.click();
+
+    expect(http.match(`${URL_EMPRESA}/pdf`)).toHaveLength(1);
+  });
+
+  it('4. duplo clique em "Tentar de novo" faz um só pedido', async () => {
+    const { el, http, atualizar } = await montar();
+    http.expectOne(URL_EMPRESA).flush({}, { status: 500, statusText: 'erro' });
+    await atualizar();
+
+    const repetir = botao(el, 'Tentar de novo');
+    repetir?.click();
+    repetir?.click();
+
+    const pedidos = http.match(URL_EMPRESA);
+    expect(pedidos).toHaveLength(1);
+    expect(pedidos[0]?.cancelled).toBe(false);
+  });
+
+  it('4. sair da tela com o PDF pendente cancela o pedido e não baixa nada', async () => {
+    const clique = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    const { el, http, harness } = await liberado();
+
+    botao(el, 'Baixar PDF')?.click();
+    const pdf = http.expectOne(`${URL_EMPRESA}/pdf`);
+    await harness.navigateByUrl('/sistema/admin/empresas/emp-a/projetos/proj-a/relatorio');
+
+    expect(pdf.cancelled).toBe(true);
+    expect(clique).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
+  it('4. trocar de projeto na mesma rota busca o novo projeto (paramMap, não snapshot)', async () => {
+    const { el, http, harness, atualizar } = await liberado();
+
+    await harness.navigateByUrl('/sistema/empresa/projetos/proj-b/relatorio');
+    http.expectOne('/api/empresa/projetos/proj-b/relatorio').flush({
+      ...LIBERADO,
+      projeto: { ...LIBERADO.projeto, id: 'proj-b', nome: 'Projeto B' },
+    });
+    await atualizar();
+
+    expect(harness.routeNativeElement).toBe(el);
+    expect(texto(el.querySelector('h1'))).toBe('Projeto B');
+    expect(
+      [...el.querySelectorAll('a')]
+        .find((a) => texto(a).includes('Voltar ao projeto'))
+        ?.getAttribute('href'),
+    ).toBe('/sistema/empresa/projetos/proj-b');
   });
 });
