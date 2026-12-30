@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import type { MotivoEncerramento, SituacaoProjeto } from './empresas.api';
 
 /** YYYY-MM-DD → dd/mm/aaaa, sem `Date` (evita deslocamento de fuso). */
 export function dataBR(dia: string): string {
@@ -84,4 +85,24 @@ export function cnpjValido(valor: string): boolean {
   const dv1 = digito(d.slice(0, 12));
   const dv2 = digito(d.slice(0, 12) + String(dv1));
   return d.endsWith(`${String(dv1)}${String(dv2)}`);
+}
+
+const ROTULOS_SITUACAO: Record<SituacaoProjeto, string> = {
+  agendado: 'Agendado',
+  'em-coleta': 'Em coleta',
+  encerrado: 'Encerrado',
+};
+
+export function rotuloSituacao(situacao: SituacaoProjeto): string {
+  return ROTULOS_SITUACAO[situacao];
+}
+
+/** Motivo do encerramento em texto, ou null quando o projeto não está encerrado. */
+export function motivoEncerramentoTexto(p: {
+  fimColeta: string;
+  motivoEncerramento: MotivoEncerramento | null;
+}): string | null {
+  if (p.motivoEncerramento === 'equipe') return 'Encerrado pela equipe';
+  if (p.motivoEncerramento === 'prazo') return `Coleta terminou em ${dataBR(p.fimColeta)}`;
+  return null;
 }

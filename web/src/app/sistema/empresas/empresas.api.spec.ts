@@ -22,6 +22,8 @@ const projeto: Projeto = {
   fimColeta: '2027-03-31',
   status: 'ativo',
   criadoEm: '2027-01-15T12:00:00.000Z',
+  situacao: 'agendado',
+  motivoEncerramento: null,
 };
 
 describe('EmpresasApi', () => {

@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { authInterceptor } from './auth.interceptor';
+import { AuthService } from './auth.service';
 import { ADMIN_PROVEDOR, ProvedorAuthFalso, provideProvedorAuthFalso } from './provedor-auth-falso';
 
 function montar() {
@@ -48,7 +49,13 @@ describe('authInterceptor', () => {
     const { http, controle, provedor } = montar();
     provedor.emitir(ADMIN_PROVEDOR);
 
-    for (const url of ['https://exemplo.test/api/x', '/apix', '/outra']) {
+    for (const url of [
+      'https://exemplo.test/api/x',
+      '//exemplo.test/api/x',
+      '/apix',
+      '/api-falso',
+      '/outra',
+    ]) {
       const resposta = firstValueFrom(http.get(url));
       await esperar();
       const req = controle.expectOne(url);
@@ -102,5 +109,99 @@ describe('authInterceptor', () => {
 
     await expect(resposta).rejects.toMatchObject({ status: 403 });
     expect(provedor.saidas).toBe(0);
+  });
+});
+
+describe('authInterceptor: falhas de sessão (I1)', () => {
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('se renovar o token falha com sessão ativa, encerra a sessão e avisa sessão expirada', async () => {
+    const { http, controle, provedor, router } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.obterToken = () => Promise.reject(new Error('auth/user-disabled'));
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    await expect(firstValueFrom(http.get('/api/admin/contas'))).rejects.toThrow();
+    await esperar();
+
+    controle.expectNone('/api/admin/contas');
+    expect(provedor.saidas).toBe(1);
+    expect(navegar).toHaveBeenCalledWith(['/sistema/entrar'], {
+      queryParams: { motivo: 'sessao-expirada' },
+    });
+  });
+
+  it('se o token falha sem sessão ativa, não mexe na navegação', async () => {
+    const { http, provedor, router } = montar();
+    provedor.emitir(null);
+    provedor.obterToken = () => Promise.reject(new Error('sem sessão'));
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    await expect(firstValueFrom(http.get('/api/auth/eu'))).rejects.toThrow();
+    await esperar();
+
+    expect(provedor.saidas).toBe(0);
+    expect(navegar).not.toHaveBeenCalled();
+  });
+
+  it('em 401, redireciona mesmo se encerrar a sessão falhar', async () => {
+    const { http, controle, provedor, router } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.sair = () => {
+      provedor.saidas++;
+      return Promise.reject(new Error('falhou'));
+    };
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const resposta = firstValueFrom(http.get('/api/admin/contas'));
+    await esperar();
+    controle
+      .expectOne('/api/admin/contas')
+      .flush({ erro: 'token_invalido' }, { status: 401, statusText: 'Unauthorized' });
+    await expect(resposta).rejects.toMatchObject({ status: 401 });
+    await esperar();
+
+    expect(provedor.saidas).toBe(1);
+    expect(navegar).toHaveBeenCalledWith(['/sistema/entrar'], {
+      queryParams: { motivo: 'sessao-expirada' },
+    });
+  });
+
+  it('401 que chega depois de a pessoa sair não sobrescreve o aviso de saída', async () => {
+    const { http, controle, provedor, router } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const resposta = firstValueFrom(http.get('/api/admin/contas'));
+    await esperar();
+    await TestBed.inject(AuthService).sair();
+    controle
+      .expectOne('/api/admin/contas')
+      .flush({ erro: 'token_invalido' }, { status: 401, statusText: 'Unauthorized' });
+    await expect(resposta).rejects.toMatchObject({ status: 401 });
+    await esperar();
+
+    expect(provedor.saidas).toBe(1);
+    expect(navegar).not.toHaveBeenCalled();
+  });
+
+  it('dois 401 em paralelo encerram a sessão e redirecionam uma vez só', async () => {
+    const { http, controle, provedor, router } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const r1 = firstValueFrom(http.get('/api/a'));
+    const r2 = firstValueFrom(http.get('/api/b'));
+    await esperar();
+    for (const url of ['/api/a', '/api/b']) {
+      controle.expectOne(url).flush({}, { status: 401, statusText: 'Unauthorized' });
+    }
+    await Promise.allSettled([r1, r2]);
+    await esperar();
+
+    expect(provedor.saidas).toBe(1);
+    expect(navegar).toHaveBeenCalledTimes(1);
   });
 });

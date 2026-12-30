@@ -134,11 +134,46 @@ describe('cada tela do sistema: um único h1 e título de aba próprio', () => {
       'Empresas clientes | Voir arteterapia',
       'Empresas clientes',
     ],
-    ['/sistema/admin/empresas/e1', ADMIN_PROVEDOR, 'Empresa | Voir arteterapia', 'Alfa Cuidados'],
+    [
+      '/sistema/admin/empresas/e1',
+      ADMIN_PROVEDOR,
+      'Alfa Cuidados | Voir arteterapia',
+      'Alfa Cuidados',
+    ],
+    [
+      '/sistema/admin/empresas/nova',
+      ADMIN_PROVEDOR,
+      'Cadastrar empresa | Voir arteterapia',
+      'Cadastrar empresa',
+    ],
+    [
+      '/sistema/admin/empresas/e1/editar',
+      ADMIN_PROVEDOR,
+      'Editar Alfa Cuidados | Voir arteterapia',
+      'Editar Alfa Cuidados',
+    ],
+    [
+      '/sistema/admin/empresas/e1/projetos/novo',
+      ADMIN_PROVEDOR,
+      'Novo projeto | Voir arteterapia',
+      'Novo projeto',
+    ],
+    [
+      '/sistema/admin/empresas/e1/projetos/p1',
+      ADMIN_PROVEDOR,
+      'Clima 2027 | Voir arteterapia',
+      'Clima 2027',
+    ],
+    [
+      '/sistema/admin/empresas/e1/projetos/p1/editar',
+      ADMIN_PROVEDOR,
+      'Editar Clima 2027 | Voir arteterapia',
+      'Editar Clima 2027',
+    ],
     [
       '/sistema/empresa/projetos/p1',
       EMPRESA_A_PROVEDOR,
-      'Projeto | Voir arteterapia',
+      'Clima 2027 | Voir arteterapia',
       'Clima 2027',
     ],
     [
@@ -179,5 +214,32 @@ describe('acesso negado com o cabeçalho da área da pessoa logada', () => {
     expect(textoDe(cabecalho)).toContain('Empresa');
     expect(textoDe(cabecalho)).toContain('rh@empresa-a.test');
     expect([...(cabecalho?.querySelectorAll('button') ?? [])].map(textoDe)).toContain('Sair');
+  });
+});
+
+describe('acesso negado sem sessão', () => {
+  it('espera a sessão ser conhecida e não mostra Sair para quem não entrou', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'sistema', children: SISTEMA_ROUTES }]),
+        provideProvedorAuthFalso(),
+        { provide: ContasApi, useValue: { listar: () => of([]) } },
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    let terminou = false;
+    const navegacao = harness.navigateByUrl('/sistema/acesso-negado').then(() => {
+      terminou = true;
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(terminou).toBe(false);
+
+    TestBed.inject(ProvedorAuthFalso).emitir(null);
+    await navegacao;
+    harness.detectChanges();
+    const el = harness.fixture.nativeElement as HTMLElement;
+
+    expect(textoDe(el.querySelector('h1'))).toBe('Acesso não permitido');
+    expect([...el.querySelectorAll('button')].map(textoDe)).not.toContain('Sair');
   });
 });

@@ -80,13 +80,38 @@ export class AuthService {
     return '/sistema/acesso-negado';
   }
 
+  /** Entra e só resolve com a sessão (papel incluso) já atualizada, sem corrida com o provedor. */
   async entrar(email: string, senha: string): Promise<void> {
+    let usuario: UsuarioProvedor;
     try {
-      await this.provedor.entrar(email.trim(), senha);
+      usuario = await this.provedor.entrar(email.trim(), senha);
     } catch (erro) {
       const codigo = erro instanceof ErroProvedorAuth ? erro.codigo : '';
       throw new ErroEntrar(ERROS_FIREBASE[codigo] ?? 'erro_desconhecido');
     }
+    this.usuario.set(usuarioDaSessao(usuario));
+    this.estado.set('autenticado');
+    this.avisarPronto();
+  }
+
+  private expirando = false;
+
+  /**
+   * Encerra a sessão por expiração (401 da api ou falha ao renovar o token). Devolve `false`
+   * sem fazer nada se não há sessão ativa ou se outra expiração já está em curso. Mesmo se o
+   * provedor falhar ao sair, a sessão local fica encerrada (falha fechada).
+   */
+  async expirarSessao(): Promise<boolean> {
+    if (!this.usuario() || this.expirando) return false;
+    this.expirando = true;
+    await this.sair()
+      .catch(() => undefined)
+      .finally(() => {
+        this.usuario.set(null);
+        this.estado.set('anonimo');
+        this.expirando = false;
+      });
+    return true;
   }
 
   async sair(): Promise<void> {

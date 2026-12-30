@@ -1,0 +1,55 @@
+import type { Projeto } from './projeto';
+
+/**
+ * Situação derivada do projeto, calculada a cada leitura (não é gravada).
+ *
+ * PENDENTE (Vinicius): regra a confirmar.
+ * - status 'encerrado' (à mão)            → "encerrado", motivo "equipe";
+ * - status 'ativo' e hoje < inicioColeta  → "agendado";
+ * - status 'ativo' e início ≤ hoje ≤ fim  → "em-coleta" (fim inclusivo até 23:59:59);
+ * - status 'ativo' e hoje > fimColeta     → "encerrado", motivo "prazo".
+ * "Hoje" é o dia em America/Sao_Paulo segundo o `relogio` das dependências.
+ *
+ * Contrato com a issue #4: a coleta só aceita respostas quando a situação é "em-coleta" E o
+ * link do projeto está aberto (`coleta.aberta`). Fora disso, a página pública recusa.
+ */
+export type SituacaoProjeto = 'agendado' | 'em-coleta' | 'encerrado';
+export type MotivoEncerramento = 'equipe' | 'prazo';
+
+export interface Situacao {
+  situacao: SituacaoProjeto;
+  /** Só quando `situacao` é "encerrado". */
+  motivoEncerramento: MotivoEncerramento | null;
+}
+
+const DIA_SP = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Sao_Paulo',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** Dia (YYYY-MM-DD) do instante no fuso America/Sao_Paulo. */
+export function diaEmSaoPaulo(agora: Date): string {
+  return DIA_SP.format(agora);
+}
+
+export function situacaoProjeto(
+  projeto: Pick<Projeto, 'status' | 'inicioColeta' | 'fimColeta'>,
+  agora: Date,
+): Situacao {
+  if (projeto.status === 'encerrado') {
+    return { situacao: 'encerrado', motivoEncerramento: 'equipe' };
+  }
+  const hoje = diaEmSaoPaulo(agora);
+  if (hoje < projeto.inicioColeta) return { situacao: 'agendado', motivoEncerramento: null };
+  if (hoje > projeto.fimColeta) return { situacao: 'encerrado', motivoEncerramento: 'prazo' };
+  return { situacao: 'em-coleta', motivoEncerramento: null };
+}
+
+export type ProjetoComSituacao<P extends Projeto = Projeto> = P & Situacao;
+
+/** Projeto como a `api` devolve: campos gravados + situação derivada. */
+export function comSituacao<P extends Projeto>(projeto: P, agora: Date): ProjetoComSituacao<P> {
+  return { ...projeto, ...situacaoProjeto(projeto, agora) };
+}

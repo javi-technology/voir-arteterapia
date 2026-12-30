@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, type Routes } from '@angular/router';
+import { provideRouter, Router, type Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { Empresa, Projeto } from './empresas.api';
 
@@ -25,14 +25,22 @@ export const PROJETO: Projeto = {
   fimColeta: '2027-03-31',
   status: 'ativo',
   criadoEm: '2027-01-16T12:00:00.000Z',
+  situacao: 'agendado',
+  motivoEncerramento: null,
 };
 
-export async function montar(rotas: Routes, url: string) {
+/** Abre `url`; `estado` simula o `state` da navegação (ex.: aviso de "Empresa criada."). */
+export async function montar(rotas: Routes, url: string, estado?: Record<string, unknown>) {
   TestBed.configureTestingModule({
     providers: [provideRouter(rotas), provideHttpClient(), provideHttpClientTesting()],
   });
   const harness = await RouterTestingHarness.create();
-  await harness.navigateByUrl(url);
+  if (estado) {
+    await TestBed.inject(Router).navigateByUrl(url, { state: estado });
+    await harness.fixture.whenStable();
+  } else {
+    await harness.navigateByUrl(url);
+  }
   const http = TestBed.inject(HttpTestingController);
   const el = harness.routeNativeElement as HTMLElement;
   return { harness, http, el };
@@ -43,7 +51,9 @@ export function texto(el: Element | null | undefined): string {
 }
 
 export function porTexto(el: ParentNode, seletor: string, t: string): HTMLElement {
-  const achado = [...el.querySelectorAll<HTMLElement>(seletor)].find((e) => texto(e) === t);
+  const achado = [...el.querySelectorAll<HTMLElement>(seletor)].find(
+    (e) => texto(e) === t || e.getAttribute('aria-label') === t,
+  );
   if (!achado) throw new Error(`não achei ${seletor} com o texto "${t}"`);
   return achado;
 }
@@ -70,4 +80,25 @@ export function paresDl(el: HTMLElement): Record<string, string> {
   return Object.fromEntries(
     [...el.querySelectorAll('dl dt')].map((dt) => [texto(dt), texto(dt.nextElementSibling)]),
   );
+}
+
+/** Nome acessível simples: aria-label ou texto (inclui o texto só para leitor de tela). */
+export function nomeAcessivel(el: Element | null | undefined): string {
+  return el?.getAttribute('aria-label') ?? texto(el);
+}
+
+/** Nome do grupo via aria-labelledby. */
+export function nomeDoGrupo(grupo: Element | null): string {
+  const id = grupo?.getAttribute('aria-labelledby');
+  return id ? texto(document.getElementById(id)) : (grupo?.getAttribute('aria-label') ?? '');
+}
+
+/** Texto que o leitor de tela lê (ignora elementos aria-hidden, como ícones). */
+export function textoAcessivel(el: Element | null | undefined): string {
+  if (!el) return '';
+  const copia = el.cloneNode(true) as Element;
+  copia.querySelectorAll('[aria-hidden="true"]').forEach((e) => {
+    e.remove();
+  });
+  return texto(copia);
 }

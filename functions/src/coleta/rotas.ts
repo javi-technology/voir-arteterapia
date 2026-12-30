@@ -4,6 +4,7 @@ import type { DependenciasApp } from '../dependencias';
 import { QUESTIONARIO } from '../questionario/definicao';
 import { validarRespostas } from '../questionario/validacao';
 import { diaEmSaoPaulo, situacaoColeta, type ProjetoColeta, type SituacaoColeta } from './situacao';
+import { situacaoProjeto } from '../dominio/situacao-projeto';
 import { MINIMO_RESPONDENTES } from './anonimato';
 import { FORMATO_TOKEN } from './token';
 
@@ -102,7 +103,7 @@ export function criarRotasColeta(deps: Deps): Router {
     }
     const agora = deps.relogio();
     const { projeto } = alvo;
-    if (projeto.status === 'encerrado' || diaEmSaoPaulo(agora) > projeto.fimColeta) {
+    if (situacaoProjeto(projeto, agora).situacao === 'encerrado') {
       {
         erro(res, 409, 'projeto_encerrado');
         return;

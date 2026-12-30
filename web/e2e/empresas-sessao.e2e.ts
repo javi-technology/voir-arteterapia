@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { instalarApiFalsa } from './api-falsa';
+import { type EstadoApiFalsa, instalarApiFalsa } from './api-falsa';
 
 /**
  * Issue #3 com sessão real no emulador do Auth (projeto demo). Roda dentro de
@@ -30,14 +30,19 @@ async function criarUsuario(email: string, claims: Record<string, string>): Prom
   });
 }
 
-async function entrar(page: Page, email: string, destino: string): Promise<void> {
+async function entrar(
+  page: Page,
+  email: string,
+  destino: string,
+  estado?: EstadoApiFalsa,
+): Promise<void> {
   await page.addInitScript(
     (url) => {
       localStorage.setItem('voir:emuladorAuth', url);
     },
     `http://${String(HOST)}`,
   );
-  await instalarApiFalsa(page);
+  await instalarApiFalsa(page, estado);
   await page.goto(`/sistema/entrar?retorno=${encodeURIComponent(destino)}`);
   await page.getByLabel('E-mail').fill(email);
   await page.getByLabel('Senha').fill(SENHA);
@@ -62,28 +67,33 @@ async function semRolagemHorizontal(page: Page): Promise<void> {
 const sufixo = Date.now().toString(36);
 const ADMIN = `admin-${sufixo}@voir.test`;
 const EMPRESA_A = `rh-${sufixo}@horizonte.test`;
+const EMPRESA_C = `rh-${sufixo}@raiz.test`;
+const VAZIO = (): EstadoApiFalsa => ({ empresas: [], projetos: [] });
 
 test.beforeAll(async () => {
   await criarUsuario(ADMIN, { papel: 'admin' });
   await criarUsuario(EMPRESA_A, { papel: 'empresa', empresaId: 'emp-a' });
+  await criarUsuario(EMPRESA_C, { papel: 'empresa', empresaId: 'emp-c' });
 });
 
 for (const largura of [1440, 360]) {
   test.describe(`em ${String(largura)} px`, () => {
     test.use({ viewport: { width: largura, height: 900 } });
 
-    test('admin cadastra empresa, cria e encerra projeto', async ({ page }) => {
+    test('admin cadastra empresa e cria projeto agendado', async ({ page }) => {
       await entrar(page, ADMIN, '/sistema/admin/empresas');
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Empresas clientes');
       await expect(page.getByRole('status').filter({ hasText: 'empresas' })).toHaveText(
         '3 empresas, 2 ativas',
       );
+      await expect(page.getByRole('link', { name: 'Clínica Bem Viver, ativa' })).toBeVisible();
       await semRolagemHorizontal(page);
       await print(page, '01-admin-empresas');
 
       await page.getByRole('link', { name: 'Cadastrar empresa' }).click();
       await page.getByRole('button', { name: 'Cadastrar empresa' }).click();
       await expect(page.getByLabel('Nome fantasia')).toBeFocused();
+      await expect(page.getByLabel('Nome fantasia')).toHaveAttribute('aria-invalid', 'true');
       await print(page, '02-admin-empresa-erros');
 
       await page.getByLabel('Nome fantasia').fill('Escola Aquarela');
@@ -94,9 +104,16 @@ for (const largura of [1440, 360]) {
       await page.getByRole('button', { name: 'Cadastrar empresa' }).click();
 
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Escola Aquarela');
-      await expect(page.getByText('Nenhum projeto ainda')).toBeVisible();
+      await expect(page.getByRole('status')).toHaveText('Empresa criada.');
+      await expect(page).toHaveTitle('Escola Aquarela | Voir arteterapia');
+      await expect(
+        page.getByText('Nenhum projeto ainda. Crie o primeiro para preparar a coleta.'),
+      ).toBeVisible();
+      await print(page, '12-admin-empresa-sem-projetos');
 
       await page.getByRole('link', { name: 'Novo projeto' }).click();
+      await page.getByRole('button', { name: 'Criar projeto' }).click();
+      await expect(page.getByLabel('Nome do projeto')).toBeFocused();
       await page.getByLabel('Nome do projeto').fill('Escuta 2027');
       await page.getByLabel('Início da coleta').fill('2027-05-01');
       await page.getByLabel('Fim da coleta').fill('2027-04-01');
@@ -107,10 +124,32 @@ for (const largura of [1440, 360]) {
       await page.getByRole('button', { name: 'Criar projeto' }).click();
 
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Escuta 2027');
+      await expect(page.getByRole('status').first()).toHaveText('Projeto criado.');
+      await expect(page.locator('[data-situacao]')).toContainText('Agendado');
+      await semRolagemHorizontal(page);
+      await print(page, '04c-admin-projeto-agendado');
+    });
+
+    test('admin encerra projeto em coleta com confirmação acessível', async ({ page }) => {
+      await entrar(page, ADMIN, '/sistema/admin/empresas/emp-a/projetos/p-1');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Clima e bem-estar 2027');
+      await expect(page.locator('[data-situacao]')).toContainText('Em coleta');
+      await print(page, '04d-admin-projeto-em-coleta');
+
       await page.getByRole('button', { name: 'Encerrar projeto' }).click();
-      await expect(page.getByText(/continua visível para a empresa/)).toBeFocused();
+      const grupo = page.getByRole('group', { name: /^Encerrar Clima e bem-estar 2027\?/ });
+      await expect(grupo).toContainText('A coleta também é encerrada: ninguém mais responde.');
+      await expect(page.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+      await print(page, '04b-admin-projeto-ativo-confirmar-encerrar');
+
+      await page.getByRole('button', { name: 'Cancelar' }).click();
+      await expect(page.getByRole('button', { name: 'Encerrar projeto' })).toBeFocused();
+
+      await page.getByRole('button', { name: 'Encerrar projeto' }).click();
       await page.getByRole('button', { name: 'Confirmar encerramento' }).click();
-      await expect(page.getByRole('button', { name: 'Reabrir projeto' })).toBeVisible();
+      await expect(page.getByRole('status').first()).toHaveText('Projeto encerrado.');
+      await expect(page.getByText('Encerrado pela equipe')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Reabrir projeto' })).toBeFocused();
       await print(page, '04-admin-projeto-detalhe');
       await semRolagemHorizontal(page);
     });
@@ -118,13 +157,19 @@ for (const largura of [1440, 360]) {
     test('admin vê empresa com projetos e encerra a empresa', async ({ page }) => {
       await entrar(page, ADMIN, '/sistema/admin/empresas/emp-a');
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ateliê Horizonte');
-      await expect(page.getByRole('link', { name: 'Clima e bem-estar 2027' })).toBeVisible();
+      await expect(
+        page.getByRole('link', { name: 'Clima e bem-estar 2027, em coleta' }),
+      ).toBeVisible();
+      await expect(page.getByText(/^Coleta terminou em /)).toBeVisible();
       await semRolagemHorizontal(page);
       await print(page, '05-admin-empresa-detalhe');
 
       await page.getByRole('button', { name: 'Encerrar empresa' }).click();
+      await expect(page.getByRole('group', { name: /^Encerrar Ateliê Horizonte\?/ })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Cancelar' })).toBeFocused();
       await print(page, '06-admin-empresa-confirmar');
       await page.getByRole('button', { name: 'Confirmar encerramento' }).click();
+      await expect(page.getByRole('status')).toHaveText('Empresa encerrada.');
       await expect(
         page.getByText('Reative a empresa para criar ou reabrir projetos.'),
       ).toBeVisible();
@@ -133,24 +178,45 @@ for (const largura of [1440, 360]) {
 
     test('contas de acesso: empresa escolhida entre as ativas', async ({ page }) => {
       await entrar(page, ADMIN, '/sistema/admin/contas');
-      const opcoes = page.getByLabel('Empresa').locator('option');
+      const opcoes = page.getByLabel('Empresa', { exact: true }).locator('option');
       await expect(opcoes).toHaveText([
         'Selecione a empresa',
         'Ateliê Horizonte',
         'Clínica Bem Viver',
       ]);
+      await expect(page.getByRole('link', { name: 'Empresas', exact: true }).last()).toBeVisible();
       await print(page, '07-admin-contas');
+    });
+
+    test('estados vazios do admin: sem empresas e contas sem empresa ativa', async ({ page }) => {
+      await entrar(page, ADMIN, '/sistema/admin/empresas', VAZIO());
+      await expect(page.getByText('Ainda não há empresas. Cadastre a primeira.')).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Cadastrar empresa' })).toHaveCount(1);
+      await print(page, '10-admin-empresas-vazia');
+
+      await page
+        .getByRole('navigation', { name: 'Sistema' })
+        .getByRole('link', { name: 'Contas de acesso' })
+        .click();
+      await expect(
+        page.getByText('Ainda não há empresa ativa. Cadastre uma empresa antes de criar a conta.'),
+      ).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Criar conta' })).toBeDisabled();
+      await semRolagemHorizontal(page);
+      await print(page, '11-admin-contas-sem-empresa');
     });
 
     test('empresa vê só os próprios projetos, só leitura', async ({ page }) => {
       await entrar(page, EMPRESA_A, '/sistema/empresa');
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ateliê Horizonte');
-      await expect(page.getByRole('link', { name: 'Clima e bem-estar 2027' })).toBeVisible();
+      await expect(
+        page.getByRole('link', { name: 'Clima e bem-estar 2027, em coleta' }),
+      ).toBeVisible();
       await expect(page.getByText('Projeto da Bem Viver')).toHaveCount(0);
       await semRolagemHorizontal(page);
       await print(page, '08-empresa-painel');
 
-      await page.getByRole('link', { name: 'Clima e bem-estar 2027' }).click();
+      await page.getByRole('link', { name: 'Clima e bem-estar 2027, em coleta' }).click();
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Clima e bem-estar 2027');
       await expect(page.getByRole('button')).toHaveText(['Sair']);
       await print(page, '09-empresa-projeto');
@@ -160,6 +226,15 @@ for (const largura of [1440, 360]) {
 
       await page.goto('/sistema/admin/empresas');
       await expect(page).toHaveURL(/\/sistema\/acesso-negado$/);
+    });
+
+    test('empresa sem projetos (e encerrada) vê o estado vazio', async ({ page }) => {
+      await entrar(page, EMPRESA_C, '/sistema/empresa');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cooperativa Raiz');
+      await expect(
+        page.getByText('Nenhum projeto ainda. A equipe da Voir prepara os projetos com vocês.'),
+      ).toBeVisible();
+      await print(page, '13-empresa-sem-projetos');
     });
   });
 }

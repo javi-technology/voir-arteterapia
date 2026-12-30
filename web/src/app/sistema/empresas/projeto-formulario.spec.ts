@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { ProjetoFormulario } from './projeto-formulario';
 import { campo, montar, porTexto, preencher, PROJETO, texto } from './testes';
@@ -26,7 +27,25 @@ describe('ProjetoFormulario', () => {
     expect(campo(el, 'Início da coleta').type).toBe('date');
     expect(campo(el, 'Fim da coleta').type).toBe('date');
     expect(texto(el)).toMatch(/horário de Brasília/);
+    expect(texto(el.querySelector('form p'))).toBe('Todos os campos são obrigatórios.');
     expect(porTexto(el, 'a', 'Cancelar').getAttribute('href')).toBe('/sistema/admin/empresas/e1');
+  });
+
+  it('envio vazio marca todos os campos com aria-invalid e aria-describedby e foca o nome (3d)', async () => {
+    const { harness, http, el } = await montar(rotas, '/sistema/admin/empresas/e1/projetos/novo');
+
+    enviar(el);
+    await harness.fixture.whenStable();
+
+    http.expectNone('/api/admin/empresas/e1/projetos');
+    for (const rotulo of ['Nome do projeto', 'Início da coleta', 'Fim da coleta']) {
+      const c = campo(el, rotulo);
+      expect(c.getAttribute('aria-invalid')).toBe('true');
+      expect(texto(el.querySelector(`#${c.getAttribute('aria-describedby') ?? '_'}`))).toBe(
+        'Preencha este campo.',
+      );
+    }
+    expect(document.activeElement).toBe(campo(el, 'Nome do projeto'));
   });
 
   it('não envia período invertido e explica no campo do fim', async () => {
@@ -64,6 +83,9 @@ describe('ProjetoFormulario', () => {
     await harness.fixture.whenStable();
 
     expect(TestBed.inject(Router).url).toBe('/sistema/admin/empresas/e1/projetos/criado');
+    expect(TestBed.inject(Router).lastSuccessfulNavigation()?.extras.state).toEqual({
+      aviso: 'Projeto criado.',
+    });
   });
 
   it('empresa encerrada: mostra o motivo da recusa', async () => {
@@ -90,6 +112,7 @@ describe('ProjetoFormulario', () => {
     await harness.fixture.whenStable();
 
     expect(texto(el.querySelector('h1'))).toBe('Editar Clima 2027');
+    expect(TestBed.inject(Title).getTitle()).toBe('Editar Clima 2027 | Voir arteterapia');
     expect(campo(el, 'Início da coleta').value).toBe('2027-03-01');
 
     preencher(el, 'Fim da coleta', '2027-04-15');

@@ -6,6 +6,7 @@ import { Carga } from './carga';
 import { EmpresasApi, type Empresa } from './empresas.api';
 import { cnpjFormatado, errosDeCampo, mensagemDeErro } from './formatos';
 import { Campo, type DefinicaoCampo, erroDoControle, validadores } from './formulario';
+import { tituloDaAba } from './pagina';
 import { AvisoCarga } from './ui';
 
 const CAMPOS: DefinicaoCampo[] = [
@@ -128,6 +129,7 @@ export class EmpresaFormulario {
   protected readonly salvando = signal(false);
   protected readonly errosServidor = signal<Record<string, string>>({});
   protected readonly erroGeral = signal<string | null>(null);
+  private readonly tituloAba = tituloDaAba();
   protected readonly titulo = signal(this.empresaId ? 'Editar empresa' : 'Cadastrar empresa');
 
   protected readonly carga = new Carga<Empresa>(
@@ -146,6 +148,7 @@ export class EmpresaFormulario {
 
   private preencher(e: Empresa): void {
     this.titulo.set(`Editar ${e.nomeFantasia}`);
+    this.tituloAba(`Editar ${e.nomeFantasia}`);
     this.form.setValue({
       nomeFantasia: e.nomeFantasia,
       razaoSocial: e.razaoSocial,
@@ -191,7 +194,9 @@ export class EmpresaFormulario {
       : this.api.criarEmpresa(dados);
     pedido.subscribe({
       next: (empresa) => {
-        void this.router.navigate(['/sistema/admin/empresas', empresa.id]);
+        void this.router.navigate(['/sistema/admin/empresas', empresa.id], {
+          state: { aviso: this.empresaId ? 'Empresa atualizada.' : 'Empresa criada.' },
+        });
       },
       error: (erro: unknown) => {
         this.salvando.set(false);

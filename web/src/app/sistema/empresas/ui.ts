@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import type { SituacaoProjeto } from './empresas.api';
+import { rotuloSituacao } from './formatos';
 
 /** Selo de situação (ativa/encerrada, ativo/encerrado): texto sempre visível, cor só reforça. */
 @Component({
@@ -44,4 +46,37 @@ export class AvisoCarga {
   readonly erro = input<string | null>(null);
   readonly textoCarregando = input('Carregando…');
   readonly tentarDeNovo = output();
+}
+
+const ICONES_SITUACAO: Record<SituacaoProjeto, string> = {
+  agendado: '◷',
+  'em-coleta': '●',
+  encerrado: '■',
+};
+const CORES_SITUACAO: Record<SituacaoProjeto, string> = {
+  agendado: 'bg-azul-claro text-tinta',
+  'em-coleta': 'bg-verde-profundo text-creme-claro',
+  encerrado: 'bg-veu text-tinta',
+};
+
+/** Selo da situação derivada do projeto: ícone e texto próprios (a cor só reforça). */
+@Component({
+  selector: 'app-selo-situacao',
+  template: `
+    <span
+      data-situacao
+      class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold"
+      [class]="cor()"
+    >
+      <span aria-hidden="true">{{ icone() }}</span>
+      {{ rotulo() }}
+    </span>
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class SeloSituacao {
+  readonly situacao = input.required<SituacaoProjeto>();
+  protected readonly rotulo = computed(() => rotuloSituacao(this.situacao()));
+  protected readonly icone = computed(() => ICONES_SITUACAO[this.situacao()]);
+  protected readonly cor = computed(() => CORES_SITUACAO[this.situacao()]);
 }

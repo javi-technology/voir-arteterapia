@@ -54,8 +54,15 @@ export function podeAcessarEmpresa(
   empresaId: string | undefined,
 ): boolean {
   if (!empresaId) return false;
-  if (usuario.papel === 'admin') return true;
-  return !!usuario.empresaId && usuario.empresaId === empresaId;
+  // Lista explícita de papéis: qualquer papel novo começa sem acesso.
+  switch (usuario.papel) {
+    case 'admin':
+      return true;
+    case 'empresa':
+      return !!usuario.empresaId && usuario.empresaId === empresaId;
+    default:
+      return false;
+  }
 }
 
 /**

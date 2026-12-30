@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { provideRouter } from '@angular/router';
+import { of, Subject, throwError } from 'rxjs';
 import { EmpresasApi, type Empresa } from '../empresas/empresas.api';
 import { EMPRESA } from '../empresas/testes';
 import { ContasApi, type ContaEmpresa } from './contas.api';
@@ -39,12 +40,13 @@ const EMPRESAS: Empresa[] = [
   { ...EMPRESA, id: 'emp-d', nomeFantasia: 'Delta', ativa: false },
 ];
 
-async function abrir(api = apiFalsa()) {
+async function abrir(api = apiFalsa(), empresas = EMPRESAS) {
   TestBed.configureTestingModule({
     imports: [ContasEmpresa],
     providers: [
+      provideRouter([]),
       { provide: ContasApi, useValue: api },
-      { provide: EmpresasApi, useValue: { listarEmpresas: () => of(EMPRESAS) } },
+      { provide: EmpresasApi, useValue: { listarEmpresas: () => of(empresas) } },
     ],
   });
   const fixture = TestBed.createComponent(ContasEmpresa);
@@ -139,6 +141,27 @@ describe('ContasEmpresa (admin habilita acessos de empresas)', () => {
       ['emp-b', 'Beta'],
       ['emp-c', 'Gama'],
     ]);
+  });
+
+  it('a dica aponta Empresas como link (7)', async () => {
+    const { el } = await abrir();
+
+    const link = el.querySelector('#conta-empresa-ajuda a');
+    expect(texto(link)).toBe('Empresas');
+    expect(link?.getAttribute('href')).toBe('/sistema/admin/empresas');
+  });
+
+  it('sem empresa ativa: explica, leva a Cadastrar empresa e desabilita Criar conta com o motivo (4)', async () => {
+    const { el } = await abrir(apiFalsa(), [{ ...EMPRESA, id: 'emp-d', ativa: false }]);
+
+    const criar = botao(el, 'Criar conta');
+    expect(criar?.disabled).toBe(true);
+    const motivo = el.querySelector(`#${criar?.getAttribute('aria-describedby') ?? '_'}`);
+    expect(texto(motivo)).toBe(
+      'Ainda não há empresa ativa. Cadastre uma empresa antes de criar a conta.',
+    );
+    const link = [...el.querySelectorAll('a')].find((a) => texto(a) === 'Cadastrar empresa');
+    expect(link?.getAttribute('href')).toBe('/sistema/admin/empresas/nova');
   });
 
   it('avisa quando a empresa não está mais cadastrada', async () => {
@@ -389,5 +412,61 @@ describe('ContasEmpresa: regiões de aviso vazias', () => {
       expect(regiao).not.toBeNull();
       expect(regiao?.className).not.toMatch(/\bpx-4\b/);
     }
+  });
+});
+
+describe('ContasEmpresa: duplo envio e detalhes visuais', () => {
+  it('não envia duas vezes enquanto a criação está em andamento', async () => {
+    const api = apiFalsa();
+    const pendente = new Subject<never>();
+    api.criar.mockReturnValue(pendente);
+    const { el, fixture } = await abrir(api);
+
+    await preencher(fixture, el, 'novo@c.test', 'emp-c');
+    el.querySelector('form')?.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+
+    expect(api.criar).toHaveBeenCalledTimes(1);
+  });
+
+  it('o Desativar do diálogo fica desabilitado durante uma operação', async () => {
+    const api = apiFalsa();
+    api.gerarLink.mockReturnValue(new Subject<never>());
+    const { el, fixture } = await abrir(api);
+    const linha = el.querySelector('tbody tr') as HTMLElement;
+
+    botao(linha, 'Novo link de senha')?.click();
+    fixture.detectChanges();
+    // Botões da linha ficam desabilitados; abrir o diálogo à força para conferir o estado.
+    (
+      fixture.componentInstance as unknown as { confirmacao: { set(v: unknown): void } }
+    ).confirmacao.set({
+      conta: CONTA_A,
+      origem: null,
+    });
+    fixture.detectChanges();
+    const dialogo = el.querySelector('[role="dialog"]') as HTMLElement;
+
+    expect(botao(dialogo, 'Desativar')?.disabled).toBe(true);
+  });
+
+  it('Cancelar do diálogo tem anel de foco visível para teclado', async () => {
+    const { el, fixture } = await abrir();
+
+    botao(el.querySelector('tbody tr') as HTMLElement, 'Desativar')?.click();
+    fixture.detectChanges();
+    const cancelar = botao(el.querySelector('[role="dialog"]') as HTMLElement, 'Cancelar');
+
+    expect(cancelar?.className).toMatch(/\bfocus-visible:outline-3\b/);
+    expect(cancelar?.className).toMatch(/\bfocus-visible:outline-vinho\b/);
+  });
+
+  it('"Link copiado" usa o mesmo tamanho e peso do texto de ajuda', async () => {
+    const { el, fixture } = await abrir();
+    await preencher(fixture, el, 'novo@c.test', 'emp-c');
+    const status = el.querySelector('[aria-labelledby="link-titulo"] [role="status"]');
+
+    expect(status?.className).toMatch(/\btext-sm\b/);
+    expect(status?.className).not.toMatch(/\bfont-bold\b/);
   });
 });

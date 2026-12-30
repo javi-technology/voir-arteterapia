@@ -1,6 +1,11 @@
 import express, { type Express } from 'express';
 import request from 'supertest';
-import { exigirAcessoEmpresa, exigirAutenticacao, exigirPapel } from './middlewares';
+import {
+  exigirAcessoEmpresa,
+  exigirAutenticacao,
+  exigirPapel,
+  podeAcessarEmpresa,
+} from './middlewares';
 import type { UsuarioAutenticado, VerificadorToken } from './tipos';
 
 const ADMIN: UsuarioAutenticado = { uid: 'u-admin', papel: 'admin' };
@@ -187,5 +192,17 @@ describe('exigirAcessoEmpresa (isolamento entre empresas)', () => {
     const res = await request(solto).get('/x');
 
     expect(res.status).toBe(403);
+  });
+});
+
+describe('podeAcessarEmpresa (defesa em profundidade)', () => {
+  it('papel desconhecido com empresaId igual não acessa', () => {
+    const estranho = {
+      uid: 'x',
+      papel: 'auditor',
+      empresaId: 'emp-a',
+    } as unknown as UsuarioAutenticado;
+
+    expect(podeAcessarEmpresa(estranho, 'emp-a')).toBe(false);
   });
 });
