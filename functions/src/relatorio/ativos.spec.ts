@@ -8,11 +8,19 @@ const web = (relativo: string) =>
 describe('ativos do PDF', () => {
   it.each([
     'marca/logo-voir.svg',
-    'fontes/nunito-sans/nunito-sans-latin-300-normal.woff2',
-    'fontes/nunito-sans/nunito-sans-latin-400-normal.woff2',
-    'fontes/nunito-sans/nunito-sans-latin-700-normal.woff2',
     'fontes/nunito-sans/OFL.txt',
   ])('%s é cópia byte a byte do arquivo oficial do site', (relativo) => {
     expect(readFileSync(caminhoAtivo(relativo)).equals(web(relativo))).toBe(true);
   });
+
+  it.each([300, 400, 700])(
+    'Nunito Sans %i em TTF (o subconjunto do pdfkit não aceita WOFF2) está disponível',
+    (peso) => {
+      const ttf = readFileSync(
+        caminhoAtivo(`fontes/nunito-sans/nunito-sans-latin-${String(peso)}-normal.ttf`),
+      );
+      // Assinatura sfnt de TrueType (0x00010000).
+      expect(ttf.readUInt32BE(0)).toBe(0x00010000);
+    },
+  );
 });
