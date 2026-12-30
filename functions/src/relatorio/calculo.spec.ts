@@ -1,22 +1,21 @@
 import { calcularRelatorio, classificarFaixa, normalizarResposta } from './calculo';
 import type { ConfiguracaoRelatorio, ModeloCalculo } from './tipos';
 
-const escala = { min: 1, max: 5 };
+const escala = { valores: [1, 2, 3, 4, 5] };
 
 const modelo: ModeloCalculo = {
-  escala,
   dimensoes: [
     {
       id: 'apoio',
       nome: 'Apoio da chefia',
       sentido: 'maior-melhor',
-      itens: [{ id: 'a1' }, { id: 'a2', invertido: true }],
+      itens: [{ id: 'a1', escala }, { id: 'a2', escala, invertido: true }],
     },
     {
       id: 'ritmo',
       nome: 'Ritmo de trabalho',
       sentido: 'maior-pior',
-      itens: [{ id: 'r1' }, { id: 'r2' }],
+      itens: [{ id: 'r1', escala }, { id: 'r2', escala }],
     },
   ],
 };
@@ -36,6 +35,11 @@ describe('normalizarResposta', () => {
   it('inverte o item marcado como invertido', () => {
     expect(normalizarResposta(1, escala, true)).toBe(100);
     expect(normalizarResposta(4, escala, true)).toBe(25);
+  });
+
+  it('descarta valor que não está entre os valores da escala', () => {
+    expect(normalizarResposta(3, { valores: [0, 2, 4] }, false)).toBeNull();
+    expect(normalizarResposta(2, { valores: [0, 2, 4] }, false)).toBe(50);
   });
 
   it('descarta valor fora da escala ou que não é número inteiro', () => {
@@ -156,6 +160,31 @@ describe('calcularRelatorio', () => {
       respondentes: 1,
     });
     expect(relatorio.resumo).toEqual({ favoravel: 1, intermediario: 0, risco: 0 });
+  });
+
+  it('normaliza cada item pela própria escala', () => {
+    const misto: ModeloCalculo = {
+      dimensoes: [
+        {
+          id: 'mista',
+          nome: 'Mista',
+          sentido: 'maior-melhor',
+          itens: [
+            { id: 'm1', escala: { valores: [0, 1, 2, 3, 4] } },
+            { id: 'm2', escala: { valores: [1, 2, 3] } },
+          ],
+        },
+      ],
+    };
+    const relatorio = calcularRelatorio(
+      misto,
+      [{ m1: 4, m2: 1 }, { m1: 2, m2: 2 }, { m1: 3, m2: 3 }],
+      config,
+    );
+
+    if (relatorio.status !== 'liberado') throw new Error('esperava liberado');
+    // (100 + 0) / 2 = 50 | (50 + 50) / 2 = 50 | (75 + 100) / 2 = 87.5 => 62.5
+    expect(relatorio.dimensoes[0]?.pontuacao).toBe(62.5);
   });
 
   it('não conta como respondente quem não respondeu nenhum item válido', () => {
