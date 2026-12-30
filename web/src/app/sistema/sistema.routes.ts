@@ -1,7 +1,13 @@
 import type { Routes } from '@angular/router';
 import { ContasEmpresa } from './admin/contas-empresa';
 import { PainelAdmin } from './admin/painel-admin';
-import { adminGuard, empresaGuard, entradaGuard, inicioSistemaGuard } from './auth/auth.guards';
+import {
+  adminGuard,
+  empresaGuard,
+  entradaGuard,
+  inicioSistemaGuard,
+  sessaoConhecidaGuard,
+} from './auth/auth.guards';
 import { ROTAS_ADMIN_EMPRESAS, ROTAS_EMPRESA_PROJETOS } from './empresas/empresas.routes';
 import { CascaSistema } from './layout/casca-sistema';
 import { AcessoNegado } from './paginas/acesso-negado';
@@ -19,6 +25,7 @@ export const SISTEMA_ROUTES: Routes = [
   {
     path: 'acesso-negado',
     component: CascaSistema,
+    canActivate: [sessaoConhecidaGuard],
     children: [{ path: '', component: AcessoNegado, title: titulo('Acesso não permitido') }],
   },
   {

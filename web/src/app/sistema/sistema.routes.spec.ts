@@ -216,3 +216,30 @@ describe('acesso negado com o cabeçalho da área da pessoa logada', () => {
     expect([...(cabecalho?.querySelectorAll('button') ?? [])].map(textoDe)).toContain('Sair');
   });
 });
+
+describe('acesso negado sem sessão', () => {
+  it('espera a sessão ser conhecida e não mostra Sair para quem não entrou', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'sistema', children: SISTEMA_ROUTES }]),
+        provideProvedorAuthFalso(),
+        { provide: ContasApi, useValue: { listar: () => of([]) } },
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    let terminou = false;
+    const navegacao = harness.navigateByUrl('/sistema/acesso-negado').then(() => {
+      terminou = true;
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(terminou).toBe(false);
+
+    TestBed.inject(ProvedorAuthFalso).emitir(null);
+    await navegacao;
+    harness.detectChanges();
+    const el = harness.fixture.nativeElement as HTMLElement;
+
+    expect(textoDe(el.querySelector('h1'))).toBe('Acesso não permitido');
+    expect([...el.querySelectorAll('button')].map(textoDe)).not.toContain('Sair');
+  });
+});
