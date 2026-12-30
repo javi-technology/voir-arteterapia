@@ -108,22 +108,67 @@ describe('tokens de design (@theme do Tailwind)', () => {
 });
 
 describe('tipografia', () => {
-  it('define a família Avenir primeiro, com fallbacks do sistema', () => {
+  it('define a família Avenir, depois Nunito Sans (OFL), depois os fallbacks do sistema', () => {
     const familia = /--font-sans\s*:\s*([^;]+);/.exec(theme)?.[1] ?? '';
 
-    expect(familia).toMatch(/^\s*['"]?Avenir['"]?\s*,/);
+    expect(familia).toMatch(/^\s*['"]Avenir['"]\s*,\s*['"]Nunito Sans['"]\s*,/);
     expect(familia).toContain('system-ui');
     expect(familia.trim()).toMatch(/sans-serif$/);
   });
 
-  it('não embute nem baixa arquivo de fonte (só o @font-face comentado como placeholder)', () => {
-    expect(cssSemComentarios).not.toContain('@font-face');
-    expect(cssSemComentarios).not.toMatch(/url\([^)]*\.(?:woff2?|ttf|otf)/);
+  it('hospeda a Nunito Sans localmente só nos pesos permitidos, com font-display: swap', () => {
+    const blocos = [...cssSemComentarios.matchAll(/@font-face\s*\{([^}]*)\}/g)].map(
+      (m) => m[1] ?? '',
+    );
+    const variantes = blocos.map((b) => {
+      expect(b).toMatch(/font-family:\s*'Nunito Sans'/);
+      expect(b).toMatch(/font-display:\s*swap/);
+      const peso = /font-weight:\s*(\d+)/.exec(b)?.[1] ?? '';
+      const estilo = /font-style:\s*(\w+)/.exec(b)?.[1] ?? '';
+      const arquivo = /url\('([^']+)'\)\s*format\('woff2'\)/.exec(b)?.[1] ?? '';
+      expect(arquivo).toBe(`/fontes/nunito-sans/nunito-sans-latin-${peso}-${estilo}.woff2`);
+      return `${peso} ${estilo}`;
+    });
+
+    expect(variantes.sort()).toEqual([
+      '300 italic',
+      '300 normal',
+      '400 normal',
+      '700 normal',
+      '800 normal',
+    ]);
+  });
+
+  it('versiona os arquivos woff2 da Nunito Sans com a licença OFL ao lado', () => {
+    const pasta = resolve(__dirname, '../public/fontes/nunito-sans');
+    const arquivos = readdirSync(pasta).sort();
+
+    expect(arquivos).toEqual([
+      'OFL.txt',
+      'nunito-sans-latin-300-italic.woff2',
+      'nunito-sans-latin-300-normal.woff2',
+      'nunito-sans-latin-400-normal.woff2',
+      'nunito-sans-latin-700-normal.woff2',
+      'nunito-sans-latin-800-normal.woff2',
+    ]);
+    arquivos
+      .filter((f) => f.endsWith('.woff2'))
+      .forEach((f) => {
+        expect(readFileSync(join(pasta, f)).subarray(0, 4).toString('latin1')).toBe('wOF2');
+      });
+    expect(readFileSync(join(pasta, 'OFL.txt'), 'utf8')).toContain('SIL Open Font License');
+  });
+
+  it('não carrega fonte de CDN externa e mantém a Avenir comentada como placeholder', () => {
+    expect(cssSemComentarios).not.toMatch(/url\(\s*['"]?(?:https?:)?\/\//);
+    expect(cssSemComentarios).not.toMatch(/font-family:\s*'Avenir'/);
     expect(css).not.toContain('fonts.googleapis');
     expect(app).not.toContain('fonts.googleapis');
 
     const comentado = /\/\*[\s\S]*?\*\//g;
-    const placeholder = (css.match(comentado) ?? []).find((c) => c.includes('@font-face'));
+    const placeholder = (css.match(comentado) ?? []).find((c) =>
+      c.includes("font-family: 'Avenir'"),
+    );
     expect(placeholder).toContain('PLACEHOLDER');
     expect(placeholder?.match(/avenir[\w-]*\.woff2/gi)).toHaveLength(5);
   });
