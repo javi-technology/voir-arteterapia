@@ -155,11 +155,13 @@ export function criarServicoContasFirebase(
         linkDefinicaoSenha = await gerarLink(email);
         await obter().updateUser(uid, { disabled: false });
       } catch (erro) {
+        // Recusada na revalidação, sem claims, sem link ou sem ativação, a conta ficaria órfã e
+        // bloquearia o e-mail.
         await desfazer(uid, claimsAplicadas);
         throw erro;
       }
       return {
-        conta: { uid: usuario.uid, email, empresaId, ativa: true },
+        conta: { uid, email, empresaId, ativa: true },
         linkDefinicaoSenha,
       };
     },

@@ -121,6 +121,7 @@ describe('criarContaEmpresa: falha fechada', () => {
       'updateUser',
     ]);
     expect(falso.usuarios.get('novo')).toEqual({ disabled: false, claims: CLAIMS });
+    expect(falso.exposta).toBe(true); // só no fim, depois do link
     expect(criada).toEqual({
       conta: { uid: 'novo', email: 'rh@a.test', empresaId: 'emp-a', ativa: true },
       linkDefinicaoSenha: 'https://link?oobCode=1',
