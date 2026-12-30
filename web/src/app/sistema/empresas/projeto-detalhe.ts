@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { PainelLinkColeta } from '../../coleta/painel-link';
 import { Carga } from './carga';
 import { EmpresasApi, type StatusProjeto } from './empresas.api';
 import { dataBR, diaDoInstante, mensagemDeErro } from './formatos';
@@ -21,7 +22,7 @@ import { AvisoCarga, SeloStatus } from './ui';
  */
 @Component({
   selector: 'app-projeto-detalhe',
-  imports: [RouterLink, SeloStatus, AvisoCarga],
+  imports: [RouterLink, SeloStatus, AvisoCarga, PainelLinkColeta],
   template: `
     <div class="conteiner max-w-4xl py-8 tablet:py-12">
       <a class="inline-flex min-h-11 items-center text-verde-texto underline" [routerLink]="voltar">
@@ -104,6 +105,16 @@ import { AvisoCarga, SeloStatus } from './ui';
             }
           }
         </div>
+
+        <!-- Issue #4: link de coleta. Recriado quando o status muda, para recarregar a situação. -->
+        @for (status of [p.status]; track status) {
+          <app-painel-link-coleta
+            class="mt-6 block"
+            [modo]="ehAdmin ? 'admin' : 'empresa'"
+            [empresaId]="empresaId"
+            [projetoId]="projetoId"
+          />
+        }
       } @else {
         <div class="mt-4">
           <app-aviso-carga
@@ -122,8 +133,8 @@ export class ProjetoDetalhe {
   private readonly injector = inject(Injector);
   private readonly rota = inject(ActivatedRoute).snapshot;
   protected readonly ehAdmin = this.rota.data['area'] !== 'empresa';
-  private readonly empresaId = this.rota.paramMap.get('empresaId') ?? '';
-  private readonly projetoId = this.rota.paramMap.get('projetoId') ?? '';
+  protected readonly empresaId = this.rota.paramMap.get('empresaId') ?? '';
+  protected readonly projetoId = this.rota.paramMap.get('projetoId') ?? '';
   protected readonly voltar = this.ehAdmin
     ? `/sistema/admin/empresas/${this.empresaId}`
     : '/sistema/empresa';
