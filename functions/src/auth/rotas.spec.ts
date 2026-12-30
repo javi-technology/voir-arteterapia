@@ -4,6 +4,8 @@ import { createApp } from '../app';
 import { type ContaEmpresa, ErroContas, type ServicoContas } from './contas';
 import { RepositorioEmpresasEmMemoria } from '../dominio/repositorio-memoria';
 import { criarVerificadorFalso, TOKENS_TESTE } from './verificador-falso';
+import { criarAuthContasFalso } from './auth-contas-falso';
+import { criarServicoContasFirebase } from './contas-firebase';
 
 const CONTA_A: ContaEmpresa = { uid: 'c-a', email: 'rh@a.test', empresaId: 'emp-a', ativa: true };
 
@@ -175,7 +177,7 @@ describe('POST /api/admin/contas', () => {
   });
 
   // Corrida (QA da Lupa): a empresa é encerrada enquanto o Auth cria a conta. A rota revalida
-  // depois das claims e antes do link; o serviço desfaz a conta quando a revalidação recusa.
+  // antes das claims e do link; o serviço desfaz a conta quando a revalidação recusa.
   it('corrida: empresa encerrada durante a criação no Auth responde 409 empresa_inativa, sem link', async () => {
     const repo = empresasFalsas();
     const contas = contasFalsas();
@@ -197,6 +199,58 @@ describe('POST /api/admin/contas', () => {
     expect(res.status).toBe(409);
     expect(res.body).toEqual({ erro: 'empresa_inativa' });
     expect(revalidou).toBe(false);
+  });
+
+  // Falha fechada (QA da Lupa): com o serviço real sobre um Auth falso com estado. O 409 limpo
+  // só sai quando o deleteUser funciona; se ele falhar, 500 e a conta nunca fica ativa com claims.
+  describe('corrida com o serviço real de contas', () => {
+    function comAuthFalso() {
+      const repo = empresasFalsas();
+      const falso = criarAuthContasFalso();
+      falso.auth.createUser = ((original) => async (p: { email?: string; disabled?: boolean }) => {
+        const r = await original(p);
+        await repo.alterarEmpresa('emp-a', { ativa: false }); // encerrada logo após criar
+        return r;
+      })(falso.auth.createUser);
+      const contas = criarServicoContasFirebase(() => falso.auth as never);
+      const app = createApp({
+        verificador: criarVerificadorFalso(),
+        contas,
+        repositorioEmpresas: repo,
+      });
+      const enviar = () =>
+        request(app)
+          .post('/api/admin/contas')
+          .set('Authorization', bearer(TOKENS_TESTE.admin))
+          .send({ email: 'rh@a.test', empresaId: 'emp-a' });
+      return { falso, enviar };
+    }
+
+    it('deleteUser funcionando: 409 empresa_inativa limpo e a conta não existe', async () => {
+      const { falso, enviar } = comAuthFalso();
+
+      const res = await enviar();
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({ erro: 'empresa_inativa' });
+      expect(falso.usuarios.size).toBe(0);
+      expect(falso.exposta).toBe(false);
+    });
+
+    it('deleteUser falhando: 500 erro_interno e a conta nunca fica ativa com claims', async () => {
+      const { falso, enviar } = comAuthFalso();
+      falso.falhar('deleteUser');
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const res = await enviar();
+
+      expect(res.status).toBe(500);
+      expect(res.body).toEqual({ erro: 'erro_interno' });
+      expect(falso.usuarios.get('novo')).toEqual({ disabled: true, claims: null });
+      expect(falso.exposta).toBe(false);
+      expect(JSON.stringify(log.mock.calls)).not.toContain('rh@a.test');
+      log.mockRestore();
+    });
   });
 
   it('encerramento depois da revalidação: a conta já existia antes dele (201)', async () => {

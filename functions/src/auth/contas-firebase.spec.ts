@@ -1,5 +1,26 @@
 import { ErroContas } from './contas';
+import { criarAuthContasFalso } from './auth-contas-falso';
 import { criarServicoContasFirebase, validarUrlContinuacao } from './contas-firebase';
+
+/** Serviço sobre o Auth falso com estado (para conferir que a conta nunca fica exposta). */
+function comEstado() {
+  const falso = criarAuthContasFalso();
+  const servico = criarServicoContasFirebase(
+    () =>
+      falso.auth as unknown as Parameters<
+        typeof criarServicoContasFirebase
+      >[0] extends () => infer A
+        ? A
+        : never,
+  );
+  return { falso, servico };
+}
+
+const NOVA = { email: 'rh@a.test', empresaId: 'emp-a' };
+const CLAIMS = { papel: 'empresa', empresaId: 'emp-a' };
+const recusar = () => Promise.reject(new ErroContas('empresa_inativa'));
+/** Ativar é o updateUser com disabled: false (o rollback usa disabled: true). */
+const ativando = (args: unknown[]) => (args[1] as { disabled?: boolean }).disabled === false;
 
 function authFalso() {
   return {
@@ -68,69 +89,6 @@ describe('criarContaEmpresa: falhas', () => {
     expect(auth.createUser).not.toHaveBeenCalled();
   });
 
-  it('desfaz a criação (deleteUser) se as claims falharem', async () => {
-    const auth = authFalso();
-    auth.setCustomUserClaims.mockRejectedValue(new Error('falhou'));
-    const servico = criarServicoContasFirebase(() => auth);
-
-    await expect(
-      servico.criarContaEmpresa({ email: 'rh@a.test', empresaId: 'emp-a' }),
-    ).rejects.toThrow('falhou');
-    expect(auth.deleteUser).toHaveBeenCalledWith('novo');
-  });
-
-  it('desfaz a criação se o link falhar, e relança o erro original mesmo se o rollback falhar', async () => {
-    const auth = authFalso();
-    auth.generatePasswordResetLink.mockRejectedValue(new Error('link falhou'));
-    auth.deleteUser.mockRejectedValue(new Error('rollback falhou'));
-    const servico = criarServicoContasFirebase(() => auth);
-
-    await expect(
-      servico.criarContaEmpresa({ email: 'rh@a.test', empresaId: 'emp-a' }),
-    ).rejects.toThrow('link falhou');
-    expect(auth.deleteUser).toHaveBeenCalledWith('novo');
-  });
-
-  it('revalida depois das claims e antes do link: recusa desfaz a conta e não gera link', async () => {
-    const auth = authFalso();
-    const ordem: string[] = [];
-    auth.setCustomUserClaims.mockImplementation(() => {
-      ordem.push('claims');
-      return Promise.resolve();
-    });
-    const recusa = new ErroContas('empresa_inativa');
-    const servico = criarServicoContasFirebase(() => auth);
-
-    await expect(
-      servico.criarContaEmpresa(
-        { email: 'rh@a.test', empresaId: 'emp-a' },
-        {
-          revalidarAntesDoLink: () => {
-            ordem.push('revalidar');
-            return Promise.reject(recusa);
-          },
-        },
-      ),
-    ).rejects.toBe(recusa);
-    expect(ordem).toEqual(['claims', 'revalidar']);
-    expect(auth.deleteUser).toHaveBeenCalledWith('novo');
-    expect(auth.generatePasswordResetLink).not.toHaveBeenCalled();
-  });
-
-  it('se o rollback da revalidação falhar, relança o erro da revalidação', async () => {
-    const auth = authFalso();
-    auth.deleteUser.mockRejectedValue(new Error('rollback falhou'));
-    const servico = criarServicoContasFirebase(() => auth);
-
-    await expect(
-      servico.criarContaEmpresa(
-        { email: 'rh@a.test', empresaId: 'emp-a' },
-        { revalidarAntesDoLink: () => Promise.reject(new ErroContas('empresa_inativa')) },
-      ),
-    ).rejects.toEqual(new ErroContas('empresa_inativa'));
-    expect(auth.deleteUser).toHaveBeenCalledWith('novo');
-  });
-
   it('e-mail recusado pelo Firebase vira erro de dados (email_invalido)', async () => {
     const auth = authFalso();
     auth.createUser.mockRejectedValue({ code: 'auth/invalid-email' });
@@ -139,6 +97,141 @@ describe('criarContaEmpresa: falhas', () => {
     await expect(
       servico.criarContaEmpresa({ email: 'rh@a.test', empresaId: 'emp-a' }),
     ).rejects.toEqual(new ErroContas('email_invalido'));
+  });
+});
+
+// Falha fechada por construção (QA da Lupa): o usuário nasce desativado, as claims só entram
+// depois da revalidação e a conta só é ativada no fim. Em qualquer falha a conta é apagada; se
+// o deleteUser falhar, ela é neutralizada (desativada, sem claims) e o erro vira 500.
+describe('criarContaEmpresa: falha fechada', () => {
+  it('fluxo normal: cria desativado, revalida, aplica claims, gera o link e só então ativa', async () => {
+    const { falso, servico } = comEstado();
+    const revalidar = vi.fn(() => {
+      falso.chamadas.push('revalidar');
+      return Promise.resolve();
+    });
+
+    const criada = await servico.criarContaEmpresa(NOVA, { revalidarAntesDoLink: revalidar });
+
+    expect(falso.chamadas).toEqual([
+      'createUser',
+      'revalidar',
+      'setCustomUserClaims',
+      'generatePasswordResetLink',
+      'updateUser',
+    ]);
+    expect(falso.usuarios.get('novo')).toEqual({ disabled: false, claims: CLAIMS });
+    expect(criada).toEqual({
+      conta: { uid: 'novo', email: 'rh@a.test', empresaId: 'emp-a', ativa: true },
+      linkDefinicaoSenha: 'https://link?oobCode=1',
+    });
+  });
+
+  it('cria o usuário desativado (createUser com disabled: true)', async () => {
+    const { falso, servico } = comEstado();
+    const createUser = vi.spyOn(falso.auth, 'createUser');
+
+    await servico.criarContaEmpresa(NOVA);
+
+    expect(createUser).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'rh@a.test', disabled: true }),
+    );
+  });
+
+  it('revalidação recusada: sem claims, apaga o usuário e relança o 409 (deleteUser funcionou)', async () => {
+    const { falso, servico } = comEstado();
+
+    await expect(
+      servico.criarContaEmpresa(NOVA, { revalidarAntesDoLink: recusar }),
+    ).rejects.toEqual(new ErroContas('empresa_inativa'));
+    expect(falso.chamadas).not.toContain('setCustomUserClaims');
+    expect(falso.chamadas).not.toContain('generatePasswordResetLink');
+    expect(falso.usuarios.has('novo')).toBe(false);
+    expect(falso.exposta).toBe(false);
+  });
+
+  it('revalidação recusada e deleteUser falhando: erro interno (não 409), conta desativada e sem claims', async () => {
+    const { falso, servico } = comEstado();
+    falso.falhar('deleteUser');
+
+    const erro: unknown = await servico
+      .criarContaEmpresa(NOVA, { revalidarAntesDoLink: recusar })
+      .catch((e: unknown) => e);
+
+    expect(erro).toBeInstanceOf(Error);
+    expect(erro).not.toBeInstanceOf(ErroContas);
+    expect(falso.usuarios.get('novo')).toEqual({ disabled: true, claims: null });
+    expect(falso.exposta).toBe(false);
+  });
+
+  it.each([
+    ['as claims', 'setCustomUserClaims' as const],
+    ['o link', 'generatePasswordResetLink' as const],
+  ])('%s falhando: apaga o usuário e relança o erro original', async (_nome, metodo) => {
+    const { falso, servico } = comEstado();
+    falso.falhar(metodo);
+
+    await expect(servico.criarContaEmpresa(NOVA)).rejects.toThrow(`${metodo} falhou`);
+    expect(falso.usuarios.has('novo')).toBe(false);
+    expect(falso.exposta).toBe(false);
+  });
+
+  it.each([
+    ['as claims', 'setCustomUserClaims' as const],
+    ['o link', 'generatePasswordResetLink' as const],
+  ])(
+    '%s falhando e deleteUser falhando: erro interno, conta desativada e sem claims',
+    async (_nome, metodo) => {
+      const { falso, servico } = comEstado();
+      falso.falhar(metodo, (args) => args[1] !== null); // limpar as claims ainda funciona
+      falso.falhar('deleteUser');
+
+      const erro: unknown = await servico.criarContaEmpresa(NOVA).catch((e: unknown) => e);
+
+      expect(erro).toBeInstanceOf(Error);
+      expect(erro).not.toBeInstanceOf(ErroContas);
+      expect((erro as Error).message).not.toContain(`${metodo} falhou`);
+      expect(falso.usuarios.get('novo')).toEqual({ disabled: true, claims: null });
+      expect(falso.exposta).toBe(false);
+    },
+  );
+
+  it('ativação falhando e deleteUser falhando: erro interno, conta desativada e sem claims', async () => {
+    const { falso, servico } = comEstado();
+    falso.falhar('updateUser', ativando);
+    falso.falhar('deleteUser');
+
+    const erro: unknown = await servico.criarContaEmpresa(NOVA).catch((e: unknown) => e);
+
+    expect(erro).not.toBeInstanceOf(ErroContas);
+    expect(falso.usuarios.get('novo')).toEqual({ disabled: true, claims: null });
+    expect(falso.exposta).toBe(false);
+  });
+
+  it('se até a neutralização falhar, ainda é erro interno e a conta nunca ficou ativa', async () => {
+    const { falso, servico } = comEstado();
+    falso.falhar('deleteUser');
+    falso.falhar('updateUser');
+
+    const erro: unknown = await servico
+      .criarContaEmpresa(NOVA, { revalidarAntesDoLink: recusar })
+      .catch((e: unknown) => e);
+
+    expect(erro).toBeInstanceOf(Error);
+    expect(erro).not.toBeInstanceOf(ErroContas);
+    expect(falso.usuarios.get('novo')?.disabled).toBe(true);
+    expect(falso.exposta).toBe(false);
+  });
+
+  it('o erro interno não leva o e-mail na mensagem (log sem dado pessoal)', async () => {
+    const { falso, servico } = comEstado();
+    falso.falhar('deleteUser');
+
+    const erro = (await servico
+      .criarContaEmpresa(NOVA, { revalidarAntesDoLink: recusar })
+      .catch((e: unknown) => e)) as Error;
+
+    expect(erro.message).not.toContain('rh@a.test');
   });
 });
 

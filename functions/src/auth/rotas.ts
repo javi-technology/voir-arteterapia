@@ -91,9 +91,10 @@ export function rotasAdminContas(deps: DependenciasApp): Router {
         res.status(409).json({ erro: 'empresa_inativa' });
         return;
       }
-      // Corrida com o encerramento da empresa: revalida depois das claims e antes do link. Se a
-      // empresa ficou inativa no meio, a conta é desfeita (409). Encerrar depois disso não afeta
-      // a conta, que já existia (decidido pelo Vinicius: encerrar não desativa contas).
+      // Corrida com o encerramento da empresa: o serviço cria o usuário desativado e revalida antes
+      // das claims, do link e da ativação. Se a empresa ficou inativa no meio, a conta é apagada
+      // (409); se não der para apagar, fica desativada e sem claims e a resposta é 500. Encerrar
+      // depois disso não afeta a conta (decidido pelo Vinicius: encerrar não desativa contas).
       const criada = await deps.contas.criarContaEmpresa(
         { email: emailNormalizado, empresaId },
         {

@@ -103,13 +103,39 @@ export function criarServicoContasFirebase(
     return conta;
   }
 
+  /**
+   * Desfaz uma conta criada pela metade. Com o deleteUser, o erro original segue (ex.: 409).
+   * Se o deleteUser falhar, a conta fica neutralizada (desativada, sem claims), em best-effort,
+   * e o erro vira interno (500): a api não diz que a conta foi removida quando não foi.
+   */
+  async function desfazer(uid: string, claimsAplicadas: boolean): Promise<void> {
+    try {
+      await obter().deleteUser(uid);
+      return;
+    } catch (erroRemocao) {
+      await obter()
+        .updateUser(uid, { disabled: true })
+        .catch(() => undefined);
+      if (claimsAplicadas) {
+        await obter()
+          .setCustomUserClaims(uid, null)
+          .catch(() => undefined);
+      }
+      throw new Error(
+        `Conta ${uid} não pôde ser removida no rollback; ficou desativada e sem claims.`,
+        { cause: erroRemocao },
+      );
+    }
+  }
+
   return {
     async criarContaEmpresa({ email, empresaId }, opcoes = {}) {
       configuracaoLink(); // falha antes de criar o usuário se a URL estiver errada
       let usuario: UserRecord;
       try {
-        // Sem senha: a pessoa define a própria pelo link. Até lá, a conta não entra.
-        usuario = await obter().createUser({ email, emailVerified: false, disabled: false });
+        // Falha fechada: nasce desativado e sem senha (a pessoa define pelo link). Só é ativado
+        // no fim, depois da revalidação, das claims e do link.
+        usuario = await obter().createUser({ email, emailVerified: false, disabled: true });
       } catch (erro) {
         if (codigoFirebase(erro) === 'auth/email-already-exists') {
           throw new ErroContas('email_em_uso');
@@ -119,17 +145,17 @@ export function criarServicoContasFirebase(
         }
         throw erro;
       }
+      const uid = usuario.uid;
+      let claimsAplicadas = false;
       let linkDefinicaoSenha: string;
       try {
-        await obter().setCustomUserClaims(usuario.uid, { papel: 'empresa', empresaId });
         await opcoes.revalidarAntesDoLink?.();
+        claimsAplicadas = true; // pode ter aplicado mesmo se a chamada falhar
+        await obter().setCustomUserClaims(uid, { papel: 'empresa', empresaId });
         linkDefinicaoSenha = await gerarLink(email);
+        await obter().updateUser(uid, { disabled: false });
       } catch (erro) {
-        // Sem claims, sem link ou recusada na revalidação, a conta ficaria órfã: desfaz.
-        // Se o rollback falhar, o erro original é o que importa e é relançado.
-        await obter()
-          .deleteUser(usuario.uid)
-          .catch(() => undefined);
+        await desfazer(uid, claimsAplicadas);
         throw erro;
       }
       return {
