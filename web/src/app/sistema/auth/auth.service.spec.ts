@@ -344,14 +344,14 @@ describe('AuthService: expiração da sessão atual enquanto a de uma anterior e
     },
   );
 
-  it('B encerrado antes de A concluir: A concluindo depois devolve true e não ressuscita ninguém', async () => {
+  it('B encerrado antes de A concluir: A concluindo depois devolve false (B entrou) e não ressuscita ninguém', async () => {
     const { auth, provedor, expiracaoA } = await bEntraDuranteExpiracaoDeA('outra aba');
     const expiracaoB = auth.expirarSessao(auth.geracaoSessao());
     provedor.concluirSaida(1); // B conclui antes de A
     await expect(expiracaoB).resolves.toBe(true);
     provedor.concluirSaida();
 
-    await expect(expiracaoA).resolves.toBe(true);
+    await expect(expiracaoA).resolves.toBe(false);
     expect(auth.usuario()).toBeNull();
     expect(auth.estado()).toBe('anonimo');
   });
@@ -458,7 +458,7 @@ describe('AuthService: outras intercalações com operações em voo', () => {
     expect(auth.estado()).toBe('anonimo');
   });
 
-  it('Sair clicado durante expirarSessao(A): as duas terminam e a sessão fica anônima', async () => {
+  it('Sair clicado durante expirarSessao(A), expiração concluindo antes: ela redireciona e o Sair termina anônimo', async () => {
     const { auth, provedor } = montar();
     provedor.emitir(ADMIN_PROVEDOR);
     provedor.segurarSaidas();
@@ -466,10 +466,26 @@ describe('AuthService: outras intercalações com operações em voo', () => {
     const expiracao = auth.expirarSessao(auth.geracaoSessao());
     const saindo = auth.sair();
     provedor.concluirSaida();
+    await expect(expiracao).resolves.toBe(true);
     provedor.concluirSaida();
 
-    await expect(expiracao).resolves.toBe(true);
     await expect(saindo).resolves.toBeUndefined();
+    expect(auth.usuario()).toBeNull();
+    expect(auth.estado()).toBe('anonimo');
+  });
+
+  it('Sair clicado durante expirarSessao(A), Sair concluindo antes: a expiração devolve false', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas();
+
+    const expiracao = auth.expirarSessao(auth.geracaoSessao());
+    const saindo = auth.sair();
+    provedor.concluirSaida(1); // a saída do Sair
+    await saindo;
+    provedor.concluirSaida();
+
+    await expect(expiracao).resolves.toBe(false);
     expect(auth.usuario()).toBeNull();
     expect(auth.estado()).toBe('anonimo');
   });
@@ -546,5 +562,171 @@ describe('AuthService: outras intercalações com operações em voo', () => {
     await expect(auth.expirarSessao(geracaoAnonima)).resolves.toBe(false);
     expect(provedor.saidas).toBe(0);
     expect(auth.usuario()?.uid).toBe('uid-a');
+  });
+});
+
+describe('AuthService: logout voluntário de B enquanto a expiração de A está em voo (Lupa)', () => {
+  const esperar = () => new Promise((r) => setTimeout(r, 0));
+
+  it.each(['resolve', 'rejeita'] as const)(
+    'A expirando, B entra e sai pelo Sair; quando o sair() de A %s depois, devolve false e fica anônimo',
+    async (fim) => {
+      const { auth, provedor } = montar();
+      provedor.emitir(ADMIN_PROVEDOR);
+      provedor.segurarSaidas(1); // só a saída de A fica pendente
+      const expiracaoA = auth.expirarSessao(auth.geracaoSessao());
+
+      provedor.usuarioAoEntrar = EMPRESA_A_PROVEDOR;
+      await auth.entrar('rh@empresa-a.test', 'x');
+      await esperar();
+      await auth.sair();
+      expect(auth.usuario()).toBeNull();
+      if (fim === 'resolve') provedor.concluirSaida();
+      else provedor.falharSaida(new Error('signOut falhou'));
+
+      await expect(expiracaoA).resolves.toBe(false);
+      expect(auth.usuario()).toBeNull();
+      expect(auth.estado()).toBe('anonimo');
+    },
+  );
+
+  it('Sair de A concluído antes da expiração de A terminar: a expiração devolve false', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas(1);
+    const expiracaoA = auth.expirarSessao(auth.geracaoSessao());
+
+    await auth.sair(); // a saída voluntária não fica pendente e conclui antes
+    provedor.concluirSaida();
+
+    await expect(expiracaoA).resolves.toBe(false);
+    expect(auth.estado()).toBe('anonimo');
+  });
+});
+
+/**
+ * Teste exaustivo de sequências sobre uma expiração de A em voo. Gera todas as sequências de
+ * 1 a 4 eventos; a saída de A (conclui ou rejeita) aparece no máximo uma vez e, se não
+ * aparecer, conclui no fim. Um modelo simples diz o estado e o retorno esperados.
+ */
+describe('AuthService: sequências de eventos durante a expiração de A (exaustivo)', () => {
+  type Evento =
+    | 'login B'
+    | 'Sair'
+    | 'outra aba entra'
+    | 'outra aba sai'
+    | '401 da sessão atual'
+    | 'sair de A conclui'
+    | 'sair de A rejeita';
+
+  const COMUNS: Evento[] = [
+    'login B',
+    'Sair',
+    'outra aba entra',
+    'outra aba sai',
+    '401 da sessão atual',
+  ];
+  const FIM_DE_A: Evento[] = ['sair de A conclui', 'sair de A rejeita'];
+  const OUTRA_ABA = { uid: 'uid-c', email: 'c@voir.test', claims: { papel: 'admin' } };
+  const esperar = () => new Promise((r) => setTimeout(r, 0));
+
+  function gerar(max: number): Evento[][] {
+    const resultado: Evento[][] = [];
+    const passo = (atual: Evento[]) => {
+      if (atual.length > 0) resultado.push(atual);
+      if (atual.length === max) return;
+      const aDefinida = atual.some((e) => FIM_DE_A.includes(e));
+      for (const e of [...COMUNS, ...(aDefinida ? [] : FIM_DE_A)]) passo([...atual, e]);
+    };
+    passo([]);
+    return resultado;
+  }
+
+  const SEQUENCIAS = gerar(4);
+
+  it('gera 1952 sequências (7 + 45 + 275 + 1625)', () => {
+    expect(SEQUENCIAS).toHaveLength(1952);
+  });
+
+  it.each(SEQUENCIAS.map((s) => [s.join(' → ')] as const))('%s', async (nome) => {
+    const eventos = nome.split(' → ') as Evento[];
+    if (!eventos.some((e) => FIM_DE_A.includes(e))) eventos.push('sair de A conclui');
+
+    const { auth, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas(1); // só a saída de A fica pendente; as outras saem na hora
+    const geracaoA = auth.geracaoSessao();
+    const expiracaoA = auth.expirarSessao(geracaoA);
+
+    // Modelo: quem deve estar logado e se a expiração de A ainda pode redirecionar.
+    let esperado: string | null = 'uid-admin';
+    let aIntacta = true; // nada aconteceu à sessão A além de ela ficar anônima por fora
+    let aPodeRedirecionar = true; // sem login nem Sair desde que A começou a expirar
+    let aPendente = true;
+    let resultadoA: boolean | undefined;
+
+    for (const evento of eventos) {
+      switch (evento) {
+        case 'login B':
+          provedor.usuarioAoEntrar = EMPRESA_A_PROVEDOR;
+          await auth.entrar('rh@empresa-a.test', 'x');
+          await esperar();
+          esperado = 'uid-a';
+          aIntacta = false;
+          if (aPendente) aPodeRedirecionar = false;
+          break;
+        case 'Sair':
+          if (!auth.usuario()) break; // sem sessão, o botão Sair não aparece
+          await auth.sair();
+          esperado = null;
+          aIntacta = false;
+          if (aPendente) aPodeRedirecionar = false;
+          break;
+        case 'outra aba entra':
+          provedor.emitir(OUTRA_ABA);
+          esperado = 'uid-c';
+          aIntacta = false;
+          if (aPendente) aPodeRedirecionar = false;
+          break;
+        case 'outra aba sai':
+          provedor.emitir(null);
+          esperado = null;
+          aIntacta = false;
+          break;
+        case '401 da sessão atual': {
+          const atualEhA = auth.geracaoSessao() === geracaoA;
+          const encerrou = await auth.expirarSessao(auth.geracaoSessao());
+          // A já está expirando (deduplicado); sem sessão não há o que encerrar.
+          const deveEncerrar = !atualEhA && esperado !== null;
+          expect(encerrou).toBe(deveEncerrar);
+          if (deveEncerrar) esperado = null;
+          break;
+        }
+        case 'sair de A conclui':
+        case 'sair de A rejeita': {
+          const antes = { uid: auth.usuario()?.uid ?? null, estado: auth.estado() };
+          if (evento === 'sair de A conclui') provedor.concluirSaida();
+          else provedor.falharSaida(new Error('signOut falhou'));
+          resultadoA = await expiracaoA;
+          aPendente = false;
+          // Nunca apaga uma sessão ativa que não é a que expirou.
+          if (!aIntacta && antes.uid !== null) {
+            expect({ uid: auth.usuario()?.uid ?? null, estado: auth.estado() }).toEqual(antes);
+          }
+          if (aIntacta) esperado = null;
+          break;
+        }
+      }
+    }
+
+    // Nunca redireciona para sessão expirada depois de um login ou logout voluntário.
+    expect(resultadoA).toBe(aPodeRedirecionar);
+    // Estado final do modelo (termina anônimo quando a última ação foi uma saída).
+    expect(auth.usuario()?.uid ?? null).toBe(esperado);
+    expect(auth.estado()).toBe(esperado ? 'autenticado' : 'anonimo');
+    // A trava sempre é liberada: uma nova sessão expira normalmente.
+    if (!auth.usuario()) provedor.emitir(OUTRA_ABA);
+    await expect(auth.expirarSessao(auth.geracaoSessao())).resolves.toBe(true);
+    expect(auth.estado()).toBe('anonimo');
   });
 });
