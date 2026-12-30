@@ -98,11 +98,7 @@ describe('Entrar: envio', () => {
 
   it('admin entra e vai para a área do admin', async () => {
     const { harness, el, provedor } = await abrir();
-    provedor.entrar = (email, senha) => {
-      provedor.entradas.push({ email, senha });
-      provedor.emitir(ADMIN_PROVEDOR);
-      return Promise.resolve();
-    };
+    provedor.usuarioAoEntrar = ADMIN_PROVEDOR;
 
     await preencherEEnviar(harness, el, 'admin@voir.test', 'senha-forte');
 
@@ -112,10 +108,7 @@ describe('Entrar: envio', () => {
 
   it('empresa entra e vai para a área da empresa', async () => {
     const { harness, el, provedor } = await abrir();
-    provedor.entrar = () => {
-      provedor.emitir(EMPRESA_A_PROVEDOR);
-      return Promise.resolve();
-    };
+    provedor.usuarioAoEntrar = EMPRESA_A_PROVEDOR;
 
     await preencherEEnviar(harness, el, 'rh@empresa-a.test', 'senha-forte');
 
@@ -126,10 +119,7 @@ describe('Entrar: envio', () => {
     const { harness, el, provedor } = await abrir(
       '/sistema/entrar?retorno=%2Fsistema%2Fadmin%2Fcontas',
     );
-    provedor.entrar = () => {
-      provedor.emitir(ADMIN_PROVEDOR);
-      return Promise.resolve();
-    };
+    provedor.usuarioAoEntrar = ADMIN_PROVEDOR;
 
     await preencherEEnviar(harness, el, 'admin@voir.test', 'senha-forte');
 
@@ -140,10 +130,7 @@ describe('Entrar: envio', () => {
     const { harness, el, provedor } = await abrir(
       '/sistema/entrar?retorno=https%3A%2F%2Fmalicioso.test',
     );
-    provedor.entrar = () => {
-      provedor.emitir(ADMIN_PROVEDOR);
-      return Promise.resolve();
-    };
+    provedor.usuarioAoEntrar = ADMIN_PROVEDOR;
 
     await preencherEEnviar(harness, el, 'admin@voir.test', 'senha-forte');
 
@@ -154,10 +141,7 @@ describe('Entrar: envio', () => {
     const { harness, el, provedor } = await abrir(
       '/sistema/entrar?retorno=%2Fsistema%2Fadmin%2Fcontas',
     );
-    provedor.entrar = () => {
-      provedor.emitir(EMPRESA_A_PROVEDOR);
-      return Promise.resolve();
-    };
+    provedor.usuarioAoEntrar = EMPRESA_A_PROVEDOR;
 
     await preencherEEnviar(harness, el, 'rh@empresa-a.test', 'senha-forte');
 
@@ -282,5 +266,28 @@ describe('Entrar: regiões de aviso vazias', () => {
       expect(regiao).not.toBeNull();
       expect(regiao?.className).not.toMatch(/\bpx-4\b/);
     }
+  });
+});
+
+describe('Entrar: login sem corrida com o aviso do provedor (B1)', () => {
+  it('depois de abrir anônimo, entra e vai para a área mesmo com o aviso do provedor atrasado', async () => {
+    const { harness, el, provedor } = await abrir(
+      '/sistema/entrar?retorno=%2Fsistema%2Fadmin%2Fcontas',
+    );
+    provedor.usuarioAoEntrar = ADMIN_PROVEDOR;
+
+    await preencherEEnviar(harness, el, 'admin@voir.test', 'senha-forte');
+
+    expect(TestBed.inject(Router).url).toBe('/sistema/admin/contas');
+  });
+
+  it('troca de conta a partir de uma conta sem papel vai para a área do novo papel', async () => {
+    const { harness, el, provedor } = await abrir();
+    provedor.emitir({ uid: 'sem', email: 'sem@x.test', claims: {} });
+    provedor.usuarioAoEntrar = EMPRESA_A_PROVEDOR;
+
+    await preencherEEnviar(harness, el, 'rh@empresa-a.test', 'senha-forte');
+
+    expect(TestBed.inject(Router).url).toBe('/sistema/empresa');
   });
 });

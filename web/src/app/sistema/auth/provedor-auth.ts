@@ -16,7 +16,8 @@ export { ErroProvedorAuth, type UsuarioProvedor } from './provedor-auth.tipos';
 export abstract class ProvedorAuth {
   /** Avisa a sessão atual e cada mudança (login, logout, renovação de token). */
   abstract observar(ouvinte: (usuario: UsuarioProvedor | null) => void): () => void;
-  abstract entrar(email: string, senha: string): Promise<void>;
+  /** Entra e resolve só depois de ler as claims do token, com o usuário já completo. */
+  abstract entrar(email: string, senha: string): Promise<UsuarioProvedor>;
   abstract sair(): Promise<void>;
   abstract obterToken(): Promise<string | null>;
 }

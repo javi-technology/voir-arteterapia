@@ -29,10 +29,21 @@ export class ProvedorAuthFalso extends ProvedorAuth {
     this.ouvinte?.(usuario);
   }
 
-  override entrar(email: string, senha: string): Promise<void> {
+  /** Usuário que o próximo login devolve (padrão: conta sem papel com o e-mail digitado). */
+  usuarioAoEntrar: UsuarioProvedor | null = null;
+
+  /**
+   * Como o Firebase: o login resolve com o usuário e o aviso de onIdTokenChanged chega depois
+   * (assíncrono), para os testes pegarem corridas entre os dois.
+   */
+  override entrar(email: string, senha: string): Promise<UsuarioProvedor> {
     this.entradas.push({ email, senha });
     if (this.erroAoEntrar) return Promise.reject(this.erroAoEntrar);
-    return Promise.resolve();
+    const usuario = this.usuarioAoEntrar ?? { uid: 'uid-entrou', email, claims: {} };
+    setTimeout(() => {
+      this.emitir(usuario);
+    }, 0);
+    return Promise.resolve(usuario);
   }
 
   override sair(): Promise<void> {

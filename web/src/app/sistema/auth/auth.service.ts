@@ -80,13 +80,18 @@ export class AuthService {
     return '/sistema/acesso-negado';
   }
 
+  /** Entra e só resolve com a sessão (papel incluso) já atualizada, sem corrida com o provedor. */
   async entrar(email: string, senha: string): Promise<void> {
+    let usuario: UsuarioProvedor;
     try {
-      await this.provedor.entrar(email.trim(), senha);
+      usuario = await this.provedor.entrar(email.trim(), senha);
     } catch (erro) {
       const codigo = erro instanceof ErroProvedorAuth ? erro.codigo : '';
       throw new ErroEntrar(ERROS_FIREBASE[codigo] ?? 'erro_desconhecido');
     }
+    this.usuario.set(usuarioDaSessao(usuario));
+    this.estado.set('autenticado');
+    this.avisarPronto();
   }
 
   async sair(): Promise<void> {

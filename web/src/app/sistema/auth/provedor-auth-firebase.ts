@@ -55,10 +55,12 @@ export class ProvedorAuthFirebase implements ProvedorAuth {
     };
   }
 
-  async entrar(email: string, senha: string): Promise<void> {
+  async entrar(email: string, senha: string): Promise<UsuarioProvedor> {
     const { auth, sdk } = await this.carregar();
     try {
-      await sdk.signInWithEmailAndPassword(auth, email, senha);
+      const { user } = await sdk.signInWithEmailAndPassword(auth, email, senha);
+      const resultado = await user.getIdTokenResult();
+      return { uid: user.uid, email: user.email, claims: resultado.claims };
     } catch (erro) {
       const codigo =
         typeof erro === 'object' && erro !== null && 'code' in erro ? String(erro.code) : 'erro';

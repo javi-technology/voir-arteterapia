@@ -111,6 +111,18 @@ describe('AuthService: entrar e sair', () => {
     await expect(auth.entrar('a@b.test', 'x')).rejects.toEqual(new ErroEntrar(codigo));
   });
 
+  it('entrar atualiza a sessão antes de resolver (sem esperar o aviso do provedor)', async () => {
+    const { auth, provedor } = montar();
+    provedor.emitir(null);
+    provedor.usuarioAoEntrar = EMPRESA_A_PROVEDOR;
+
+    await auth.entrar('rh@empresa-a.test', 'x');
+
+    expect(auth.estado()).toBe('autenticado');
+    expect(auth.usuario()?.papel).toBe('empresa');
+    expect(auth.paginaInicial()).toBe('/sistema/empresa');
+  });
+
   it('sai encerrando a sessão no provedor', async () => {
     const { auth, provedor } = montar();
     provedor.emitir(ADMIN_PROVEDOR);
