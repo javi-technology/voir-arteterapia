@@ -1,5 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import {
+  motivoEncerramentoTexto,
+  rotuloSituacao,
   cnpjFormatado,
   dataBR,
   diaDoInstante,
@@ -17,6 +19,23 @@ describe('formatos da área de empresas', () => {
   it('diaDoInstante mostra o dia em America/Sao_Paulo', () => {
     expect(diaDoInstante('2027-01-15T12:00:00.000Z')).toBe('15/01/2027');
     expect(diaDoInstante('2027-01-16T02:00:00.000Z')).toBe('15/01/2027');
+  });
+
+  it('rotuloSituacao dá o texto de cada situação derivada', () => {
+    expect(rotuloSituacao('agendado')).toBe('Agendado');
+    expect(rotuloSituacao('em-coleta')).toBe('Em coleta');
+    expect(rotuloSituacao('encerrado')).toBe('Encerrado');
+  });
+
+  it('motivoEncerramentoTexto explica por que o projeto está encerrado', () => {
+    const base = { fimColeta: '2027-03-31' };
+    expect(motivoEncerramentoTexto({ ...base, motivoEncerramento: 'equipe' })).toBe(
+      'Encerrado pela equipe',
+    );
+    expect(motivoEncerramentoTexto({ ...base, motivoEncerramento: 'prazo' })).toBe(
+      'Coleta terminou em 31/03/2027',
+    );
+    expect(motivoEncerramentoTexto({ ...base, motivoEncerramento: null })).toBeNull();
   });
 
   it('cnpjFormatado aplica a máscara e mostra "Não informado" quando ausente', () => {

@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { EmpresaFormulario } from './empresa-formulario';
 import { campo, EMPRESA, montar, porTexto, preencher, texto } from './testes';
@@ -38,7 +39,7 @@ describe('EmpresaFormulario', () => {
     expect(campo(el, 'E-mail do contato').type).toBe('email');
   });
 
-  it('cadastro inválido não chama a api, marca os campos e foca o primeiro com erro', async () => {
+  it('cadastro inválido não chama a api, marca os campos e foca o primeiro com erro (3d)', async () => {
     const { harness, http, el } = await montar(rotas, '/sistema/admin/empresas/nova');
     preencher(el, 'Razão social', 'Gama Ltda');
     preencher(el, 'E-mail do contato', 'rui@');
@@ -78,6 +79,10 @@ describe('EmpresaFormulario', () => {
     await harness.fixture.whenStable();
 
     expect(TestBed.inject(Router).url).toBe('/sistema/admin/empresas/nova-id');
+    // O detalhe anuncia "Empresa criada." em role=status (3e).
+    expect(TestBed.inject(Router).lastSuccessfulNavigation()?.extras.state).toEqual({
+      aviso: 'Empresa criada.',
+    });
   });
 
   it('mostra os erros por campo devolvidos pela api', async () => {
@@ -107,6 +112,7 @@ describe('EmpresaFormulario', () => {
     await harness.fixture.whenStable();
 
     expect(texto(el.querySelector('h1'))).toBe('Editar Alfa Cuidados');
+    expect(TestBed.inject(Title).getTitle()).toBe('Editar Alfa Cuidados | Voir arteterapia');
     expect(campo(el, 'Nome fantasia').value).toBe('Alfa Cuidados');
     expect(campo(el, 'CNPJ').value).toBe('11.222.333/0001-81');
 
@@ -119,6 +125,9 @@ describe('EmpresaFormulario', () => {
     await harness.fixture.whenStable();
 
     expect(TestBed.inject(Router).url).toBe('/sistema/admin/empresas/e1');
+    expect(TestBed.inject(Router).lastSuccessfulNavigation()?.extras.state).toEqual({
+      aviso: 'Empresa atualizada.',
+    });
   });
 
   it('o link Cancelar volta sem salvar', async () => {

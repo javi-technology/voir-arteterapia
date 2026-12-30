@@ -25,6 +25,23 @@ interface Projeto {
   criadoEm: string;
 }
 
+/** Dia em America/Sao_Paulo deslocado em `dias` a partir de hoje (YYYY-MM-DD). */
+export function diaSP(dias = 0): string {
+  const d = new Date(Date.now() + dias * 86_400_000);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d);
+}
+
+/** Mesma regra de functions/src/dominio/situacao-projeto.ts. */
+function comSituacao(p: Projeto) {
+  const hoje = diaSP();
+  if (p.status === 'encerrado') {
+    return { ...p, situacao: 'encerrado', motivoEncerramento: 'equipe' };
+  }
+  if (hoje < p.inicioColeta) return { ...p, situacao: 'agendado', motivoEncerramento: null };
+  if (hoje > p.fimColeta) return { ...p, situacao: 'encerrado', motivoEncerramento: 'prazo' };
+  return { ...p, situacao: 'em-coleta', motivoEncerramento: null };
+}
+
 export interface EstadoApiFalsa {
   empresas: Empresa[];
   projetos: Projeto[];
@@ -68,8 +85,8 @@ export function estadoInicial(): EstadoApiFalsa {
         id: 'p-1',
         empresaId: 'emp-a',
         nome: 'Clima e bem-estar 2027',
-        inicioColeta: '2027-03-01',
-        fimColeta: '2027-03-31',
+        inicioColeta: diaSP(-5),
+        fimColeta: diaSP(25),
         status: 'ativo',
         criadoEm: '2027-01-12T12:00:00.000Z',
       },
@@ -77,17 +94,17 @@ export function estadoInicial(): EstadoApiFalsa {
         id: 'p-2',
         empresaId: 'emp-a',
         nome: 'Diagnóstico inicial 2026',
-        inicioColeta: '2026-09-01',
-        fimColeta: '2026-09-20',
-        status: 'encerrado',
+        inicioColeta: diaSP(-120),
+        fimColeta: diaSP(-100),
+        status: 'ativo',
         criadoEm: '2026-08-20T12:00:00.000Z',
       },
       {
         id: 'p-3',
         empresaId: 'emp-b',
         nome: 'Projeto da Bem Viver',
-        inicioColeta: '2027-04-01',
-        fimColeta: '2027-04-30',
+        inicioColeta: diaSP(30),
+        fimColeta: diaSP(60),
         status: 'ativo',
         criadoEm: '2027-01-15T12:00:00.000Z',
       },
@@ -189,7 +206,9 @@ export async function instalarApiFalsa(
       }
       if (!pId) {
         if (metodo === 'GET') {
-          return json(200, { projetos: estado.projetos.filter((p) => p.empresaId === eId) });
+          return json(200, {
+            projetos: estado.projetos.filter((p) => p.empresaId === eId).map(comSituacao),
+          });
         }
         if (!empresa.ativa) return json(409, { erro: 'empresa_inativa' });
         const novo: Projeto = {
@@ -200,12 +219,12 @@ export async function instalarApiFalsa(
           criadoEm: new Date().toISOString(),
         };
         estado.projetos.push(novo);
-        return json(201, { projeto: novo });
+        return json(201, { projeto: comSituacao(novo) });
       }
       const projeto = estado.projetos.find((p) => p.id === pId && p.empresaId === eId);
       if (!projeto) return json(404, { erro: 'nao_encontrado' });
       if (metodo === 'PATCH') Object.assign(projeto, corpo);
-      return json(200, { projeto });
+      return json(200, { projeto: comSituacao(projeto) });
     }
 
     const emp = /^\/api\/empresa(?:\/projetos(?:\/([^/]+))?)?$/.exec(caminho);
@@ -216,9 +235,11 @@ export async function instalarApiFalsa(
       }
       const [, pId] = emp;
       const meus = estado.projetos.filter((p) => p.empresaId === empresaId);
-      if (!pId) return json(200, { projetos: meus });
+      if (!pId) return json(200, { projetos: meus.map(comSituacao) });
       const projeto = meus.find((p) => p.id === pId);
-      return projeto ? json(200, { projeto }) : json(404, { erro: 'nao_encontrado' });
+      return projeto
+        ? json(200, { projeto: comSituacao(projeto) })
+        : json(404, { erro: 'nao_encontrado' });
     }
 
     if (caminho === '/api/admin/contas') return json(200, { contas: [] });

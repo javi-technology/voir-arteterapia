@@ -306,3 +306,47 @@ describe('POST /api/admin/contas/:uid/link-senha', () => {
     expect(contas.gerarLinkDefinicaoSenha).toHaveBeenCalledWith('c-a');
   });
 });
+
+describe('respostas autenticadas sem cache e validações extras', () => {
+  it.each([
+    ['GET', '/api/auth/eu'],
+    ['GET', '/api/admin/contas'],
+    ['POST', '/api/admin/contas/c-a/link-senha'],
+  ])('%s %s responde com Cache-Control: no-store', async (metodo, caminho) => {
+    const { app } = montar();
+    const agente = request(app);
+    const req = metodo === 'GET' ? agente.get(caminho) : agente.post(caminho);
+
+    const res = await req.set('Authorization', bearer(TOKENS_TESTE.admin));
+
+    expect(res.status).toBeLessThan(300);
+    expect(res.headers['cache-control']).toBe('no-store');
+  });
+
+  it('recusa e-mail com mais de 254 caracteres sem chamar o serviço', async () => {
+    const { app, contas } = montar();
+
+    const res = await request(app)
+      .post('/api/admin/contas')
+      .set('Authorization', bearer(TOKENS_TESTE.admin))
+      .send({ email: `${'a'.repeat(250)}@x.test`, empresaId: 'emp-a' });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ erro: 'dados_invalidos', campos: ['email'] });
+    expect(contas.criarContaEmpresa).not.toHaveBeenCalled();
+  });
+
+  it('e-mail recusado pelo Firebase responde 400 dados_invalidos', async () => {
+    const contas = contasFalsas();
+    contas.criarContaEmpresa.mockRejectedValue(new ErroContas('email_invalido'));
+    const { app } = montar(contas);
+
+    const res = await request(app)
+      .post('/api/admin/contas')
+      .set('Authorization', bearer(TOKENS_TESTE.admin))
+      .send({ email: 'rh@a.test', empresaId: 'emp-a' });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ erro: 'dados_invalidos', campos: ['email'] });
+  });
+});

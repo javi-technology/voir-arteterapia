@@ -12,6 +12,7 @@ import { Carga } from './carga';
 import { EmpresasApi, type Projeto } from './empresas.api';
 import { errosDeCampo, mensagemDeErro } from './formatos';
 import { Campo, type DefinicaoCampo, erroDoControle, validadores } from './formulario';
+import { tituloDaAba } from './pagina';
 import { AvisoCarga } from './ui';
 
 type NomeCampo = 'nome' | 'inicioColeta' | 'fimColeta';
@@ -65,6 +66,7 @@ function fimDepoisDoInicio(c: AbstractControl): ValidationErrors | null {
           novalidate
           class="mt-6 flex flex-col gap-5 rounded-folha bg-branco p-5 shadow-tela tablet:p-8"
         >
+          <p class="m-0 text-sm text-suave">Todos os campos são obrigatórios.</p>
           <app-campo
             [def]="campos.nome"
             idCampo="projeto-nome"
@@ -135,12 +137,14 @@ export class ProjetoFormulario {
   protected readonly salvando = signal(false);
   protected readonly errosServidor = signal<Record<string, string>>({});
   protected readonly erroGeral = signal<string | null>(null);
+  private readonly tituloAba = tituloDaAba();
   protected readonly titulo = signal(this.projetoId ? 'Editar projeto' : 'Novo projeto');
 
   protected readonly carga = new Carga<Projeto>(
     () => this.api.obterProjeto(this.empresaId, this.projetoId ?? ''),
     (p) => {
       this.titulo.set(`Editar ${p.nome}`);
+      this.tituloAba(`Editar ${p.nome}`);
       this.form.setValue({ nome: p.nome, inicioColeta: p.inicioColeta, fimColeta: p.fimColeta });
     },
   );
@@ -192,12 +196,10 @@ export class ProjetoFormulario {
       : this.api.criarProjeto(this.empresaId, dados);
     pedido.subscribe({
       next: (projeto) => {
-        void this.router.navigate([
-          '/sistema/admin/empresas',
-          this.empresaId,
-          'projetos',
-          projeto.id,
-        ]);
+        void this.router.navigate(
+          ['/sistema/admin/empresas', this.empresaId, 'projetos', projeto.id],
+          { state: { aviso: this.projetoId ? 'Projeto atualizado.' : 'Projeto criado.' } },
+        );
       },
       error: (erro: unknown) => {
         this.salvando.set(false);

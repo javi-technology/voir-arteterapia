@@ -15,6 +15,9 @@ export interface Empresa {
 }
 
 export type StatusProjeto = 'ativo' | 'encerrado';
+/** Situação derivada pela `api` (functions/src/dominio/situacao-projeto.ts). */
+export type SituacaoProjeto = 'agendado' | 'em-coleta' | 'encerrado';
+export type MotivoEncerramento = 'equipe' | 'prazo';
 
 export interface Projeto {
   id: string;
@@ -24,8 +27,12 @@ export interface Projeto {
   inicioColeta: string;
   /** YYYY-MM-DD (America/Sao_Paulo), inclusivo. */
   fimColeta: string;
+  /** Status gravado, mudado à mão pelo admin. */
   status: StatusProjeto;
   criadoEm: string;
+  situacao: SituacaoProjeto;
+  /** Só quando `situacao` é "encerrado": pela equipe (status) ou pelo fim do prazo. */
+  motivoEncerramento: MotivoEncerramento | null;
 }
 
 export type CamposEmpresa = Partial<Omit<Empresa, 'id' | 'criadaEm'>>;

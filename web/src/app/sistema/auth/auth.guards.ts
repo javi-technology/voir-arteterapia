@@ -31,6 +31,12 @@ export const entradaGuard: CanActivateFn = async () => {
   return auth.usuario()?.papel ? router.parseUrl(auth.paginaInicial()) : true;
 };
 
+/** Páginas abertas (ex.: acesso negado): só esperam a sessão ser conhecida, sem piscar. */
+export const sessaoConhecidaGuard: CanActivateFn = async () => {
+  await inject(AuthService).pronto();
+  return true;
+};
+
 /** `/sistema`: redireciona para a página do papel (ou para o login). */
 export const inicioSistemaGuard: CanActivateFn = async () => {
   const auth = inject(AuthService);

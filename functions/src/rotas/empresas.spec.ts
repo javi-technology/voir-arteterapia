@@ -208,6 +208,36 @@ describe('rotas de empresas e projetos', () => {
       expect(corpo(reativada).empresa?.ativa).toBe(true);
     });
 
+    // Decidido pelo Vinicius: encerrar empresa só marca como inativa; não encerra os projetos
+    // nem desativa as contas de acesso.
+    it('encerrar empresa não encerra os projetos nem desativa as contas', async () => {
+      const contas = {
+        criarContaEmpresa: vi.fn(),
+        listarContasEmpresa: vi.fn(),
+        definirAtiva: vi.fn(),
+        gerarLinkDefinicaoSenha: vi.fn(),
+      };
+      const comContas = createApp({
+        repositorioEmpresas: repo,
+        relogio: () => AGORA,
+        verificador: criarVerificadorFalso(),
+        contas,
+      });
+
+      const res = await request(comContas)
+        .patch(`/api/admin/empresas/${empresaA}`)
+        .set(comoAdmin)
+        .send({ ativa: false });
+
+      expect(res.status).toBe(200);
+      expect(corpo(res).empresa?.ativa).toBe(false);
+      const projetos = await request(comContas)
+        .get(`/api/admin/empresas/${empresaA}/projetos`)
+        .set(comoAdmin);
+      expect(corpo(projetos).projetos?.map((p) => p.status)).toEqual(['ativo']);
+      expect(contas.definirAtiva).not.toHaveBeenCalled();
+    });
+
     it('edição inválida responde 400 e inexistente 404', async () => {
       const invalida = await request(app)
         .patch(`/api/admin/empresas/${empresaA}`)
@@ -273,7 +303,7 @@ describe('rotas de empresas e projetos', () => {
       expect(corpo(res).campos).toEqual({ fimColeta: 'antes_do_inicio' });
     });
 
-    // PENDENTE (Vinicius): empresa inativa não pode ter projeto novo nem reabrir projeto.
+    // Decidido pelo Vinicius: empresa inativa fica só leitura, sem projeto novo nem reabrir projeto.
     it('empresa inativa não recebe projeto novo nem reabre projeto (409)', async () => {
       await repo.alterarProjeto(empresaA, projetoA, { status: 'encerrado' });
       await repo.alterarEmpresa(empresaA, { ativa: false });
@@ -335,6 +365,57 @@ describe('rotas de empresas e projetos', () => {
         .send({ status: 'encerrado' });
       expect(patch.status).toBe(404);
       expect((await repo.obterProjeto(empresaB, projetoB))?.status).toBe('ativo');
+    });
+  });
+
+  describe('situação derivada do projeto (relógio das dependências, America/Sao_Paulo)', () => {
+    const appEm = (instante: string) =>
+      createApp({
+        repositorioEmpresas: repo,
+        relogio: () => new Date(instante),
+        verificador: criarVerificadorFalso(),
+      });
+
+    it('admin e empresa recebem situacao "agendado" antes do início', async () => {
+      const admin = await request(app)
+        .get(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`)
+        .set(comoAdmin);
+      const empresa = await request(app).get('/api/empresa/projetos').set(comoA);
+
+      expect(admin.body).toMatchObject({
+        projeto: { status: 'ativo', situacao: 'agendado', motivoEncerramento: null },
+      });
+      expect(corpo(empresa).projetos?.[0]).toMatchObject({ situacao: 'agendado' });
+    });
+
+    it('"em-coleta" dentro do período e "encerrado" por prazo depois do fim', async () => {
+      const dentro = await request(appEm('2027-03-31T23:00:00-03:00'))
+        .get(`/api/admin/empresas/${empresaA}/projetos`)
+        .set(comoAdmin);
+      const depois = await request(appEm('2027-04-01T00:00:00-03:00'))
+        .get(`/api/empresa/projetos/${projetoA}`)
+        .set(comoA);
+
+      expect(corpo(dentro).projetos?.[0]).toMatchObject({ situacao: 'em-coleta' });
+      expect(depois.body).toMatchObject({
+        projeto: { status: 'ativo', situacao: 'encerrado', motivoEncerramento: 'prazo' },
+      });
+    });
+
+    it('criar e encerrar devolvem a situação já calculada', async () => {
+      const criado = await request(app)
+        .post(`/api/admin/empresas/${empresaA}/projetos`)
+        .set(comoAdmin)
+        .send(novoProjeto);
+      const encerrado = await request(app)
+        .patch(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`)
+        .set(comoAdmin)
+        .send({ status: 'encerrado' });
+
+      expect(criado.body).toMatchObject({ projeto: { situacao: 'agendado' } });
+      expect(encerrado.body).toMatchObject({
+        projeto: { situacao: 'encerrado', motivoEncerramento: 'equipe' },
+      });
     });
   });
 

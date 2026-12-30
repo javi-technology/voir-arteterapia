@@ -13,13 +13,15 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Carga } from './carga';
 import { EmpresasApi, type Empresa } from './empresas.api';
 import { cnpjFormatado, diaDoInstante, mensagemDeErro } from './formatos';
+import { ConfirmacaoEncerrar } from './confirmacao-encerrar';
 import { ListaProjetos } from './lista-projetos';
+import { avisoDaNavegacao, tituloDaAba } from './pagina';
 import { AvisoCarga, SeloStatus } from './ui';
 
 /** `/sistema/admin/empresas/:empresaId`: dados, ciclo (encerrar/reativar) e projetos. */
 @Component({
   selector: 'app-admin-empresa-detalhe',
-  imports: [RouterLink, SeloStatus, AvisoCarga, ListaProjetos],
+  imports: [RouterLink, SeloStatus, AvisoCarga, ListaProjetos, ConfirmacaoEncerrar],
   template: `
     <div>
       <a
@@ -72,6 +74,7 @@ import { AvisoCarga, SeloStatus } from './ui';
               </a>
               @if (!e.ativa) {
                 <button
+                  #botaoReativar
                   type="button"
                   class="btn btn-primario"
                   [disabled]="alterando()"
@@ -81,9 +84,10 @@ import { AvisoCarga, SeloStatus } from './ui';
                 </button>
               } @else if (!confirmando()) {
                 <button
+                  #botaoEncerrar
                   type="button"
                   class="btn btn-secundario text-vinho"
-                  (click)="pedirConfirmacao()"
+                  (click)="confirmando.set(true)"
                 >
                   Encerrar empresa
                 </button>
@@ -91,25 +95,16 @@ import { AvisoCarga, SeloStatus } from './ui';
             </div>
 
             @if (e.ativa && confirmando()) {
-              <div class="flex flex-col gap-3 rounded-xl border-2 border-vinho p-4">
-                <p #confirmacao tabindex="-1" class="m-0">
-                  Encerrar {{ e.nomeFantasia }}? A empresa continua vendo os próprios projetos, só
-                  para consulta, e não recebe projetos novos. Você pode reativar depois.
-                </p>
-                <div class="flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    class="btn btn-primario"
-                    [disabled]="alterando()"
-                    (click)="definirAtiva(false)"
-                  >
-                    Confirmar encerramento
-                  </button>
-                  <button type="button" class="btn btn-secundario" (click)="confirmando.set(false)">
-                    Cancelar
-                  </button>
-                </div>
-              </div>
+              <app-confirmacao-encerrar
+                [pergunta]="
+                  'Encerrar ' +
+                  e.nomeFantasia +
+                  '? A empresa continua vendo os próprios projetos, só para consulta, e não recebe projetos novos. Você pode reativar depois.'
+                "
+                [ocupado]="alterando()"
+                (confirmar)="definirAtiva(false)"
+                (cancelar)="cancelar()"
+              />
             }
             @if (erroAcao(); as mensagem) {
               <p role="alert" class="m-0 font-bold text-vinho">{{ mensagem }}</p>
@@ -167,13 +162,20 @@ export class AdminEmpresaDetalhe {
   private readonly injector = inject(Injector);
   private readonly empresaId = inject(ActivatedRoute).snapshot.paramMap.get('empresaId') ?? '';
 
-  protected readonly carga = new Carga(() => this.api.obterEmpresa(this.empresaId));
+  private readonly titulo = tituloDaAba();
+  protected readonly carga = new Carga(
+    () => this.api.obterEmpresa(this.empresaId),
+    (e) => {
+      this.titulo(e.nomeFantasia);
+    },
+  );
   protected readonly projetos = new Carga(() => this.api.listarProjetos(this.empresaId));
   protected readonly confirmando = signal(false);
   protected readonly alterando = signal(false);
   protected readonly aviso = signal('');
   protected readonly erroAcao = signal<string | null>(null);
-  private readonly confirmacao = viewChild<ElementRef<HTMLElement>>('confirmacao');
+  private readonly botaoEncerrar = viewChild<ElementRef<HTMLButtonElement>>('botaoEncerrar');
+  private readonly botaoReativar = viewChild<ElementRef<HTMLButtonElement>>('botaoReativar');
 
   protected readonly empresa = computed(() => {
     const e = this.carga.estado();
@@ -196,6 +198,7 @@ export class AdminEmpresaDetalhe {
 
   constructor() {
     this.recarregar();
+    avisoDaNavegacao(this.aviso);
   }
 
   protected recarregar(): void {
@@ -203,9 +206,14 @@ export class AdminEmpresaDetalhe {
     this.projetos.carregar();
   }
 
-  protected pedirConfirmacao(): void {
-    this.confirmando.set(true);
-    afterNextRender(() => this.confirmacao()?.nativeElement.focus(), { injector: this.injector });
+  /** Fecha a confirmação e devolve o foco ao botão que a abriu. */
+  protected cancelar(): void {
+    this.confirmando.set(false);
+    this.focarDepois(() => this.botaoEncerrar());
+  }
+
+  private focarDepois(alvo: () => ElementRef<HTMLElement> | undefined): void {
+    afterNextRender(() => alvo()?.nativeElement.focus(), { injector: this.injector });
   }
 
   protected definirAtiva(ativa: boolean): void {
@@ -217,6 +225,8 @@ export class AdminEmpresaDetalhe {
         this.confirmando.set(false);
         this.carga.definir(empresa);
         this.aviso.set(ativa ? 'Empresa reativada.' : 'Empresa encerrada.');
+        // O botão clicado some: o foco vai para a ação oposta, que toma o lugar dele.
+        this.focarDepois(() => (ativa ? this.botaoEncerrar() : this.botaoReativar()));
       },
       error: (erro: unknown) => {
         this.alterando.set(false);

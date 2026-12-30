@@ -2,6 +2,7 @@ import { deleteApp, initializeApp, type App } from 'firebase-admin/app';
 import { getAuth, type Auth } from 'firebase-admin/auth';
 import { ErroContas } from './contas';
 import { criarServicoContasFirebase } from './contas-firebase';
+import { criarVerificadorFirebase } from './verificador-firebase';
 
 const PROJECT_ID = 'demo-voirarteterapia';
 
@@ -159,5 +160,35 @@ describe('ServicoContas no Firebase Auth (emulador)', () => {
     await expect(servico().definirAtiva('nao-existe', false)).rejects.toEqual(
       new ErroContas('conta_nao_encontrada'),
     );
+  });
+
+  it('desativar revoga na hora um ID token ainda válido (o verificador da api recusa)', async () => {
+    const host = String(process.env['FIREBASE_AUTH_EMULATOR_HOST']);
+    const rest = (caminho: string, corpo: object) =>
+      fetch(`http://${host}/identitytoolkit.googleapis.com/v1/${caminho}?key=demo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(corpo),
+      }).then((r) => r.json() as Promise<Record<string, unknown>>);
+    const { conta, linkDefinicaoSenha } = await servico().criarContaEmpresa({
+      email: 'rh@empresa-a.test',
+      empresaId: 'emp-a',
+    });
+    const oobCode = new URL(linkDefinicaoSenha).searchParams.get('oobCode');
+    await rest('accounts:resetPassword', { oobCode, newPassword: 'Senha-forte-1' });
+    const login = await rest('accounts:signInWithPassword', {
+      email: 'rh@empresa-a.test',
+      password: 'Senha-forte-1',
+      returnSecureToken: true,
+    });
+    const idToken = String(login['idToken']);
+    const verificador = criarVerificadorFirebase(() => auth);
+    await expect(verificador.verificar(idToken)).resolves.toMatchObject({ empresaId: 'emp-a' });
+
+    // tokensValidAfterTime tem resolução de segundos: espera virar o segundo do token.
+    await new Promise((r) => setTimeout(r, 1100));
+    await servico().definirAtiva(conta.uid, false);
+
+    await expect(verificador.verificar(idToken)).rejects.toThrow();
   });
 });
