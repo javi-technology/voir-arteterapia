@@ -65,7 +65,7 @@ for (const largura of [360, 1440]) {
       const barra = page.locator('[data-dimensao="ritmo"] [role="img"]');
       await expect(barra).toHaveAttribute(
         'aria-label',
-        'Ritmo de trabalho: 71,2 de 100, faixa risco',
+        'Ritmo de trabalho, 71,2 de 100, atenção, quanto maior pior, 23 respondentes',
       );
       const trilha = await barra.boundingBox();
       const preenchido = await barra.locator('div').boundingBox();

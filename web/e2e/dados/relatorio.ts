@@ -46,7 +46,7 @@ export const RELATORIO_LIBERADO: RelatorioDoProjeto = {
   configuracao: {
     limiarMinimoRespondentes: 5,
     faixas: { corteInferior: 33.3, corteSuperior: 66.7 },
-    rotulosFaixas: { favoravel: 'Favorável', intermediario: 'Intermediário', risco: 'Risco' },
+    rotulosFaixas: { favoravel: 'Favorável', intermediario: 'Intermediário', risco: 'Atenção' },
   },
   geradoEm: '2026-04-02T15:00:00.000Z',
   resultado: { status: 'liberado', totalRespondentes: 23, dimensoes, resumo },

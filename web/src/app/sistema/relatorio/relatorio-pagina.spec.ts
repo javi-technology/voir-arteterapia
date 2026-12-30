@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { Title } from '@angular/platform-browser';
 import RelatorioPagina from './relatorio-pagina';
 import type { RelatorioDoProjeto, ResultadoDimensao } from './relatorio.tipos';
 
@@ -29,7 +30,7 @@ const LIBERADO: RelatorioDoProjeto = {
   configuracao: {
     limiarMinimoRespondentes: 5,
     faixas: { corteInferior: 33.3, corteSuperior: 66.7 },
-    rotulosFaixas: { favoravel: 'Favorável', intermediario: 'Intermediário', risco: 'Risco' },
+    rotulosFaixas: { favoravel: 'Favorável', intermediario: 'Intermediário', risco: 'Atenção' },
   },
   geradoEm: '2026-04-02T15:00:00.000Z',
   resultado: {
@@ -106,7 +107,7 @@ describe('RelatorioPagina', () => {
     expect(texto(el)).toContain('02/03/2026 a 27/03/2026');
     expect(texto(el)).toContain('23 respondentes');
     expect(texto(el.querySelector('[data-resumo="favoravel"]'))).toContain('1 Favorável');
-    expect(texto(el.querySelector('[data-resumo="risco"]'))).toContain('1 Risco');
+    expect(texto(el.querySelector('[data-resumo="risco"]'))).toContain('1 Atenção');
 
     const linhas = [...el.querySelectorAll('[data-dimensao]')];
     expect(linhas.map((l) => l.getAttribute('data-dimensao'))).toEqual([
@@ -116,11 +117,11 @@ describe('RelatorioPagina', () => {
       'ofensivos',
     ]);
     const ritmo = el.querySelector('[data-dimensao="ritmo"]');
-    expect(texto(ritmo)).toContain('quanto maior, pior');
+    expect(texto(ritmo)).toContain('maior é pior');
     expect(texto(ritmo)).toContain('71,2');
-    expect(texto(ritmo)).toContain('Risco');
+    expect(texto(ritmo)).toContain('Atenção');
     expect(ritmo?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
-      'Ritmo de trabalho: 71,2 de 100, faixa risco',
+      'Ritmo de trabalho, 71,2 de 100, atenção, quanto maior pior, 23 respondentes',
     );
     expect(texto(el.querySelector('[data-dimensao="ofensivos"]'))).toContain(
       'Dados insuficientes para preservar o anonimato',
@@ -128,12 +129,12 @@ describe('RelatorioPagina', () => {
     expect(texto(el)).toContain('PENDENTE');
   });
 
-  it('ordena por atenção (risco primeiro) e volta à ordem do questionário', async () => {
+  it('ordena por atenção (Atenção primeiro) e volta à ordem do questionário', async () => {
     const { el, http, atualizar } = await montar();
     http.expectOne(URL_EMPRESA).flush(LIBERADO);
     await atualizar();
 
-    const botao = [...el.querySelectorAll('button')].find((b) => texto(b) === 'Riscos primeiro');
+    const botao = [...el.querySelectorAll('button')].find((b) => texto(b) === 'Atenção primeiro');
     botao?.click();
     await atualizar();
 
@@ -224,5 +225,172 @@ describe('RelatorioPagina', () => {
 
     expect(texto(el.querySelector('[role="alert"]'))).toContain('Não foi possível gerar o PDF');
     expect(texto(el.querySelector('h1'))).toBe('Clima 2026');
+  });
+});
+
+const FRASE_FAIXAS =
+  'As faixas indicam por onde começar a conversa na empresa; não são um diagnóstico de pessoas.';
+
+async function liberado(corpo: RelatorioDoProjeto = LIBERADO) {
+  const m = await montar();
+  m.http.expectOne(URL_EMPRESA).flush(corpo);
+  await m.atualizar();
+  return m;
+}
+
+const botao = (el: HTMLElement, nome: string) =>
+  [...el.querySelectorAll('button')].find((b) => texto(b) === nome);
+
+describe('RelatorioPagina: ajustes do Ateliê', () => {
+  it('1. legenda das três faixas (ícone e rótulo) e a frase de contexto antes do gráfico', async () => {
+    const { el } = await liberado();
+
+    const legenda = el.querySelector('[data-legenda-faixas]');
+    expect(texto(legenda)).toContain('Favorável');
+    expect(texto(legenda)).toContain('Intermediário');
+    expect(texto(legenda)).toContain('Atenção');
+    expect(legenda?.querySelectorAll('[data-icone-faixa]')).toHaveLength(3);
+    expect(texto(legenda)).toContain(FRASE_FAIXAS);
+    const primeiraDimensao = el.querySelector('[data-dimensao]');
+    expect(
+      legenda && primeiraDimensao
+        ? legenda.compareDocumentPosition(primeiraDimensao) & Node.DOCUMENT_POSITION_FOLLOWING
+        : 0,
+    ).toBeTruthy();
+    const comoLer = [...el.querySelectorAll('h2')].find(
+      (h) => texto(h) === 'Como ler este relatório',
+    );
+    expect(
+      comoLer && primeiraDimensao
+        ? primeiraDimensao.compareDocumentPosition(comoLer) & Node.DOCUMENT_POSITION_FOLLOWING
+        : 0,
+    ).toBeTruthy();
+  });
+
+  it('2 e 3. direção da escala com seta, texto normal e ≥ 14 px; rótulos das faixas ≥ 14 px', async () => {
+    const { el } = await liberado();
+
+    const direcao = el.querySelector('[data-dimensao="ritmo"] [data-direcao]');
+    expect(texto(direcao)).toContain('maior é pior');
+    expect(direcao?.querySelector('svg')).not.toBeNull();
+    expect(direcao?.className).toContain('text-tinta');
+    expect(direcao?.className).toMatch(/text-(sm|base)/);
+    for (const selo of el.querySelectorAll('[data-selo-faixa]')) {
+      expect(selo.className).toMatch(/text-(sm|base)/);
+      expect(selo.className).not.toContain('text-xs');
+    }
+  });
+
+  it('5. usa os rótulos das faixas vindos da configuração (ponto único)', async () => {
+    const { el } = await liberado({
+      ...LIBERADO,
+      configuracao: {
+        ...LIBERADO.configuracao,
+        rotulosFaixas: { ...LIBERADO.configuracao.rotulosFaixas, risco: 'Alerta' },
+      },
+    });
+
+    expect(texto(el.querySelector('[data-dimensao="ritmo"]'))).toContain('Alerta');
+    expect(texto(el.querySelector('[data-legenda-faixas]'))).toContain('Alerta');
+    expect(texto(el.querySelector('[data-resumo="risco"]'))).toContain('Alerta');
+    expect(botao(el, 'Alerta primeiro')).toBeDefined();
+    expect(texto(el)).not.toContain('Atenção');
+  });
+
+  it('"risco" só aparece na explicação de "Como ler"; rótulos, controles e nomes acessíveis dizem "Atenção"', async () => {
+    const { el } = await liberado();
+
+    const comoLer = el.querySelector('[data-como-ler]');
+    const antes = texto(el).slice(0, texto(el).indexOf('Como ler este relatório'));
+    expect(antes).not.toMatch(/risco/i);
+    for (const rotulo of el.querySelectorAll('[aria-label]')) {
+      expect(rotulo.getAttribute('aria-label')).not.toMatch(/risco/i);
+    }
+    expect(texto(comoLer)).toMatch(/é risco \(faixa “Atenção”\)/);
+  });
+
+  it('4a. cada barra tem nome acessível completo', async () => {
+    const { el } = await liberado();
+
+    expect(
+      el.querySelector('[data-dimensao="sentido"] [role="img"]')?.getAttribute('aria-label'),
+    ).toBe('Sentido do trabalho, 82,6 de 100, favorável, quanto maior melhor, 23 respondentes');
+  });
+
+  it('4b. ordenação é um grupo com aria-pressed, anuncia a nova ordem e mantém o foco', async () => {
+    const { el, atualizar } = await liberado();
+
+    const grupo = el.querySelector('[role="group"][aria-label="Ordenar dimensões"]');
+    const riscos = botao(el, 'Atenção primeiro');
+    expect(grupo?.contains(riscos ?? null)).toBe(true);
+    riscos?.focus();
+    riscos?.click();
+    await atualizar();
+
+    expect(riscos?.getAttribute('aria-pressed')).toBe('true');
+    expect(botao(el, 'Ordem original')?.getAttribute('aria-pressed')).toBe('false');
+    expect(texto(el.querySelector('[data-anuncio-ordem][role="status"]'))).toBe(
+      'Dimensões ordenadas com Atenção primeiro.',
+    );
+    expect(document.activeElement).toBe(riscos);
+  });
+
+  it('4c. carregando usa role=status e aria-busy', async () => {
+    const { el, http } = await montar();
+
+    expect(el.querySelector('[role="status"][aria-busy="true"]')).not.toBeNull();
+    http.expectOne(URL_EMPRESA);
+  });
+
+  it('4c. erro usa role=alert e leva o foco ao "Tentar de novo"', async () => {
+    const { el, http, atualizar } = await montar();
+    http.expectOne(URL_EMPRESA).flush({}, { status: 500, statusText: 'erro' });
+    await atualizar();
+
+    expect(el.querySelector('[role="alert"]')).not.toBeNull();
+    expect(document.activeElement).toBe(botao(el, 'Tentar de novo'));
+  });
+
+  it('4d. um h1 por tela e o título da aba traz o nome do projeto', async () => {
+    const { el } = await liberado();
+
+    expect(el.querySelectorAll('h1')).toHaveLength(1);
+    expect(TestBed.inject(Title).getTitle()).toBe('Relatório: Clima 2026 | Voir arteterapia');
+  });
+
+  it('4e. "Baixar PDF" anuncia o início do download em role=status, com alvo de 44 px', async () => {
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const { el, http, atualizar } = await liberado();
+
+    const baixar = botao(el, 'Baixar PDF');
+    expect(baixar?.className).toMatch(/min-h-1[12]/);
+    baixar?.click();
+    await atualizar();
+    expect(texto(el.querySelector('[data-anuncio-pdf][role="status"]'))).toBe('Gerando o PDF…');
+    http.expectOne(`${URL_EMPRESA}/pdf`).flush(new Blob(['%PDF-']));
+    await atualizar();
+
+    expect(texto(el.querySelector('[data-anuncio-pdf][role="status"]'))).toBe(
+      'Download do PDF iniciado.',
+    );
+    vi.restoreAllMocks();
+  });
+
+  it('6. bloqueado com coleta aberta mostra só "Coleta em andamento"', async () => {
+    const { el } = await liberado({
+      ...LIBERADO,
+      projeto: { ...LIBERADO.projeto, status: 'ativo' },
+      resultado: { status: 'bloqueado', totalRespondentes: 2, limiarMinimo: 5 },
+    });
+
+    expect(texto(el)).toContain('Coleta em andamento');
+    expect(texto(el)).not.toContain('resultados parciais');
+  });
+
+  it('7. o quadro PENDENTE continua visível', async () => {
+    const { el } = await liberado();
+
+    expect(texto(el)).toContain('PENDENTE');
   });
 });

@@ -1,15 +1,15 @@
 import { CONFIGURACAO_RELATORIO_PADRAO, validarConfiguracaoRelatorio } from './configuracao';
 
 describe('configuração do relatório (PENDENTE de DoR)', () => {
-  it('centraliza os rótulos das faixas (troca de "Risco" por "Atenção" é PENDENTE)', () => {
-    expect(CONFIGURACAO_RELATORIO_PADRAO.rotulosFaixas.risco).toBe('Risco');
+  it('centraliza os rótulos das faixas: a faixa de pior resultado se chama "Atenção" (decisão do Vinicius)', () => {
+    expect(CONFIGURACAO_RELATORIO_PADRAO.rotulosFaixas.risco).toBe('Atenção');
   });
 
   it('usa limiar mínimo de 5 respondentes e cortes em terços por padrão', () => {
     expect(CONFIGURACAO_RELATORIO_PADRAO).toEqual({
       limiarMinimoRespondentes: 5,
       faixas: { corteInferior: 33.3, corteSuperior: 66.7 },
-      rotulosFaixas: { favoravel: 'Favorável', intermediario: 'Intermediário', risco: 'Risco' },
+      rotulosFaixas: { favoravel: 'Favorável', intermediario: 'Intermediário', risco: 'Atenção' },
     });
     expect(validarConfiguracaoRelatorio(CONFIGURACAO_RELATORIO_PADRAO)).toEqual([]);
   });

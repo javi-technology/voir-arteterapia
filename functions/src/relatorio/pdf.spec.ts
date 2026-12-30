@@ -48,7 +48,7 @@ const base: Omit<RelatorioDoProjeto, 'resultado'> = {
   configuracao: {
     limiarMinimoRespondentes: 5,
     faixas: { corteInferior: 33.3, corteSuperior: 66.7 },
-    rotulosFaixas: { favoravel: 'Favorável', intermediario: 'Intermediário', risco: 'Risco' },
+    rotulosFaixas: { favoravel: 'Favorável', intermediario: 'Intermediário', risco: 'Atenção' },
   },
   geradoEm: '2026-04-02T15:00:00.000Z',
 };
@@ -89,7 +89,7 @@ describe('gerarPdfRelatorio', () => {
       'Ritmo de trabalho',
       'maior é pior',
       'maior é melhor',
-      'Risco',
+      'Atenção',
       'Intermediário',
       'Dados insuficientes para preservar o anonimato',
       'PENDENTE',
@@ -154,7 +154,7 @@ describe('PDF: ajustes do Ateliê', () => {
     const legenda = texto.indexOf(FRASE_FAIXAS);
     expect(legenda).toBeGreaterThan(-1);
     expect(legenda).toBeLessThan(texto.indexOf('Dimensão apoio'));
-    expect(texto.indexOf('Legenda: Favorável Intermediário Risco')).toBeLessThan(legenda);
+    expect(texto.indexOf('Legenda: Favorável Intermediário Atenção')).toBeLessThan(legenda);
   });
 
   it('deixa o texto longo de "Como ler este relatório" no fim, depois das dimensões', async () => {
@@ -173,14 +173,23 @@ describe('PDF: ajustes do Ateliê', () => {
           ...LIBERADO,
           configuracao: {
             ...LIBERADO.configuracao,
-            rotulosFaixas: { ...LIBERADO.configuracao.rotulosFaixas, risco: 'Atenção' },
+            rotulosFaixas: { ...LIBERADO.configuracao.rotulosFaixas, risco: 'Alerta' },
           },
         }),
       )
     ).join(' ');
 
-    expect(texto).toContain('Atenção');
-    expect(texto).not.toMatch(/\bRisco\b/);
+    expect(texto).toContain('Legenda: Favorável Intermediário Alerta');
+    expect(texto).not.toContain('Atenção');
+  });
+
+  it('usa "Atenção" como rótulo e deixa "risco" só na explicação de "Como ler este relatório"', async () => {
+    const texto = (await extrairPaginas(await gerarPdfRelatorio(LIBERADO))).join(' ');
+    const comoLer = texto.indexOf('Como ler este relatório');
+
+    expect(texto.slice(0, comoLer)).toMatch(/Ritmo de trabalho.*Atenção/s);
+    expect(texto.slice(0, comoLer)).not.toMatch(/risco/i);
+    expect(texto.slice(comoLer)).toMatch(/é risco \(faixa “Atenção”\)/);
   });
 
   it('não tem texto menor que 9,5 pt (corpo em torno de 10 pt)', async () => {

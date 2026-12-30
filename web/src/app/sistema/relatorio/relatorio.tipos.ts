@@ -33,6 +33,8 @@ export interface RelatorioDoProjeto {
   configuracao: {
     limiarMinimoRespondentes: number;
     faixas: { corteInferior: number; corteSuperior: number };
+    /** Rótulos das faixas, vindos da configuração da api (ponto único). */
+    rotulosFaixas: Record<Faixa, string>;
   };
   geradoEm: string;
   resultado: ResultadoRelatorio;

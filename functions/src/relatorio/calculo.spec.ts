@@ -29,7 +29,7 @@ const modelo: ModeloCalculo = {
 const config: ConfiguracaoRelatorio = {
   limiarMinimoRespondentes: 3,
   faixas: { corteInferior: 33.3, corteSuperior: 66.7 },
-  rotulosFaixas: { favoravel: 'Favorável', intermediario: 'Intermediário', risco: 'Risco' },
+  rotulosFaixas: { favoravel: 'Favorável', intermediario: 'Intermediário', risco: 'Atenção' },
 };
 
 describe('normalizarResposta', () => {
