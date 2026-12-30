@@ -191,4 +191,74 @@ describe('ServicoContas no Firebase Auth (emulador)', () => {
 
     await expect(verificador.verificar(idToken)).rejects.toThrow();
   });
+
+  it('link falhando e deleteUser falhando: a conta fica desativada e sem claims', async () => {
+    const quebrado = criarServicoContasFirebase(() => ({
+      createUser: auth.createUser.bind(auth),
+      setCustomUserClaims: auth.setCustomUserClaims.bind(auth),
+      generatePasswordResetLink: () => Promise.reject(new Error('link falhou')),
+      listUsers: auth.listUsers.bind(auth),
+      getUser: auth.getUser.bind(auth),
+      updateUser: auth.updateUser.bind(auth),
+      revokeRefreshTokens: auth.revokeRefreshTokens.bind(auth),
+      deleteUser: () => Promise.reject(new Error('deleteUser indisponível')),
+    }));
+
+    const erro: unknown = await quebrado
+      .criarContaEmpresa({ email: 'rh@empresa-a.test', empresaId: 'emp-a' })
+      .catch((e: unknown) => e);
+
+    expect(erro).not.toBeInstanceOf(ErroContas);
+    const usuario = await auth.getUserByEmail('rh@empresa-a.test');
+    expect(usuario.disabled).toBe(true);
+    expect(usuario.customClaims ?? {}).toEqual({});
+  });
+
+  it('fluxo normal: o usuário nasce desativado, o link é gerado antes de ativar e funciona depois', async () => {
+    const estados: { etapa: string; disabled: boolean }[] = [];
+    const observado = criarServicoContasFirebase(() => ({
+      createUser: auth.createUser.bind(auth),
+      setCustomUserClaims: auth.setCustomUserClaims.bind(auth),
+      generatePasswordResetLink: async (
+        email: string,
+        s?: Parameters<Auth['generatePasswordResetLink']>[1],
+      ) => {
+        const u = await auth.getUserByEmail(email);
+        estados.push({ etapa: 'link', disabled: u.disabled });
+        return auth.generatePasswordResetLink(email, s);
+      },
+      listUsers: auth.listUsers.bind(auth),
+      getUser: auth.getUser.bind(auth),
+      updateUser: auth.updateUser.bind(auth),
+      revokeRefreshTokens: auth.revokeRefreshTokens.bind(auth),
+      deleteUser: auth.deleteUser.bind(auth),
+    }));
+
+    const { conta, linkDefinicaoSenha } = await observado.criarContaEmpresa({
+      email: 'rh@empresa-a.test',
+      empresaId: 'emp-a',
+    });
+
+    expect(estados).toEqual([{ etapa: 'link', disabled: true }]);
+    const usuario = await auth.getUser(conta.uid);
+    expect(usuario.disabled).toBe(false);
+    expect(usuario.customClaims).toEqual({ papel: 'empresa', empresaId: 'emp-a' });
+    const host = String(process.env['FIREBASE_AUTH_EMULATOR_HOST']);
+    const rest = (caminho: string, corpo: object) =>
+      fetch(`http://${host}/identitytoolkit.googleapis.com/v1/${caminho}?key=demo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(corpo),
+      });
+    const oobCode = new URL(linkDefinicaoSenha).searchParams.get('oobCode');
+    expect(
+      (await rest('accounts:resetPassword', { oobCode, newPassword: 'Senha-forte-1' })).ok,
+    ).toBe(true);
+    const login = await rest('accounts:signInWithPassword', {
+      email: 'rh@empresa-a.test',
+      password: 'Senha-forte-1',
+      returnSecureToken: true,
+    });
+    expect(login.ok).toBe(true);
+  });
 });

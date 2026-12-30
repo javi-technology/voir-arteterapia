@@ -3,6 +3,8 @@ import request from 'supertest';
 import { createApp } from '../app';
 import { type ContaEmpresa, ErroContas, type ServicoContas } from './contas';
 import { criarVerificadorFalso, TOKENS_TESTE } from './verificador-falso';
+import { criarAuthContasFalso } from './auth-contas-falso';
+import { criarServicoContasFirebase } from './contas-firebase';
 
 const CONTA_A: ContaEmpresa = { uid: 'c-a', email: 'rh@a.test', empresaId: 'emp-a', ativa: true };
 
@@ -311,5 +313,50 @@ describe('respostas autenticadas sem cache e validações extras', () => {
 
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ erro: 'dados_invalidos', campos: ['email'] });
+  });
+});
+
+// Falha fechada (QA da Lupa): com o serviço real sobre um Auth falso com estado. Se o link falhar
+// e o deleteUser também, a resposta é 500 e a conta nunca fica ativa com claims.
+describe('POST /api/admin/contas: falha fechada com o serviço real de contas', () => {
+  function comAuthFalso() {
+    const falso = criarAuthContasFalso();
+    const contas = criarServicoContasFirebase(() => falso.auth as never);
+    const app = createApp({ verificador: criarVerificadorFalso(), contas });
+    const enviar = () =>
+      request(app)
+        .post('/api/admin/contas')
+        .set('Authorization', bearer(TOKENS_TESTE.admin))
+        .send({ email: 'rh@a.test', empresaId: 'emp-a' });
+    return { falso, enviar };
+  }
+
+  it('link e deleteUser falhando: 500 erro_interno, conta desativada e sem claims, log sem o e-mail', async () => {
+    const { falso, enviar } = comAuthFalso();
+    falso.falhar('generatePasswordResetLink');
+    falso.falhar('deleteUser');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const res = await enviar();
+
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ erro: 'erro_interno' });
+    expect(falso.usuarios.get('novo')).toEqual({ disabled: true, claims: null });
+    expect(falso.exposta).toBe(false);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('rh@a.test');
+    log.mockRestore();
+  });
+
+  it('link falhando com o deleteUser funcionando: a conta não existe e nada ficou exposto', async () => {
+    const { falso, enviar } = comAuthFalso();
+    falso.falhar('generatePasswordResetLink');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const res = await enviar();
+
+    expect(res.status).toBe(500);
+    expect(falso.usuarios.size).toBe(0);
+    expect(falso.exposta).toBe(false);
+    log.mockRestore();
   });
 });
