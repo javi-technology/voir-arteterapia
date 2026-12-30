@@ -13,14 +13,14 @@ import { Logo } from './logo';
         <app-logo class="text-2xl" rotulo="Voir arteterapia, início" />
         <nav aria-label="Principal" class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <a
-            class="inline-flex min-h-11 items-center px-2 py-2.5 text-[1rem] text-creme-claro underline"
-            href="#pessoas"
-            >Para pessoas</a
+            class="inline-flex min-h-11 items-center rounded-full bg-creme-claro px-[18px] py-2.5 text-[1rem] font-extrabold text-verde-profundo no-underline"
+            href="#empresas"
+            >Para empresas</a
           >
           <a
             class="inline-flex min-h-11 items-center px-2 py-2.5 text-[1rem] text-creme-claro underline"
-            href="#empresas"
-            >Para empresas</a
+            href="#pessoas"
+            >Para pessoas</a
           >
           <a
             class="inline-flex min-h-11 items-center px-2 py-2.5 text-[1rem] text-creme-claro underline"

@@ -3,16 +3,17 @@ import { Espiral } from './espiral';
 import { LINKS_PROVISORIOS } from './links';
 import { Logo } from './logo';
 import { PlaceholderTag } from './placeholder-tag';
+import { Transicao } from './transicao';
 
 @Component({
   selector: 'app-rodape',
-  imports: [Espiral, Logo, PlaceholderTag],
+  imports: [Espiral, Logo, PlaceholderTag, Transicao],
   template: `
     <footer id="contato" class="escuro relative overflow-hidden bg-verde-profundo text-creme-claro">
-      <span class="onda absolute inset-x-0 top-0 -scale-y-100 bg-creme" aria-hidden="true"></span>
+      <app-transicao class="absolute inset-x-0 -top-px -scale-y-100" />
       <app-espiral class="pointer-events-none absolute top-2.5 right-0 w-[180px] opacity-16" />
       <div
-        class="conteiner relative grid gap-[18px] pt-11 pb-[26px] tablet:grid-cols-[1.2fr_1fr] tablet:pt-[60px] tablet:pb-[30px]"
+        class="conteiner relative grid gap-[18px] pt-[76px] pb-[26px] tablet:grid-cols-[1.2fr_1fr] tablet:pt-[112px] tablet:pb-[30px]"
       >
         <div>
           <app-logo class="text-[22px]" rotulo="Voir arteterapia, voltar ao topo" />
