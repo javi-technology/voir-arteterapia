@@ -81,6 +81,25 @@ describe('RevelacaoObra (obra do dia na galeria)', () => {
     expect(el.querySelector('canvas')?.classList).toContain('opacity-0');
   });
 
+  it('com menos movimento, revela ao abrir sem anunciar no status ao vivo', async () => {
+    const el = await render({ ...MOUSE, '(prefers-reduced-motion: reduce)': true });
+    TestBed.tick();
+
+    expect(el.querySelector('canvas')?.classList).toContain('opacity-0');
+    expect(el.querySelector('output[role="status"]')?.textContent.trim()).toBe('');
+  });
+
+  it('com menos movimento, anuncia "Pintura revelada." só depois de uma ação do usuário', async () => {
+    const el = await render({ ...MOUSE, '(prefers-reduced-motion: reduce)': true });
+    TestBed.tick();
+
+    botao(el, 'Recomeçar').click();
+    TestBed.tick();
+
+    expect(el.querySelector('canvas')?.classList).toContain('opacity-0');
+    expect(el.querySelector('output[role="status"]')?.textContent.trim()).toBe('Pintura revelada.');
+  });
+
   it('depois da revelação, mostra "Pintura revelada." uma vez na tela e deixa o status só para leitor de tela', async () => {
     const el = await render(MOUSE);
 
