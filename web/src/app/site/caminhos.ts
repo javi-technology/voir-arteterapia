@@ -27,9 +27,11 @@ import { Figuras } from './figuras';
             >
           </div>
           <div
-            class="relative flex flex-col gap-2 rounded-porta bg-azul-claro py-[22px] pr-[110px] pl-[22px] text-tinta"
+            class="relative flex flex-col gap-2 rounded-porta bg-azul-claro py-[22px] pr-[110px] pl-[22px] text-tinta desktop:pr-[146px]"
           >
-            <app-figuras class="absolute right-3.5 bottom-3.5 w-[64px] opacity-95" />
+            <app-figuras
+              class="absolute right-3.5 bottom-3.5 w-[64px] opacity-95 desktop:w-[116px]"
+            />
             <h3 class="text-[1.4rem]">Para pessoas</h3>
             <p class="max-w-[40ch]">Atendimento individual, oficinas e grupos.</p>
             <a class="link-cartao" href="#pessoas"><span>Ver os caminhos</span></a>

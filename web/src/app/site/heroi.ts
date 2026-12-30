@@ -14,7 +14,7 @@ import { Transicao } from './transicao';
         class="conteiner grid gap-7 pt-9 pb-[84px] tablet:grid-cols-[1.1fr_0.9fr] tablet:items-center tablet:gap-10 tablet:pt-14 tablet:pb-[116px]"
       >
         <div>
-          <h1 class="max-w-[15ch] text-[clamp(2.1rem,9vw,4rem)]">
+          <h1 class="max-w-[15ch] text-[clamp(2.1rem,9vw,4rem)] text-balance">
             {{ texto.titulo.antes }} <strong class="font-bold">{{ texto.titulo.destaque }}</strong>
             {{ texto.titulo.depois }}
           </h1>
