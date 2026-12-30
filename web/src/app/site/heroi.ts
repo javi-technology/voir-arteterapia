@@ -29,7 +29,7 @@ import { PlaceholderTag } from './placeholder-tag';
 
         <div class="relative min-h-[300px] tablet:min-h-[380px]" aria-hidden="true">
           <app-espiral
-            class="pointer-events-none absolute -top-[10%] -right-[6%] w-[min(60%,300px)] text-creme-claro/16"
+            class="pointer-events-none absolute -top-[10%] -right-[6%] w-[min(60%,300px)]"
           />
           <div
             class="absolute top-2.5 left-[2%] w-[min(48%,230px)] -rotate-4 bg-branco p-2 pb-[30px] shadow-polaroid"

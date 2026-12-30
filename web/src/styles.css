@@ -161,12 +161,6 @@
   );
 }
 
-/* Espiral da marca como máscara: a cor vem do currentColor (PLACEHOLDER do arquivo). */
-@utility marca-espiral {
-  background-color: currentColor;
-  mask: url('/marca/espiral-placeholder.svg') center / contain no-repeat;
-}
-
 /* Contêiner único de todos os blocos: mesma largura máxima e mesmo padding lateral. */
 @utility conteiner {
   width: 100%;

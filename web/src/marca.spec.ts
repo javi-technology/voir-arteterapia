@@ -46,17 +46,27 @@ describe('ativos da marca (SVG oficiais)', () => {
     expect(atributo(svg.toString('utf8'), 'viewBox')).toBe('0 0 200 200');
   });
 
-  it('não deforma nem recorta a marca por CSS (sem mask, preserveAspectRatio none ou escala não uniforme)', () => {
+  it('não deforma nem recorta a marca por CSS (sem mask com arquivo da marca, preserveAspectRatio none ou escala não uniforme)', () => {
     const codigo = fontes();
     const svgs = readdirSync(pastaMarca)
       .filter((f) => f.endsWith('.svg'))
       .map((f) => ler(f).toString('utf8'))
       .join('\n');
 
-    expect(codigo).not.toMatch(/\bmask(?:-image)?\s*:/);
-    expect(codigo).not.toContain('marca-espiral');
-    expect(codigo + svgs).not.toMatch(/preserveAspectRatio="none"/);
-    expect(codigo).not.toMatch(/\bscale-[xy]-/);
+    const usos = [
+      ...codigo.matchAll(/<(?:app-espiral|app-figuras|img\b[^>]*\/marca\/)[^>]*>/g),
+    ].map((m) => m[0]);
+
+    expect(codigo).not.toMatch(/\bmask(?:-image)?\s*:[^;]*\/marca\//);
+    expect(svgs).not.toMatch(/preserveAspectRatio="none"/);
+    expect(usos.length).toBeGreaterThanOrEqual(7);
+    expect(
+      usos.filter((tag) =>
+        /\b(?:-?scale-|rounded|overflow-|clip-|mask-|aspect-|size-|h-\[|object-cover|object-fill)/.test(
+          tag,
+        ),
+      ),
+    ).toEqual([]);
   });
 
   it('usa a espiral e as figuras como <img> com largura e altura na proporção do viewBox', () => {

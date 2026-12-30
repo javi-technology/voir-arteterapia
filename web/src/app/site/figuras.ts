@@ -1,6 +1,10 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 
-/** Quatro figuras com olhos, decorativas. PLACEHOLDER até chegar o SVG oficial. */
+/**
+ * Quatro figuras com olhos, decorativas. PLACEHOLDER até chegar o SVG oficial: para trocar,
+ * substitua public/marca/figuras-placeholder.svg (viewBox quadrado) e ajuste width/height abaixo
+ * se a proporção do oficial for outra. Encaixe só por escala uniforme, sem corte.
+ */
 @Component({
   selector: 'app-figuras',
   template: `<img

@@ -230,13 +230,16 @@ describe('site institucional: placeholders e imagens', () => {
     expect(el.querySelectorAll('[data-placeholder]').length).toBeGreaterThanOrEqual(5);
   });
 
-  it('usa arquivos de placeholder para a espiral e as figuras, fáceis de trocar', async () => {
+  it('usa a espiral oficial e o placeholder das figuras (oficiais pendentes), fáceis de trocar', async () => {
     const el = await render();
-    const figuras = [...el.querySelectorAll('img')].map((img) => img.getAttribute('src') ?? '');
+    const fontes = [...el.querySelectorAll('img')].map((img) => img.getAttribute('src') ?? '');
 
+    expect(el.querySelectorAll('app-espiral img[src="/marca/logo-voir.svg"]').length).toBe(
+      el.querySelectorAll('app-espiral').length,
+    );
     expect(el.querySelectorAll('app-espiral').length).toBeGreaterThan(0);
-    expect(figuras).toContain('/marca/figuras-placeholder.svg');
-    ['espiral-placeholder.svg', 'figuras-placeholder.svg'].forEach((arquivo) => {
+    expect(fontes).toContain('/marca/figuras-placeholder.svg');
+    ['logo-voir.svg', 'figuras-placeholder.svg'].forEach((arquivo) => {
       expect(existsSync(resolve(__dirname, '../../public/marca', arquivo))).toBe(true);
     });
   });
@@ -297,11 +300,11 @@ describe('site institucional: alinhamento e figuras', () => {
     });
   });
 
-  it('cada cartão de "Para pessoas" tem um ícone no tom musgo', async () => {
+  it('cada cartão de "Para pessoas" tem um ícone: a espiral oficial (sem recolorir) ou um no tom musgo', async () => {
     const el = await render();
 
     el.querySelectorAll('#pessoas article').forEach((cartao) => {
-      expect(cartao.querySelector('.text-verde, .fill-verde')).not.toBeNull();
+      expect(cartao.querySelector('app-espiral, .text-verde, .fill-verde')).not.toBeNull();
     });
   });
 });
