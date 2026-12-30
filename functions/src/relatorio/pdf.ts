@@ -530,7 +530,7 @@ function desenharComoLer(ctx: Contexto, yInicial: number): void {
     `Cada dimensão recebe uma pontuação de 0 a 100: a média das respostas de cada pessoa, ` +
     `levadas para a mesma régua. Em dimensões “maior é melhor”, a partir de ` +
     `${numero(corteSuperior)} é ${relatorio.configuracao.rotulosFaixas.favoravel.toLowerCase()} ` +
-    `e até ${numero(corteInferior)} é ${relatorio.configuracao.rotulosFaixas.risco.toLowerCase()}; ` +
+    `e até ${numero(corteInferior)} é risco (faixa “${relatorio.configuracao.rotulosFaixas.risco}”); ` +
     `em “maior é pior”, vale o contrário. Entre os dois cortes, ` +
     `${relatorio.configuracao.rotulosFaixas.intermediario.toLowerCase()}. As respostas são ` +
     `anônimas e só aparecem agregadas: dimensões com menos de ${String(limiar)} respondentes ` +

@@ -1,12 +1,17 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
+  type ElementRef,
   inject,
+  Injector,
   signal,
+  viewChild,
 } from '@angular/core';
+import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { Subscription } from 'rxjs';
 import { Espiral } from '../../site/espiral';
@@ -25,13 +30,15 @@ type Estado =
 
 type Ordem = 'questionario' | 'atencao';
 
-/** Rótulo, ícone (para não depender só da cor) e classes de cada faixa. */
+/**
+ * Ícone (para não depender só da cor) e classes de cada faixa. Os rótulos vêm de
+ * `configuracao.rotulosFaixas`, definidos num ponto só na api.
+ */
 const FAIXAS: Record<
   Faixa,
-  { rotulo: string; icone: string; barra: string; texto: string; selo: string; peso: number }
+  { icone: string; barra: string; texto: string; selo: string; peso: number }
 > = {
   risco: {
-    rotulo: 'Risco',
     icone: '▲',
     barra: 'bg-vinho',
     texto: 'text-vinho',
@@ -39,7 +46,6 @@ const FAIXAS: Record<
     peso: 0,
   },
   intermediario: {
-    rotulo: 'Intermediário',
     icone: '◆',
     barra: 'bg-caramelo',
     texto: 'text-caramelo-escuro',
@@ -47,7 +53,6 @@ const FAIXAS: Record<
     peso: 1,
   },
   favoravel: {
-    rotulo: 'Favorável',
     icone: '●',
     barra: 'bg-verde',
     texto: 'text-verde-texto',
@@ -57,6 +62,9 @@ const FAIXAS: Record<
 };
 
 const ORDEM_RESUMO: Faixa[] = ['favoravel', 'intermediario', 'risco'];
+
+const FRASE_FAIXAS =
+  'As faixas indicam por onde começar a conversa na empresa; não são um diagnóstico de pessoas.';
 
 function numero(valor: number): string {
   return valor.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -126,11 +134,7 @@ function dataHora(iso: string): string {
                     : 'bg-creme-claro/12 text-creme-claro'
                 "
               >
-                {{
-                  r.projeto.status === 'ativo'
-                    ? 'Coleta em andamento · resultados parciais'
-                    : 'Coleta encerrada'
-                }}
+                {{ r.projeto.status === 'ativo' ? 'Coleta em andamento' : 'Coleta encerrada' }}
               </li>
             </ul>
           } @else {
@@ -141,10 +145,10 @@ function dataHora(iso: string): string {
         </div>
       </section>
 
-      <div class="mt-8" [attr.aria-busy]="estado().tipo === 'carregando'">
+      <div class="mt-8">
         @switch (estado().tipo) {
           @case ('carregando') {
-            <div role="status" class="grid gap-4">
+            <div role="status" aria-busy="true" class="grid gap-4">
               <span class="sr-only">Carregando relatório…</span>
               <div class="grid grid-cols-3 gap-3" aria-hidden="true">
                 @for (i of [1, 2, 3]; track i) {
@@ -161,6 +165,7 @@ function dataHora(iso: string): string {
               <p class="mt-2 max-w-[60ch] text-suave">{{ mensagemErro().texto }}</p>
               @if (mensagemErro().repetir) {
                 <button
+                  #repetir
                   type="button"
                   class="mt-5 inline-flex min-h-11 items-center rounded-full bg-verde-profundo px-5 font-bold text-creme-claro"
                   (click)="carregar()"
@@ -248,6 +253,7 @@ function dataHora(iso: string): string {
                       </svg>
                       {{ baixando() ? 'Gerando PDF…' : 'Baixar PDF' }}
                     </button>
+                    <p data-anuncio-pdf role="status" class="sr-only">{{ anuncioPdf() }}</p>
                     @if (erroPdf()) {
                       <p role="alert" class="text-[0.95rem] font-bold text-vinho">
                         Não foi possível gerar o PDF. Tente de novo em instantes.
@@ -277,7 +283,7 @@ function dataHora(iso: string): string {
                           <span
                             class="block font-bold tablet:text-lg"
                             [class]="faixas[faixa].texto"
-                            >{{ faixas[faixa].rotulo }}</span>{{ ' ' }}
+                            >{{ r.configuracao.rotulosFaixas[faixa] }}</span>{{ ' ' }}
                           <span class="block text-sm text-suave">{{
                             r.resultado.resumo[faixa] === 1 ? 'dimensão' : 'dimensões'
                           }}</span>
@@ -311,7 +317,7 @@ function dataHora(iso: string): string {
                             : 'text-tinta'
                         "
                         [attr.aria-pressed]="ordem() === 'questionario'"
-                        (click)="ordem.set('questionario')"
+                        (click)="ordenar('questionario')"
                       >
                         Ordem original
                       </button>
@@ -324,15 +330,35 @@ function dataHora(iso: string): string {
                             : 'text-tinta'
                         "
                         [attr.aria-pressed]="ordem() === 'atencao'"
-                        (click)="ordem.set('atencao')"
+                        (click)="ordenar('atencao')"
                       >
-                        Riscos primeiro
+                        {{ r.configuracao.rotulosFaixas.risco }} primeiro
                       </button>
                     </div>
                   </div>
+                  <p data-anuncio-ordem role="status" class="sr-only">{{ anuncioOrdem() }}</p>
 
                   <div
-                    class="mt-6 hidden grid-cols-[minmax(0,17rem)_1fr_8.5rem] gap-6 text-xs font-bold tracking-[0.08em] text-suave uppercase desktop:grid"
+                    data-legenda-faixas
+                    class="mt-5 rounded-folha bg-creme-claro px-4 py-3 tablet:px-5"
+                  >
+                    <p class="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm">
+                      <span class="font-bold">Legenda:</span>
+                      @for (faixa of ordemResumo; track faixa) {
+                        <span
+                          class="inline-flex items-center gap-1.5 font-bold"
+                          [class]="faixas[faixa].texto"
+                        >
+                          <span data-icone-faixa aria-hidden="true">{{ faixas[faixa].icone }}</span>
+                          {{ r.configuracao.rotulosFaixas[faixa] }}
+                        </span>
+                      }
+                    </p>
+                    <p class="mt-1.5 text-sm">{{ fraseFaixas }}</p>
+                  </div>
+
+                  <div
+                    class="mt-6 hidden grid-cols-[minmax(0,17rem)_1fr_8.5rem] gap-6 text-sm font-bold tracking-[0.06em] text-suave uppercase desktop:grid"
                     aria-hidden="true"
                   >
                     <span>Dimensão</span>
@@ -358,35 +384,51 @@ function dataHora(iso: string): string {
                           class="col-start-1 row-start-1 min-w-0 desktop:row-span-2 desktop:self-center"
                         >
                           <p class="font-bold">{{ d.nome }}</p>
-                          <p class="text-sm text-suave">
-                            {{
-                              d.sentido === 'maior-melhor'
-                                ? 'quanto maior, melhor'
-                                : 'quanto maior, pior'
-                            }}
-                            · {{ d.respondentes }} resp.
+                          <p
+                            data-direcao
+                            class="mt-0.5 flex items-center gap-1.5 text-sm text-tinta"
+                          >
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 16 16"
+                              class="h-4 w-4 shrink-0"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            >
+                              <path d="M8 13V3m0 0L4 7m4-4 4 4" />
+                            </svg>
+                            <span>
+                              {{ d.sentido === 'maior-melhor' ? 'maior é melhor' : 'maior é pior' }}
+                              · {{ d.respondentes }}
+                              {{ d.respondentes === 1 ? 'respondente' : 'respondentes' }}
+                            </span>
                           </p>
                           @if (d.faixa) {
                             <p
+                              data-selo-faixa
                               class="mt-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-bold desktop:hidden"
                               [class]="faixas[d.faixa].selo"
                             >
                               <span aria-hidden="true" class="text-[0.7em]">{{
                                 faixas[d.faixa].icone
                               }}</span>
-                              {{ faixas[d.faixa].rotulo }}
+                              {{ r.configuracao.rotulosFaixas[d.faixa] }}
                             </p>
                           }
                         </div>
                         @if (d.pontuacao !== null && d.faixa !== null) {
                           <p
+                            data-selo-faixa
                             class="col-start-3 row-start-2 hidden items-center gap-1 self-start justify-self-start rounded-full px-2.5 py-0.5 text-sm font-bold desktop:inline-flex"
                             [class]="faixas[d.faixa].selo"
                           >
                             <span aria-hidden="true" class="text-[0.7em]">{{
                               faixas[d.faixa].icone
                             }}</span>
-                            {{ faixas[d.faixa].rotulo }}
+                            {{ r.configuracao.rotulosFaixas[d.faixa] }}
                           </p>
                           <div
                             role="img"
@@ -424,6 +466,7 @@ function dataHora(iso: string): string {
                 </section>
 
                 <section
+                  data-como-ler
                   aria-labelledby="titulo-leitura"
                   class="mt-8 grid gap-6 desktop:grid-cols-[1.4fr_1fr]"
                 >
@@ -435,8 +478,10 @@ function dataHora(iso: string): string {
                       Cada dimensão recebe uma pontuação de 0 a 100: a média das respostas de cada
                       pessoa, levadas para a mesma régua. Em dimensões “quanto maior, melhor”, a
                       partir de {{ numero(r.configuracao.faixas.corteSuperior) }} é favorável e até
-                      {{ numero(r.configuracao.faixas.corteInferior) }} é risco; em “quanto maior,
-                      pior”, vale o contrário. Entre os dois cortes, intermediário.
+                      {{ numero(r.configuracao.faixas.corteInferior) }} é risco (faixa “{{
+                        r.configuracao.rotulosFaixas.risco
+                      }}”); em “quanto maior, pior”, vale o contrário. Entre os dois cortes,
+                      intermediário.
                     </p>
                     <p class="mt-2 max-w-[70ch]">
                       As respostas são anônimas e só aparecem agregadas: dimensões com menos de
@@ -468,7 +513,12 @@ export default class RelatorioPagina {
   private readonly servico = inject(RelatorioService);
   private assinatura: Subscription | undefined;
 
+  private readonly titulo = inject(Title);
+  private readonly injector = inject(Injector);
+  private readonly botaoRepetir = viewChild<ElementRef<HTMLButtonElement>>('repetir');
+
   protected readonly faixas = FAIXAS;
+  protected readonly fraseFaixas = FRASE_FAIXAS;
   protected readonly ordemResumo = ORDEM_RESUMO;
   protected readonly numero = numero;
   protected readonly data = data;
@@ -477,6 +527,8 @@ export default class RelatorioPagina {
   protected readonly ordem = signal<Ordem>('questionario');
   protected readonly baixando = signal(false);
   protected readonly erroPdf = signal(false);
+  protected readonly anuncioOrdem = signal('');
+  protected readonly anuncioPdf = signal('');
 
   private readonly alvo: AlvoRelatorio =
     this.papel === 'admin'
@@ -569,11 +621,15 @@ export default class RelatorioPagina {
     this.assinatura = this.servico.buscar(this.alvo).subscribe({
       next: (relatorio) => {
         this.estado.set({ tipo: 'pronto', relatorio });
+        this.titulo.setTitle(`Relatório: ${relatorio.projeto.nome} | Voir arteterapia`);
       },
       error: (erro: unknown) => {
         this.estado.set({
           tipo: 'erro',
           status: erro instanceof HttpErrorResponse ? erro.status : 0,
+        });
+        afterNextRender(() => this.botaoRepetir()?.nativeElement.focus(), {
+          injector: this.injector,
         });
       },
     });
@@ -582,6 +638,7 @@ export default class RelatorioPagina {
   protected baixarPdf(): void {
     this.baixando.set(true);
     this.erroPdf.set(false);
+    this.anuncioPdf.set('Gerando o PDF…');
     this.servico.baixarPdf(this.alvo).subscribe({
       next: ({ nome, blob }) => {
         const url = URL.createObjectURL(blob);
@@ -591,9 +648,11 @@ export default class RelatorioPagina {
         link.click();
         URL.revokeObjectURL(url);
         this.baixando.set(false);
+        this.anuncioPdf.set('Download do PDF iniciado.');
       },
       error: () => {
         this.baixando.set(false);
+        this.anuncioPdf.set('');
         this.erroPdf.set(true);
       },
     });
@@ -603,8 +662,21 @@ export default class RelatorioPagina {
     return Math.max(2, Math.min(100, pontuacao));
   }
 
+  protected ordenar(ordem: Ordem): void {
+    this.ordem.set(ordem);
+    const rotulo = this.relatorio()?.configuracao.rotulosFaixas.risco ?? '';
+    this.anuncioOrdem.set(
+      ordem === 'atencao'
+        ? `Dimensões ordenadas com ${rotulo} primeiro.`
+        : 'Dimensões na ordem original do questionário.',
+    );
+  }
+
+  /** Nome acessível completo da barra: nome, nota, faixa, direção e respondentes. */
   protected rotuloBarra(d: ResultadoDimensao): string {
-    const faixa = d.faixa ? FAIXAS[d.faixa].rotulo.toLowerCase() : '';
-    return `${d.nome}: ${numero(d.pontuacao ?? 0)} de 100, faixa ${faixa}`;
+    const faixa = d.faixa ? (this.relatorio()?.configuracao.rotulosFaixas[d.faixa] ?? '') : '';
+    const direcao = d.sentido === 'maior-melhor' ? 'quanto maior melhor' : 'quanto maior pior';
+    const pessoas = `${String(d.respondentes)} ${d.respondentes === 1 ? 'respondente' : 'respondentes'}`;
+    return `${d.nome}, ${numero(d.pontuacao ?? 0)} de 100, ${faixa.toLowerCase()}, ${direcao}, ${pessoas}`;
   }
 }

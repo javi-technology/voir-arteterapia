@@ -9,8 +9,8 @@ import type { ConfiguracaoRelatorio } from './tipos';
 export const CONFIGURACAO_RELATORIO_PADRAO: ConfiguracaoRelatorio = {
   limiarMinimoRespondentes: 5,
   faixas: { corteInferior: 33.3, corteSuperior: 66.7 },
-  // PENDENTE (Vinicius): "Risco" pode virar "Atenção"; basta mudar aqui.
-  rotulosFaixas: { favoravel: 'Favorável', intermediario: 'Intermediário', risco: 'Risco' },
+  // Decisão do Vinicius: a faixa `risco` aparece como "Atenção" (o id interno continua `risco`).
+  rotulosFaixas: { favoravel: 'Favorável', intermediario: 'Intermediário', risco: 'Atenção' },
 };
 
 /** Lista os problemas da configuração (vazia quando ela é válida). */

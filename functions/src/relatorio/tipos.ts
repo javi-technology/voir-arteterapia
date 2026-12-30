@@ -48,8 +48,8 @@ export interface ConfiguracaoRelatorio {
   readonly limiarMinimoRespondentes: number;
   readonly faixas: CortesFaixas;
   /**
-   * Rótulos das faixas, num ponto só (tela e PDF usam estes). PENDENTE: trocar "Risco" por
-   * "Atenção" é decisão do Vinicius.
+   * Rótulos das faixas, num ponto só (tela e PDF usam estes). A faixa `risco` aparece como
+   * "Atenção"; a palavra "risco" fica só na explicação de "Como ler este relatório".
    */
   readonly rotulosFaixas: Readonly<Record<Faixa, string>>;
 }
