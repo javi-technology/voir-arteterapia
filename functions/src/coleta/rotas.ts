@@ -1,0 +1,206 @@
+import express, { Router, type ErrorRequestHandler, type Request, type Response } from 'express';
+import { exigirAutenticacao, exigirPapel } from '../auth/middlewares';
+import type { DependenciasApp } from '../dependencias';
+import { QUESTIONARIO } from '../questionario/definicao';
+import { validarRespostas } from '../questionario/validacao';
+import { diaEmSaoPaulo, situacaoColeta, type ProjetoColeta, type SituacaoColeta } from './situacao';
+import { FORMATO_TOKEN } from './token';
+
+type Deps = Pick<DependenciasApp, 'verificador' | 'relogio' | 'repositorioColeta' | 'gerarToken'>;
+
+/** Limite do corpo do envio público: o questionário completo cabe com folga. */
+const LIMITE_CORPO = '16kb';
+
+/** Resposta das rotas de link (admin e empresa). */
+interface VisaoColeta {
+  token: string | null;
+  aberta: boolean;
+  situacao: SituacaoColeta;
+  caminho: string | null;
+}
+
+/** Parâmetro de rota (inclusive os herdados com mergeParams), ou vazio. */
+function parametro(req: Request, nome: string): string {
+  return (req.params as Record<string, string | undefined>)[nome] ?? '';
+}
+
+function erro(res: Response, status: number, codigo: string, extra: object = {}): void {
+  res.status(status).json({ erro: codigo, ...extra });
+}
+
+function visao(projeto: ProjetoColeta, empresaAtiva: boolean, agora: Date): VisaoColeta {
+  const token = projeto.coleta?.token ?? null;
+  return {
+    token,
+    aberta: projeto.coleta?.aberta ?? false,
+    situacao: situacaoColeta(projeto, empresaAtiva, agora),
+    caminho: token ? `/responder/${token}` : null,
+  };
+}
+
+/** Erros do express.json: JSON malformado (400) e corpo grande demais (413). */
+const errosDoCorpo: ErrorRequestHandler = (err: { type?: string }, _req, res, next) => {
+  if (err.type === 'entity.too.large') {
+    erro(res, 413, 'corpo_grande_demais');
+    return;
+  }
+  if (err.type === 'entity.parse.failed') {
+    erro(res, 400, 'corpo_invalido');
+    return;
+  }
+  next(err);
+};
+
+/**
+ * Rotas da coleta (issue #4):
+ * - admin gera/reabre (`POST .../coleta/abrir`), encerra (`POST .../coleta/encerrar`) e consulta;
+ * - empresa só consulta o link do próprio projeto (o empresaId vem do token, nunca da rota);
+ * - público, sem login: `GET /coleta/:token` e `POST /coleta/:token/respostas`.
+ *
+ * Anonimato: as rotas públicas não leem cabeçalhos nem IP, e a resposta gravada tem só
+ * respostas, dia e versão do questionário. Nada é registrado em log.
+ */
+export function criarRotasColeta(deps: Deps): Router {
+  const rotas = Router();
+  const repo = deps.repositorioColeta;
+  const autenticado = exigirAutenticacao(deps.verificador);
+
+  async function carregar(empresaId: string, projetoId: string) {
+    const [projeto, empresa] = await Promise.all([
+      repo.obterProjeto(empresaId, projetoId),
+      repo.obterEmpresa(empresaId),
+    ]);
+    return projeto && empresa ? { projeto, empresa } : null;
+  }
+
+  // Admin
+  const admin = Router({ mergeParams: true });
+  admin.use(autenticado, exigirPapel('admin'));
+
+  admin.get('/', async (req, res) => {
+    const alvo = await carregar(parametro(req, 'empresaId'), parametro(req, 'projetoId'));
+    if (!alvo) {
+      erro(res, 404, 'projeto_nao_encontrado');
+      return;
+    }
+    res.json(visao(alvo.projeto, alvo.empresa.ativa, deps.relogio()));
+  });
+
+  admin.post('/abrir', async (req, res) => {
+    const empresaId = parametro(req, 'empresaId');
+    const projetoId = parametro(req, 'projetoId');
+    const alvo = await carregar(empresaId, projetoId);
+    if (!alvo) {
+      erro(res, 404, 'projeto_nao_encontrado');
+      return;
+    }
+    // PENDENTE: empresa inativa não pode abrir coleta (regra a confirmar com o Vinicius).
+    if (!alvo.empresa.ativa) {
+      erro(res, 409, 'empresa_inativa');
+      return;
+    }
+    const agora = deps.relogio();
+    const { projeto } = alvo;
+    if (projeto.status === 'encerrado' || diaEmSaoPaulo(agora) > projeto.fimColeta) {
+      {
+        erro(res, 409, 'projeto_encerrado');
+        return;
+      }
+    }
+    const coleta = await repo.abrirColeta(empresaId, projetoId, deps.gerarToken());
+    res.json(visao({ ...projeto, coleta }, true, agora));
+  });
+
+  admin.post('/encerrar', async (req, res) => {
+    const empresaId = parametro(req, 'empresaId');
+    const projetoId = parametro(req, 'projetoId');
+    const alvo = await carregar(empresaId, projetoId);
+    if (!alvo) {
+      erro(res, 404, 'projeto_nao_encontrado');
+      return;
+    }
+    const coleta = await repo.encerrarColeta(empresaId, projetoId);
+    if (!coleta) {
+      erro(res, 409, 'sem_link');
+      return;
+    }
+    res.json(visao({ ...alvo.projeto, coleta }, alvo.empresa.ativa, deps.relogio()));
+  });
+
+  rotas.use('/admin/empresas/:empresaId/projetos/:projetoId/coleta', admin);
+
+  // Empresa: o empresaId vem só do token verificado, então não há como pedir o de outra.
+  rotas.get(
+    '/empresa/projetos/:projetoId/coleta',
+    autenticado,
+    exigirPapel('empresa'),
+    async (req, res) => {
+      const alvo = await carregar(req.usuario?.empresaId ?? '', parametro(req, 'projetoId'));
+      if (!alvo) {
+        erro(res, 404, 'projeto_nao_encontrado');
+        return;
+      }
+      res.json(visao(alvo.projeto, alvo.empresa.ativa, deps.relogio()));
+    },
+  );
+
+  // Público (sem login)
+  const publico = Router({ mergeParams: true });
+  publico.use((_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+
+  /** Resolve o link e confere se a coleta aceita respostas; responde o erro se não aceitar. */
+  async function coletaAberta(token: string, res: Response) {
+    const referencia = FORMATO_TOKEN.test(token) ? await repo.resolverToken(token) : null;
+    const alvo = referencia && (await carregar(referencia.empresaId, referencia.projetoId));
+    if (!referencia || !alvo || alvo.projeto.coleta?.token !== token) {
+      erro(res, 404, 'coleta_nao_encontrada');
+      return null;
+    }
+    const situacao = situacaoColeta(alvo.projeto, alvo.empresa.ativa, deps.relogio());
+    if (situacao === 'nao_iniciada') {
+      erro(res, 409, 'coleta_nao_iniciada');
+      return null;
+    }
+    if (situacao !== 'aberta') {
+      erro(res, 410, 'coleta_encerrada');
+      return null;
+    }
+    return { ...referencia, ...alvo };
+  }
+
+  publico.get('/', async (req, res) => {
+    const alvo = await coletaAberta(parametro(req, 'token'), res);
+    if (!alvo) return;
+    res.json({
+      empresa: alvo.empresa.nomeFantasia,
+      projeto: alvo.projeto.nome,
+      questionario: QUESTIONARIO,
+    });
+  });
+
+  publico.use('/respostas', express.json({ limit: LIMITE_CORPO, strict: false }), errosDoCorpo);
+  publico.post('/respostas', async (req, res) => {
+    const alvo = await coletaAberta(parametro(req, 'token'), res);
+    if (!alvo) return;
+    const validacao = validarRespostas(QUESTIONARIO, req.body);
+    if (!validacao.ok) {
+      // Devolve o código e o detalhe (item ou itens faltando), sem o `ok` interno.
+      res
+        .status(400)
+        .json(Object.fromEntries(Object.entries(validacao).filter(([k]) => k !== 'ok')));
+      return;
+    }
+    await repo.registrarResposta(alvo.empresaId, alvo.projetoId, {
+      respostas: validacao.respostas,
+      dia: diaEmSaoPaulo(deps.relogio()),
+      versaoQuestionario: QUESTIONARIO.versao,
+    });
+    res.status(201).json({ ok: true });
+  });
+
+  rotas.use('/coleta/:token', publico);
+  return rotas;
+}

@@ -1,29 +1,32 @@
 import type { Firestore } from 'firebase-admin/firestore';
+import type { RepositorioEmpresas } from '../dominio/repositorio';
 import type { FonteRelatorio } from './fonte';
 
 /**
- * Leitura do relatório no Firestore (Admin SDK), sempre a partir de `empresas/{empresaId}`:
- * projeto de outra empresa simplesmente não existe neste caminho.
+ * Leitura do relatório: empresa e projeto pelo repositório da #3 (sempre sob a empresa
+ * informada) e respostas direto no Firestore (Admin SDK), em
+ * `empresas/{empresaId}/projetos/{projetoId}/respostas`, só da versão pedida.
  */
-export function criarFonteRelatorioFirestore(obterDb: () => Firestore): FonteRelatorio {
+export function criarFonteRelatorioFirestore(
+  obterRepositorio: () => RepositorioEmpresas,
+  obterDb: () => Firestore,
+): FonteRelatorio {
   return {
     async buscarProjeto(empresaId, projetoId) {
-      const empresaRef = obterDb().collection('empresas').doc(empresaId);
+      const repositorio = obterRepositorio();
       const [empresa, projeto] = await Promise.all([
-        empresaRef.get(),
-        empresaRef.collection('projetos').doc(projetoId).get(),
+        repositorio.obterEmpresa(empresaId),
+        repositorio.obterProjeto(empresaId, projetoId),
       ]);
-      if (!empresa.exists || !projeto.exists) return null;
-      const e = empresa.data() ?? {};
-      const p = projeto.data() ?? {};
+      if (!empresa || !projeto) return null;
       return {
-        empresa: { id: empresa.id, nomeFantasia: texto(e['nomeFantasia']) },
+        empresa: { id: empresa.id, nomeFantasia: empresa.nomeFantasia },
         projeto: {
           id: projeto.id,
-          nome: texto(p['nome']),
-          inicioColeta: texto(p['inicioColeta']),
-          fimColeta: texto(p['fimColeta']),
-          status: p['status'] === 'encerrado' ? 'encerrado' : 'ativo',
+          nome: projeto.nome,
+          inicioColeta: projeto.inicioColeta,
+          fimColeta: projeto.fimColeta,
+          status: projeto.status,
         },
       };
     },
@@ -46,8 +49,4 @@ export function criarFonteRelatorioFirestore(obterDb: () => Firestore): FonteRel
       });
     },
   };
-}
-
-function texto(valor: unknown): string {
-  return typeof valor === 'string' ? valor : '';
 }

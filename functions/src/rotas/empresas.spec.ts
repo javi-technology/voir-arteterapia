@@ -1,0 +1,423 @@
+import request from 'supertest';
+import type { Express } from 'express';
+import { createApp } from '../app';
+import type { UsuarioAutenticado, VerificadorToken } from '../auth/tipos';
+import type { Empresa } from '../dominio/empresa';
+import type { Projeto } from '../dominio/projeto';
+import { RepositorioEmpresasEmMemoria } from '../dominio/repositorio-memoria';
+
+interface Corpo {
+  erro?: string;
+  campos?: Record<string, string>;
+  empresa?: Empresa;
+  empresas?: Empresa[];
+  projeto?: Projeto;
+  projetos?: Projeto[];
+}
+const corpo = (res: { body: unknown }): Corpo => res.body as Corpo;
+
+const AGORA = new Date('2027-01-15T12:00:00.000Z');
+
+const novaEmpresa = (nome: string) => ({
+  nomeFantasia: nome,
+  razaoSocial: `${nome} Ltda`,
+  cnpj: '11.222.333/0001-81',
+  contatoNome: 'Contato',
+  contatoEmail: 'contato@exemplo.com',
+});
+
+const novoProjeto = { nome: 'Clima 2027', inicioColeta: '2027-03-01', fimColeta: '2027-03-31' };
+
+/** Verificador falso: cada token conhecido vira um usuário; o resto é inválido. */
+function verificadorFalso(tokens: Record<string, UsuarioAutenticado>): VerificadorToken {
+  return {
+    verificar: (token) => {
+      const u = tokens[token];
+      return u ? Promise.resolve(u) : Promise.reject(new Error('token inválido'));
+    },
+  };
+}
+
+describe('rotas de empresas e projetos', () => {
+  let app: Express;
+  let repo: RepositorioEmpresasEmMemoria;
+  let empresaA: string;
+  let empresaB: string;
+  let projetoA: string;
+  let projetoB: string;
+
+  const comoAdmin = { Authorization: 'Bearer t-admin' };
+  const comoA = { Authorization: 'Bearer t-empresa-a' };
+  const comoB = { Authorization: 'Bearer t-empresa-b' };
+
+  beforeEach(async () => {
+    repo = new RepositorioEmpresasEmMemoria(() => AGORA);
+    empresaA = (await repo.criarEmpresa({ ...novaEmpresa('Alfa'), cnpj: null })).id;
+    empresaB = (await repo.criarEmpresa({ ...novaEmpresa('Beta'), cnpj: null })).id;
+    projetoA = (await repo.criarProjeto(empresaA, { ...novoProjeto, nome: 'Projeto A' })).id;
+    projetoB = (await repo.criarProjeto(empresaB, { ...novoProjeto, nome: 'Projeto B' })).id;
+    app = createApp({
+      repositorioEmpresas: repo,
+      relogio: () => AGORA,
+      verificador: verificadorFalso({
+        't-admin': { uid: 'u-admin', papel: 'admin' },
+        't-empresa-a': { uid: 'u-a', papel: 'empresa', empresaId: empresaA },
+        't-empresa-b': { uid: 'u-b', papel: 'empresa', empresaId: empresaB },
+      }),
+    });
+  });
+
+  describe('autenticação e papéis', () => {
+    const rotas: [string, string][] = [
+      ['get', '/api/admin/empresas'],
+      ['post', '/api/admin/empresas'],
+      ['get', '/api/admin/empresas/x'],
+      ['patch', '/api/admin/empresas/x'],
+      ['get', '/api/admin/empresas/x/projetos'],
+      ['post', '/api/admin/empresas/x/projetos'],
+      ['get', '/api/admin/empresas/x/projetos/y'],
+      ['patch', '/api/admin/empresas/x/projetos/y'],
+      ['get', '/api/empresa'],
+      ['get', '/api/empresa/projetos'],
+      ['get', '/api/empresa/projetos/y'],
+    ];
+
+    it.each(rotas)('%s %s sem token responde 401', async (metodo, caminho) => {
+      const res = await request(app)[metodo as 'get'](caminho);
+
+      expect(res.status).toBe(401);
+      expect(typeof corpo(res).erro).toBe('string');
+    });
+
+    it.each(rotas)('%s %s com token inválido responde 401', async (metodo, caminho) => {
+      const res = await request(app)[metodo as 'get'](caminho).set('Authorization', 'Bearer x');
+
+      expect(res.status).toBe(401);
+    });
+
+    it.each(rotas.filter(([, c]) => c.startsWith('/api/admin')))(
+      '%s %s com papel empresa responde 403',
+      async (metodo, caminho) => {
+        const res = await request(app)[metodo as 'get'](caminho).set(comoA);
+
+        expect(res.status).toBe(403);
+        expect(typeof corpo(res).erro).toBe('string');
+      },
+    );
+
+    it.each(rotas.filter(([, c]) => c.startsWith('/api/empresa')))(
+      '%s %s com papel admin responde 403 (área exclusiva da empresa)',
+      async (metodo, caminho) => {
+        const res = await request(app)[metodo as 'get'](caminho).set(comoAdmin);
+
+        expect(res.status).toBe(403);
+      },
+    );
+
+    it('também atende pela URL direta da função (sem /api)', async () => {
+      expect((await request(app).get('/admin/empresas').set(comoAdmin)).status).toBe(200);
+      expect((await request(app).get('/empresa/projetos').set(comoA)).status).toBe(200);
+      expect((await request(app).get('/admin/empresas')).status).toBe(401);
+    });
+  });
+
+  describe('admin: empresas', () => {
+    it('lista todas as empresas', async () => {
+      const res = await request(app).get('/api/admin/empresas').set(comoAdmin);
+
+      expect(res.status).toBe(200);
+      expect(
+        (corpo(res).empresas ?? []).map((e: { nomeFantasia: string }) => e.nomeFantasia),
+      ).toEqual(['Alfa', 'Beta']);
+    });
+
+    it('cadastra empresa válida (201), ativa e com CNPJ normalizado', async () => {
+      const res = await request(app)
+        .post('/api/admin/empresas')
+        .set(comoAdmin)
+        .send(novaEmpresa('Gama'));
+
+      expect(res.status).toBe(201);
+      expect(corpo(res).empresa).toMatchObject({
+        nomeFantasia: 'Gama',
+        cnpj: '11222333000181',
+        ativa: true,
+        criadaEm: AGORA.toISOString(),
+      });
+      expect(await repo.obterEmpresa(corpo(res).empresa?.id ?? '')).toEqual(corpo(res).empresa);
+    });
+
+    it('recusa cadastro inválido com 400 e erros por campo, sem gravar', async () => {
+      const res = await request(app)
+        .post('/api/admin/empresas')
+        .set(comoAdmin)
+        .send({ ...novaEmpresa('Gama'), cnpj: '11.222.333/0001-82', contatoEmail: 'x' });
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({
+        erro: 'dados_invalidos',
+        campos: { cnpj: 'cnpj_invalido', contatoEmail: 'email_invalido' },
+      });
+      expect(await repo.listarEmpresas()).toHaveLength(2);
+    });
+
+    it('recusa JSON malformado com 400 em JSON', async () => {
+      const res = await request(app)
+        .post('/api/admin/empresas')
+        .set(comoAdmin)
+        .set('Content-Type', 'application/json')
+        .send('{"nome":');
+
+      expect(res.status).toBe(400);
+      expect(typeof corpo(res).erro).toBe('string');
+    });
+
+    it('consulta uma empresa pelo id e responde 404 para inexistente', async () => {
+      const ok = await request(app).get(`/api/admin/empresas/${empresaB}`).set(comoAdmin);
+      expect(ok.status).toBe(200);
+      expect(corpo(ok).empresa?.nomeFantasia).toBe('Beta');
+
+      const nao = await request(app).get('/api/admin/empresas/nao-existe').set(comoAdmin);
+      expect(nao.status).toBe(404);
+      expect(nao.body).toEqual({ erro: 'nao_encontrado' });
+    });
+
+    it('edita e encerra empresa (ativa: false) e reativa', async () => {
+      const editada = await request(app)
+        .patch(`/api/admin/empresas/${empresaA}`)
+        .set(comoAdmin)
+        .send({ contatoNome: 'Nova Pessoa', ativa: false });
+
+      expect(editada.status).toBe(200);
+      expect(corpo(editada).empresa).toMatchObject({ contatoNome: 'Nova Pessoa', ativa: false });
+
+      const reativada = await request(app)
+        .patch(`/api/admin/empresas/${empresaA}`)
+        .set(comoAdmin)
+        .send({ ativa: true });
+      expect(corpo(reativada).empresa?.ativa).toBe(true);
+    });
+
+    it('edição inválida responde 400 e inexistente 404', async () => {
+      const invalida = await request(app)
+        .patch(`/api/admin/empresas/${empresaA}`)
+        .set(comoAdmin)
+        .send({ nomeFantasia: '' });
+      expect(invalida.status).toBe(400);
+      expect(corpo(invalida).campos).toEqual({ nomeFantasia: 'obrigatorio' });
+
+      const nao = await request(app)
+        .patch('/api/admin/empresas/nao-existe')
+        .set(comoAdmin)
+        .send({ ativa: false });
+      expect(nao.status).toBe(404);
+    });
+  });
+
+  describe('admin: projetos de uma empresa', () => {
+    it('lista só os projetos da empresa da rota', async () => {
+      const res = await request(app).get(`/api/admin/empresas/${empresaA}/projetos`).set(comoAdmin);
+
+      expect(res.status).toBe(200);
+      expect((corpo(res).projetos ?? []).map((p: { nome: string }) => p.nome)).toEqual([
+        'Projeto A',
+      ]);
+    });
+
+    it('listar ou criar projeto de empresa inexistente responde 404', async () => {
+      const lista = await request(app)
+        .get('/api/admin/empresas/nao-existe/projetos')
+        .set(comoAdmin);
+      expect(lista.status).toBe(404);
+
+      const cria = await request(app)
+        .post('/api/admin/empresas/nao-existe/projetos')
+        .set(comoAdmin)
+        .send(novoProjeto);
+      expect(cria.status).toBe(404);
+    });
+
+    it('cria projeto ativo vinculado à empresa (201)', async () => {
+      const res = await request(app)
+        .post(`/api/admin/empresas/${empresaA}/projetos`)
+        .set(comoAdmin)
+        .send({ ...novoProjeto, status: 'encerrado' });
+
+      expect(res.status).toBe(201);
+      expect(corpo(res).projeto).toMatchObject({
+        ...novoProjeto,
+        empresaId: empresaA,
+        status: 'ativo',
+      });
+      expect(await repo.listarProjetos(empresaA)).toHaveLength(2);
+      expect(await repo.listarProjetos(empresaB)).toHaveLength(1);
+    });
+
+    it('recusa projeto com período inválido (400)', async () => {
+      const res = await request(app)
+        .post(`/api/admin/empresas/${empresaA}/projetos`)
+        .set(comoAdmin)
+        .send({ ...novoProjeto, fimColeta: '2027-02-01' });
+
+      expect(res.status).toBe(400);
+      expect(corpo(res).campos).toEqual({ fimColeta: 'antes_do_inicio' });
+    });
+
+    // PENDENTE (Vinicius): empresa inativa não pode ter projeto novo nem reabrir projeto.
+    it('empresa inativa não recebe projeto novo nem reabre projeto (409)', async () => {
+      await repo.alterarProjeto(empresaA, projetoA, { status: 'encerrado' });
+      await repo.alterarEmpresa(empresaA, { ativa: false });
+
+      const cria = await request(app)
+        .post(`/api/admin/empresas/${empresaA}/projetos`)
+        .set(comoAdmin)
+        .send(novoProjeto);
+      expect(cria.status).toBe(409);
+      expect(cria.body).toEqual({ erro: 'empresa_inativa' });
+
+      const reabre = await request(app)
+        .patch(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`)
+        .set(comoAdmin)
+        .send({ status: 'ativo' });
+      expect(reabre.status).toBe(409);
+
+      const renomeia = await request(app)
+        .patch(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`)
+        .set(comoAdmin)
+        .send({ nome: 'Renomeado' });
+      expect(renomeia.status).toBe(200);
+    });
+
+    it('consulta, edita e encerra projeto', async () => {
+      const get = await request(app)
+        .get(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`)
+        .set(comoAdmin);
+      expect(get.status).toBe(200);
+      expect(corpo(get).projeto?.nome).toBe('Projeto A');
+
+      const res = await request(app)
+        .patch(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`)
+        .set(comoAdmin)
+        .send({ status: 'encerrado', fimColeta: '2027-03-20' });
+      expect(res.status).toBe(200);
+      expect(corpo(res).projeto).toMatchObject({ status: 'encerrado', fimColeta: '2027-03-20' });
+    });
+
+    it('edição de projeto valida o período contra o valor atual (400)', async () => {
+      const res = await request(app)
+        .patch(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`)
+        .set(comoAdmin)
+        .send({ fimColeta: '2027-01-01' });
+
+      expect(res.status).toBe(400);
+      expect(corpo(res).campos).toEqual({ fimColeta: 'antes_do_inicio' });
+    });
+
+    it('projeto de outra empresa não é alcançável pela rota de uma empresa diferente (404)', async () => {
+      const get = await request(app)
+        .get(`/api/admin/empresas/${empresaA}/projetos/${projetoB}`)
+        .set(comoAdmin);
+      expect(get.status).toBe(404);
+
+      const patch = await request(app)
+        .patch(`/api/admin/empresas/${empresaA}/projetos/${projetoB}`)
+        .set(comoAdmin)
+        .send({ status: 'encerrado' });
+      expect(patch.status).toBe(404);
+      expect((await repo.obterProjeto(empresaB, projetoB))?.status).toBe('ativo');
+    });
+  });
+
+  describe('área da empresa e isolamento entre empresas', () => {
+    it('a empresa vê os próprios dados', async () => {
+      const res = await request(app).get('/api/empresa').set(comoA);
+
+      expect(res.status).toBe(200);
+      expect(corpo(res).empresa).toMatchObject({ id: empresaA, nomeFantasia: 'Alfa' });
+    });
+
+    it('a empresa A lista só os próprios projetos e a B só os dela', async () => {
+      const a = await request(app).get('/api/empresa/projetos').set(comoA);
+      const b = await request(app).get('/api/empresa/projetos').set(comoB);
+
+      expect((corpo(a).projetos ?? []).map((p: { id: string }) => p.id)).toEqual([projetoA]);
+      expect((corpo(b).projetos ?? []).map((p: { id: string }) => p.id)).toEqual([projetoB]);
+    });
+
+    it('a empresa A consulta o próprio projeto e recebe 404 no projeto da B', async () => {
+      const proprio = await request(app).get(`/api/empresa/projetos/${projetoA}`).set(comoA);
+      expect(proprio.status).toBe(200);
+      expect(corpo(proprio).projeto?.id).toBe(projetoA);
+
+      const alheio = await request(app).get(`/api/empresa/projetos/${projetoB}`).set(comoA);
+      expect(alheio.status).toBe(404);
+      expect(JSON.stringify(alheio.body)).not.toContain('Projeto B');
+    });
+
+    it('a empresa A não lê nem altera a empresa B pelas rotas de admin (403, sem efeito)', async () => {
+      const leitura = await request(app).get(`/api/admin/empresas/${empresaB}`).set(comoA);
+      expect(leitura.status).toBe(403);
+
+      const escrita = await request(app)
+        .patch(`/api/admin/empresas/${empresaB}`)
+        .set(comoA)
+        .send({ ativa: false });
+      expect(escrita.status).toBe(403);
+      expect((await repo.obterEmpresa(empresaB))?.ativa).toBe(true);
+
+      const projeto = await request(app)
+        .patch(`/api/admin/empresas/${empresaB}/projetos/${projetoB}`)
+        .set(comoA)
+        .send({ status: 'encerrado' });
+      expect(projeto.status).toBe(403);
+      expect((await repo.obterProjeto(empresaB, projetoB))?.status).toBe('ativo');
+    });
+
+    it('a empresa não altera nem cria projeto nem pela própria área (sem rota de escrita)', async () => {
+      const cria = await request(app).post('/api/empresa/projetos').set(comoA).send(novoProjeto);
+      const altera = await request(app)
+        .patch(`/api/empresa/projetos/${projetoA}`)
+        .set(comoA)
+        .send({ status: 'encerrado' });
+
+      expect(cria.status).toBe(404);
+      expect(altera.status).toBe(404);
+      expect(await repo.listarProjetos(empresaA)).toHaveLength(1);
+      expect((await repo.obterProjeto(empresaA, projetoA))?.status).toBe('ativo');
+    });
+
+    it('empresa inativa continua vendo os próprios projetos (só leitura)', async () => {
+      await repo.alterarEmpresa(empresaA, { ativa: false });
+
+      const res = await request(app).get('/api/empresa/projetos').set(comoA);
+
+      expect(res.status).toBe(200);
+      expect(corpo(res).projetos).toHaveLength(1);
+    });
+
+    it('papel empresa sem empresaId no token responde 403', async () => {
+      const semEmpresa = createApp({
+        repositorioEmpresas: repo,
+        verificador: verificadorFalso({ t: { uid: 'u', papel: 'empresa' } }),
+      });
+
+      const res = await request(semEmpresa)
+        .get('/api/empresa/projetos')
+        .set('Authorization', 'Bearer t');
+
+      expect(res.status).toBe(403);
+    });
+  });
+
+  it('falha do banco responde 500 genérico, sem vazar detalhes', async () => {
+    vi.spyOn(repo, 'listarEmpresas').mockRejectedValue(new Error('detalhe interno do banco'));
+    const erroLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const res = await request(app).get('/api/admin/empresas').set(comoAdmin);
+
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ erro: 'erro_interno' });
+    expect(JSON.stringify(erroLog.mock.calls)).not.toContain('detalhe interno');
+    erroLog.mockRestore();
+  });
+});

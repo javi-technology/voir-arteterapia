@@ -1,5 +1,6 @@
 import { deleteApp, initializeApp, type App } from 'firebase-admin/app';
-import { type Firestore, getFirestore } from 'firebase-admin/firestore';
+import { type Firestore, getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { RepositorioEmpresasFirestore } from '../dominio/repositorio-firestore';
 import { criarFonteRelatorioFirestore } from './fonte-firestore';
 
 const PROJECT_ID = 'demo-voirarteterapia';
@@ -32,8 +33,18 @@ describe('FonteRelatorio no Firestore (emulador)', () => {
     await limparFirestore();
     const empresaA = db.collection('empresas').doc('emp-a');
     const empresaB = db.collection('empresas').doc('emp-b');
-    await empresaA.set({ nomeFantasia: 'Padaria Aurora', razaoSocial: 'Aurora Ltda', ativa: true });
-    await empresaB.set({ nomeFantasia: 'Oficina Boreal', razaoSocial: 'Boreal SA', ativa: true });
+    await empresaA.set({
+      nomeFantasia: 'Padaria Aurora',
+      razaoSocial: 'Aurora Ltda',
+      ativa: true,
+      criadaEm: Timestamp.now(),
+    });
+    await empresaB.set({
+      nomeFantasia: 'Oficina Boreal',
+      razaoSocial: 'Boreal SA',
+      ativa: true,
+      criadaEm: Timestamp.now(),
+    });
     await empresaA
       .collection('projetos')
       .doc('proj-a')
@@ -42,6 +53,7 @@ describe('FonteRelatorio no Firestore (emulador)', () => {
         inicioColeta: '2026-03-01',
         fimColeta: '2026-03-31',
         status: 'encerrado',
+        criadoEm: Timestamp.now(),
         coleta: { token: 'segredo', aberta: false },
       });
     await empresaB.collection('projetos').doc('proj-b').set({
@@ -49,6 +61,7 @@ describe('FonteRelatorio no Firestore (emulador)', () => {
       inicioColeta: '2026-03-01',
       fimColeta: '2026-03-31',
       status: 'ativo',
+      criadoEm: Timestamp.now(),
     });
     const respostasA = empresaA.collection('projetos').doc('proj-a').collection('respostas');
     await respostasA.add({ respostas: { a1: 4 }, dia: '2026-03-02', versaoQuestionario: 'v2' });
@@ -61,7 +74,11 @@ describe('FonteRelatorio no Firestore (emulador)', () => {
       .add({ respostas: { a1: 1 }, dia: '2026-03-02', versaoQuestionario: 'v2' });
   });
 
-  const fonte = () => criarFonteRelatorioFirestore(() => db);
+  const fonte = () =>
+    criarFonteRelatorioFirestore(
+      () => new RepositorioEmpresasFirestore(db, () => new Date()),
+      () => db,
+    );
 
   it('lê empresa e projeto só com os campos do cabeçalho do relatório', async () => {
     await expect(fonte().buscarProjeto('emp-a', 'proj-a')).resolves.toEqual({

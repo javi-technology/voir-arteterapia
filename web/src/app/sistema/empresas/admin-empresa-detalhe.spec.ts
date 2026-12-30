@@ -1,0 +1,118 @@
+import { AdminEmpresaDetalhe } from './admin-empresa-detalhe';
+import { EMPRESA, montar, paresDl, porTexto, PROJETO, texto } from './testes';
+
+const rotas = [{ path: 'sistema/admin/empresas/:empresaId', component: AdminEmpresaDetalhe }];
+const URL_EMPRESA = '/api/admin/empresas/e1';
+const URL_PROJETOS = '/api/admin/empresas/e1/projetos';
+
+async function abrir(empresa = EMPRESA, projetos = [PROJETO]) {
+  const m = await montar(rotas, '/sistema/admin/empresas/e1');
+  m.http.expectOne(URL_EMPRESA).flush({ empresa });
+  m.http.expectOne(URL_PROJETOS).flush({ projetos });
+  await m.harness.fixture.whenStable();
+  return m;
+}
+
+describe('AdminEmpresaDetalhe', () => {
+  it('mostra os dados da empresa com rótulos', async () => {
+    const { el } = await abrir();
+
+    expect(texto(el.querySelector('h1'))).toBe('Alfa Cuidados');
+    expect(paresDl(el)).toEqual({
+      'Razão social': 'Alfa Cuidados Ltda',
+      CNPJ: '11.222.333/0001-81',
+      Contato: 'Ana Lima',
+      'E-mail do contato': 'ana@alfa.com',
+      'Cadastrada em': '15/01/2027',
+    });
+    expect(texto(el)).toContain('Ativa');
+    expect(porTexto(el, 'a', 'Editar dados').getAttribute('href')).toBe(
+      '/sistema/admin/empresas/e1/editar',
+    );
+  });
+
+  it('lista os projetos da empresa com período e status, e o atalho para criar', async () => {
+    const { el } = await abrir(EMPRESA, [
+      PROJETO,
+      { ...PROJETO, id: 'p2', nome: 'Pulso', status: 'encerrado' },
+    ]);
+
+    const itens = el.querySelectorAll('section li');
+    expect(itens).toHaveLength(2);
+    expect(texto(itens[0])).toContain('01/03/2027 a 31/03/2027');
+    expect(texto(itens[0])).toContain('Ativo');
+    expect(texto(itens[1])).toContain('Encerrado');
+    expect(porTexto(el, 'a', 'Clima 2027').getAttribute('href')).toBe(
+      '/sistema/admin/empresas/e1/projetos/p1',
+    );
+    expect(porTexto(el, 'a', 'Novo projeto').getAttribute('href')).toBe(
+      '/sistema/admin/empresas/e1/projetos/novo',
+    );
+  });
+
+  it('sem projetos mostra estado vazio', async () => {
+    const { el } = await abrir(EMPRESA, []);
+
+    expect(texto(el)).toContain('Nenhum projeto ainda');
+  });
+
+  it('encerrar pede confirmação, envia ativa: false e anuncia o resultado', async () => {
+    const { harness, http, el } = await abrir();
+
+    porTexto(el, 'button', 'Encerrar empresa').click();
+    await harness.fixture.whenStable();
+    http.expectNone(URL_EMPRESA);
+    expect(texto(el)).toMatch(/continua vendo os próprios projetos/);
+
+    porTexto(el, 'button', 'Cancelar').click();
+    await harness.fixture.whenStable();
+    porTexto(el, 'button', 'Encerrar empresa').click();
+    await harness.fixture.whenStable();
+    porTexto(el, 'button', 'Confirmar encerramento').click();
+
+    const req = http.expectOne({ method: 'PATCH', url: URL_EMPRESA });
+    expect(req.request.body).toEqual({ ativa: false });
+    req.flush({ empresa: { ...EMPRESA, ativa: false } });
+    await harness.fixture.whenStable();
+
+    expect(texto(el.querySelector('[role="status"]'))).toBe('Empresa encerrada.');
+    expect(texto(el)).toContain('Encerrada');
+    expect(porTexto(el, 'button', 'Reativar empresa')).toBeTruthy();
+  });
+
+  it('empresa encerrada não oferece novo projeto e pode ser reativada', async () => {
+    const { harness, http, el } = await abrir({ ...EMPRESA, ativa: false });
+
+    expect([...el.querySelectorAll('a')].some((a) => texto(a) === 'Novo projeto')).toBe(false);
+    expect(texto(el)).toContain('Reative a empresa para criar ou reabrir projetos');
+
+    porTexto(el, 'button', 'Reativar empresa').click();
+    const req = http.expectOne({ method: 'PATCH', url: URL_EMPRESA });
+    expect(req.request.body).toEqual({ ativa: true });
+    req.flush({ empresa: EMPRESA });
+    await harness.fixture.whenStable();
+
+    expect(texto(el.querySelector('[role="status"]'))).toBe('Empresa reativada.');
+  });
+
+  it('falha ao alterar mostra alerta', async () => {
+    const { harness, http, el } = await abrir({ ...EMPRESA, ativa: false });
+
+    porTexto(el, 'button', 'Reativar empresa').click();
+    http.expectOne(URL_EMPRESA).flush(null, { status: 403, statusText: 'x' });
+    await harness.fixture.whenStable();
+
+    expect(texto(el.querySelector('[role="alert"]'))).toMatch(/não tem permissão/);
+  });
+
+  it('empresa inexistente mostra erro', async () => {
+    const { harness, http, el } = await montar(rotas, '/sistema/admin/empresas/e1');
+    http.expectOne(URL_EMPRESA).flush({ erro: 'nao_encontrado' }, { status: 404, statusText: 'x' });
+    http
+      .expectOne(URL_PROJETOS)
+      .flush({ erro: 'nao_encontrado' }, { status: 404, statusText: 'x' });
+    await harness.fixture.whenStable();
+
+    expect(texto(el.querySelector('[role="alert"]'))).toMatch(/Não encontrado/);
+  });
+});
