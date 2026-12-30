@@ -9,13 +9,19 @@ const modelo: ModeloCalculo = {
       id: 'apoio',
       nome: 'Apoio da chefia',
       sentido: 'maior-melhor',
-      itens: [{ id: 'a1', escala }, { id: 'a2', escala, invertido: true }],
+      itens: [
+        { id: 'a1', escala },
+        { id: 'a2', escala, invertido: true },
+      ],
     },
     {
       id: 'ritmo',
       nome: 'Ritmo de trabalho',
       sentido: 'maior-pior',
-      itens: [{ id: 'r1', escala }, { id: 'r2', escala }],
+      itens: [
+        { id: 'r1', escala },
+        { id: 'r2', escala },
+      ],
     },
   ],
 };
@@ -178,7 +184,11 @@ describe('calcularRelatorio', () => {
     };
     const relatorio = calcularRelatorio(
       misto,
-      [{ m1: 4, m2: 1 }, { m1: 2, m2: 2 }, { m1: 3, m2: 3 }],
+      [
+        { m1: 4, m2: 1 },
+        { m1: 2, m2: 2 },
+        { m1: 3, m2: 3 },
+      ],
       config,
     );
 
@@ -188,11 +198,7 @@ describe('calcularRelatorio', () => {
   });
 
   it('não conta como respondente quem não respondeu nenhum item válido', () => {
-    const relatorio = calcularRelatorio(
-      modelo,
-      [{ a1: 5 }, { a1: 5 }, {}, { x: 3 }],
-      config,
-    );
+    const relatorio = calcularRelatorio(modelo, [{ a1: 5 }, { a1: 5 }, {}, { x: 3 }], config);
 
     expect(relatorio).toEqual({ status: 'bloqueado', totalRespondentes: 2, limiarMinimo: 3 });
   });
