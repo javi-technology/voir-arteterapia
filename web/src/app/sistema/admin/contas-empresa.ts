@@ -97,10 +97,10 @@ function mensagemDeErro(erro: unknown): string {
           @if (contas().length === 0) {
             <p class="mt-3 text-suave">{{ carregando() ? 'Carregando…' : 'Nenhuma conta de empresa ainda.' }}</p>
           } @else {
-            <div class="mt-3 overflow-x-auto rounded-gota bg-creme-claro">
-              <table class="w-full border-collapse text-left">
+            <div class="mt-3 rounded-gota bg-creme-claro">
+              <table class="w-full border-collapse text-left max-tablet:block">
                 <caption class="sr-only">Contas de acesso das empresas</caption>
-                <thead>
+                <thead class="max-tablet:sr-only">
                   <tr class="border-b-2 border-verde-texto/30">
                     <th scope="col" class="px-4 py-3">E-mail</th>
                     <th scope="col" class="px-4 py-3">Empresa</th>
@@ -108,17 +108,20 @@ function mensagemDeErro(erro: unknown): string {
                     <th scope="col" class="px-4 py-3">Ações</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody class="max-tablet:block">
                   @for (conta of contas(); track conta.uid) {
-                    <tr class="border-b border-verde-texto/15 last:border-0">
-                      <td class="px-4 py-3 break-all">{{ conta.email }}</td>
-                      <td class="px-4 py-3"><code>{{ conta.empresaId }}</code></td>
-                      <td class="px-4 py-3">
+                    <tr class="border-b border-verde-texto/15 last:border-0 max-tablet:block max-tablet:px-1 max-tablet:py-3">
+                      <td class="px-4 py-3 font-bold wrap-anywhere max-tablet:block max-tablet:py-1 tablet:font-normal">{{ conta.email }}</td>
+                      <td class="px-4 py-3 max-tablet:block max-tablet:py-1">
+                        <span class="tablet:hidden" aria-hidden="true">Empresa: </span><code>{{ conta.empresaId }}</code>
+                      </td>
+                      <td class="px-4 py-3 max-tablet:block max-tablet:py-1">
+                        <span class="tablet:hidden" aria-hidden="true">Situação: </span>
                         <span [class]="conta.ativa ? 'font-bold text-verde-texto' : 'font-bold text-vinho'">
                           {{ conta.ativa ? 'Ativa' : 'Desativada' }}
                         </span>
                       </td>
-                      <td class="px-4 py-3">
+                      <td class="px-4 py-3 max-tablet:block max-tablet:pt-2">
                         <div class="flex flex-wrap gap-2">
                           <button
                             type="button"
