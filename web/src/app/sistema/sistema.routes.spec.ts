@@ -134,11 +134,46 @@ describe('cada tela do sistema: um único h1 e título de aba próprio', () => {
       'Empresas clientes | Voir arteterapia',
       'Empresas clientes',
     ],
-    ['/sistema/admin/empresas/e1', ADMIN_PROVEDOR, 'Empresa | Voir arteterapia', 'Alfa Cuidados'],
+    [
+      '/sistema/admin/empresas/e1',
+      ADMIN_PROVEDOR,
+      'Alfa Cuidados | Voir arteterapia',
+      'Alfa Cuidados',
+    ],
+    [
+      '/sistema/admin/empresas/nova',
+      ADMIN_PROVEDOR,
+      'Cadastrar empresa | Voir arteterapia',
+      'Cadastrar empresa',
+    ],
+    [
+      '/sistema/admin/empresas/e1/editar',
+      ADMIN_PROVEDOR,
+      'Editar Alfa Cuidados | Voir arteterapia',
+      'Editar Alfa Cuidados',
+    ],
+    [
+      '/sistema/admin/empresas/e1/projetos/novo',
+      ADMIN_PROVEDOR,
+      'Novo projeto | Voir arteterapia',
+      'Novo projeto',
+    ],
+    [
+      '/sistema/admin/empresas/e1/projetos/p1',
+      ADMIN_PROVEDOR,
+      'Clima 2027 | Voir arteterapia',
+      'Clima 2027',
+    ],
+    [
+      '/sistema/admin/empresas/e1/projetos/p1/editar',
+      ADMIN_PROVEDOR,
+      'Editar Clima 2027 | Voir arteterapia',
+      'Editar Clima 2027',
+    ],
     [
       '/sistema/empresa/projetos/p1',
       EMPRESA_A_PROVEDOR,
-      'Projeto | Voir arteterapia',
+      'Clima 2027 | Voir arteterapia',
       'Clima 2027',
     ],
     [

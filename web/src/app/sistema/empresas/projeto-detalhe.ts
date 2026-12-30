@@ -12,8 +12,10 @@ import {
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Carga } from './carga';
 import { EmpresasApi, type StatusProjeto } from './empresas.api';
-import { dataBR, diaDoInstante, mensagemDeErro } from './formatos';
-import { AvisoCarga, SeloStatus } from './ui';
+import { dataBR, diaDoInstante, mensagemDeErro, motivoEncerramentoTexto } from './formatos';
+import { ConfirmacaoEncerrar } from './confirmacao-encerrar';
+import { avisoDaNavegacao, tituloDaAba } from './pagina';
+import { AvisoCarga, SeloSituacao } from './ui';
 
 /**
  * Detalhe do projeto. Admin (`/sistema/admin/empresas/:empresaId/projetos/:projetoId`) vê as
@@ -21,7 +23,7 @@ import { AvisoCarga, SeloStatus } from './ui';
  */
 @Component({
   selector: 'app-projeto-detalhe',
-  imports: [RouterLink, SeloStatus, AvisoCarga],
+  imports: [RouterLink, SeloSituacao, AvisoCarga, ConfirmacaoEncerrar],
   template: `
     <div class="max-w-4xl">
       <a class="inline-flex min-h-11 items-center text-verde-texto underline" [routerLink]="voltar">
@@ -33,14 +35,13 @@ import { AvisoCarga, SeloStatus } from './ui';
         <span class="rotulo mt-4 text-verde-texto">Projeto</span>
         <div class="flex flex-wrap items-center gap-3">
           <h1 class="titulo-secao m-0 text-tinta">{{ p.nome }}</h1>
-          <app-selo-status
-            [ativo]="p.status === 'ativo'"
-            rotuloAtivo="Ativo"
-            rotuloEncerrado="Encerrado"
-          />
+          <app-selo-situacao [situacao]="p.situacao" />
         </div>
 
         <div class="mt-6 flex flex-col gap-4 rounded-folha bg-branco p-5 shadow-tela tablet:p-6">
+          @if (motivo(p); as m) {
+            <p class="m-0 font-bold text-tinta">{{ m }}</p>
+          }
           <dl class="m-0 grid gap-3 tablet:grid-cols-2">
             <div>
               <dt class="text-sm font-bold text-suave">Período de coleta</dt>
@@ -62,6 +63,7 @@ import { AvisoCarga, SeloStatus } from './ui';
               </a>
               @if (p.status === 'encerrado') {
                 <button
+                  #botaoReabrir
                   type="button"
                   class="btn btn-primario"
                   [disabled]="alterando()"
@@ -71,34 +73,26 @@ import { AvisoCarga, SeloStatus } from './ui';
                 </button>
               } @else if (!confirmando()) {
                 <button
+                  #botaoEncerrar
                   type="button"
                   class="btn btn-secundario text-vinho"
-                  (click)="pedirConfirmacao()"
+                  (click)="confirmando.set(true)"
                 >
                   Encerrar projeto
                 </button>
               }
             </div>
             @if (p.status === 'ativo' && confirmando()) {
-              <div class="flex flex-col gap-3 rounded-xl border-2 border-vinho p-4">
-                <p #confirmacao tabindex="-1" class="m-0">
-                  Encerrar {{ p.nome }}? O projeto continua visível para a empresa, só para
-                  consulta. Você pode reabrir depois.
-                </p>
-                <div class="flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    class="btn btn-primario"
-                    [disabled]="alterando()"
-                    (click)="definirStatus('encerrado')"
-                  >
-                    Confirmar encerramento
-                  </button>
-                  <button type="button" class="btn btn-secundario" (click)="confirmando.set(false)">
-                    Cancelar
-                  </button>
-                </div>
-              </div>
+              <app-confirmacao-encerrar
+                [pergunta]="
+                  'Encerrar ' +
+                  p.nome +
+                  '? A coleta deixa de aceitar respostas. Você pode reabrir depois.'
+                "
+                [ocupado]="alterando()"
+                (confirmar)="definirStatus('encerrado')"
+                (cancelar)="cancelar()"
+              />
             }
             @if (erroAcao(); as mensagem) {
               <p role="alert" class="m-0 font-bold text-vinho">{{ mensagem }}</p>
@@ -129,16 +123,22 @@ export class ProjetoDetalhe {
     ? `/sistema/admin/empresas/${this.empresaId}`
     : '/sistema/empresa';
 
-  protected readonly carga = new Carga(() =>
-    this.ehAdmin
-      ? this.api.obterProjeto(this.empresaId, this.projetoId)
-      : this.api.meuProjeto(this.projetoId),
+  private readonly titulo = tituloDaAba();
+  protected readonly carga = new Carga(
+    () =>
+      this.ehAdmin
+        ? this.api.obterProjeto(this.empresaId, this.projetoId)
+        : this.api.meuProjeto(this.projetoId),
+    (p) => {
+      this.titulo(p.nome);
+    },
   );
   protected readonly confirmando = signal(false);
   protected readonly alterando = signal(false);
   protected readonly aviso = signal('');
   protected readonly erroAcao = signal<string | null>(null);
-  private readonly confirmacao = viewChild<ElementRef<HTMLElement>>('confirmacao');
+  private readonly botaoEncerrar = viewChild<ElementRef<HTMLButtonElement>>('botaoEncerrar');
+  private readonly botaoReabrir = viewChild<ElementRef<HTMLButtonElement>>('botaoReabrir');
 
   protected readonly projeto = computed(() => {
     const e = this.carga.estado();
@@ -146,9 +146,11 @@ export class ProjetoDetalhe {
   });
   protected readonly data = dataBR;
   protected readonly dia = diaDoInstante;
+  protected readonly motivo = motivoEncerramentoTexto;
 
   constructor() {
     this.carga.carregar();
+    avisoDaNavegacao(this.aviso);
   }
 
   protected erroCarga(): string | null {
@@ -156,9 +158,14 @@ export class ProjetoDetalhe {
     return e.tipo === 'erro' ? e.mensagem : null;
   }
 
-  protected pedirConfirmacao(): void {
-    this.confirmando.set(true);
-    afterNextRender(() => this.confirmacao()?.nativeElement.focus(), { injector: this.injector });
+  /** Fecha a confirmação e devolve o foco ao botão que a abriu. */
+  protected cancelar(): void {
+    this.confirmando.set(false);
+    this.focarDepois(() => this.botaoEncerrar());
+  }
+
+  private focarDepois(alvo: () => ElementRef<HTMLElement> | undefined): void {
+    afterNextRender(() => alvo()?.nativeElement.focus(), { injector: this.injector });
   }
 
   protected definirStatus(status: StatusProjeto): void {
@@ -170,6 +177,8 @@ export class ProjetoDetalhe {
         this.confirmando.set(false);
         this.carga.definir(projeto);
         this.aviso.set(status === 'ativo' ? 'Projeto reaberto.' : 'Projeto encerrado.');
+        // O botão clicado some: o foco vai para a ação oposta, que toma o lugar dele.
+        this.focarDepois(() => (status === 'ativo' ? this.botaoEncerrar() : this.botaoReabrir()));
       },
       error: (erro: unknown) => {
         this.alterando.set(false);

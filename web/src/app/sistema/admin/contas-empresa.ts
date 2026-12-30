@@ -11,6 +11,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { obrigatorio, VALIDADORES_EMAIL } from '../validacao';
 import { firstValueFrom } from 'rxjs';
+import { RouterLink } from '@angular/router';
 import { EmpresasApi, type Empresa } from '../empresas/empresas.api';
 import { FocoInicial, focarPrimeiroInvalido } from '../foco-inicial';
 import { ContasApi, type ContaEmpresa, type LinkSenha } from './contas.api';
@@ -39,7 +40,7 @@ function mensagemDeErro(erro: unknown): string {
  */
 @Component({
   selector: 'app-contas-empresa',
-  imports: [ReactiveFormsModule, FocoInicial],
+  imports: [ReactiveFormsModule, FocoInicial, RouterLink],
   template: `
     <span class="rotulo text-verde-texto">Equipe Voir</span>
     <h1 class="titulo-secao text-tinta">Contas de acesso das empresas</h1>
@@ -89,7 +90,10 @@ function mensagemDeErro(erro: unknown): string {
               </p>
             } @else {
               <p id="conta-empresa-ajuda" class="text-sm text-suave">
-                Só empresas ativas. Cadastre a empresa antes em Empresas.
+                Só empresas ativas. Cadastre a empresa antes em
+                <a routerLink="/sistema/admin/empresas" class="text-verde-texto underline"
+                  >Empresas</a
+                >.
               </p>
             }
           </div>
@@ -99,7 +103,24 @@ function mensagemDeErro(erro: unknown): string {
           >
             {{ erro() }}
           </p>
-          <button type="submit" class="btn btn-primario" [disabled]="ocupado()">Criar conta</button>
+          @if (semEmpresaAtiva()) {
+            <div class="flex flex-col items-start gap-2 rounded-gota bg-branco px-4 py-3">
+              <p id="conta-sem-empresa" class="m-0 text-sm font-bold text-tinta">
+                Ainda não há empresa ativa. Cadastre uma empresa antes de criar a conta.
+              </p>
+              <a routerLink="/sistema/admin/empresas/nova" class="font-bold text-vinho underline"
+                >Cadastrar empresa</a
+              >
+            </div>
+          }
+          <button
+            type="submit"
+            class="btn btn-primario"
+            [disabled]="ocupado() || semEmpresaAtiva()"
+            [attr.aria-describedby]="semEmpresaAtiva() ? 'conta-sem-empresa' : null"
+          >
+            Criar conta
+          </button>
         </form>
       </section>
 
@@ -263,6 +284,11 @@ export class ContasEmpresa {
   private readonly api = inject(ContasApi);
   private readonly empresas = signal<Empresa[]>([]);
   protected readonly empresasAtivas = computed(() => this.empresas().filter((e) => e.ativa));
+  private readonly empresasCarregadas = signal(false);
+  /** Só depois de carregar: sem empresa ativa não há para quem criar conta. */
+  protected readonly semEmpresaAtiva = computed(
+    () => this.empresasCarregadas() && this.empresasAtivas().length === 0,
+  );
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
     email: ['', VALIDADORES_EMAIL],
@@ -300,6 +326,7 @@ export class ContasEmpresa {
       .subscribe({
         next: (empresas) => {
           this.empresas.set(empresas);
+          this.empresasCarregadas.set(true);
         },
         error: (erro: unknown) => {
           this.erro.set(mensagemDeErro(erro));

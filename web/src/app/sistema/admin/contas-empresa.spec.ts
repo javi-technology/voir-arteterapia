@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { EmpresasApi, type Empresa } from '../empresas/empresas.api';
 import { EMPRESA } from '../empresas/testes';
@@ -39,12 +40,13 @@ const EMPRESAS: Empresa[] = [
   { ...EMPRESA, id: 'emp-d', nomeFantasia: 'Delta', ativa: false },
 ];
 
-async function abrir(api = apiFalsa()) {
+async function abrir(api = apiFalsa(), empresas = EMPRESAS) {
   TestBed.configureTestingModule({
     imports: [ContasEmpresa],
     providers: [
+      provideRouter([]),
       { provide: ContasApi, useValue: api },
-      { provide: EmpresasApi, useValue: { listarEmpresas: () => of(EMPRESAS) } },
+      { provide: EmpresasApi, useValue: { listarEmpresas: () => of(empresas) } },
     ],
   });
   const fixture = TestBed.createComponent(ContasEmpresa);
@@ -139,6 +141,27 @@ describe('ContasEmpresa (admin habilita acessos de empresas)', () => {
       ['emp-b', 'Beta'],
       ['emp-c', 'Gama'],
     ]);
+  });
+
+  it('a dica aponta Empresas como link (7)', async () => {
+    const { el } = await abrir();
+
+    const link = el.querySelector('#conta-empresa-ajuda a');
+    expect(texto(link)).toBe('Empresas');
+    expect(link?.getAttribute('href')).toBe('/sistema/admin/empresas');
+  });
+
+  it('sem empresa ativa: explica, leva a Cadastrar empresa e desabilita Criar conta com o motivo (4)', async () => {
+    const { el } = await abrir(apiFalsa(), [{ ...EMPRESA, id: 'emp-d', ativa: false }]);
+
+    const criar = botao(el, 'Criar conta');
+    expect(criar?.disabled).toBe(true);
+    const motivo = el.querySelector(`#${criar?.getAttribute('aria-describedby') ?? '_'}`);
+    expect(texto(motivo)).toBe(
+      'Ainda não há empresa ativa. Cadastre uma empresa antes de criar a conta.',
+    );
+    const link = [...el.querySelectorAll('a')].find((a) => texto(a) === 'Cadastrar empresa');
+    expect(link?.getAttribute('href')).toBe('/sistema/admin/empresas/nova');
   });
 
   it('avisa quando a empresa não está mais cadastrada', async () => {

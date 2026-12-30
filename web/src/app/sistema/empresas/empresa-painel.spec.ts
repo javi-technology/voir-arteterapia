@@ -17,17 +17,20 @@ describe('EmpresaPainel', () => {
 
     expect(texto(el.querySelector('h1'))).toBe('Alfa Cuidados');
     expect(texto(el)).toContain('Seus projetos');
-    expect(porTexto(el, 'a', 'Clima 2027').getAttribute('href')).toBe(
+    expect(el.querySelectorAll('h1')).toHaveLength(1);
+    expect(porTexto(el, 'a', 'Clima 2027, agendado').getAttribute('href')).toBe(
       '/sistema/empresa/projetos/p1',
     );
     expect(el.querySelectorAll('button')).toHaveLength(0);
     expect(texto(el)).not.toMatch(/Editar|Encerrar|Novo projeto/);
   });
 
-  it('sem projetos explica que a Voir prepara os projetos', async () => {
+  it('sem projetos explica que a Voir prepara os projetos (4)', async () => {
     const { el } = await abrir(EMPRESA, []);
 
-    expect(texto(el)).toMatch(/Nenhum projeto ainda.*Voir/);
+    expect(texto(el)).toContain(
+      'Nenhum projeto ainda. A equipe da Voir prepara os projetos com vocês.',
+    );
   });
 
   it('empresa encerrada vê aviso de só consulta', async () => {
