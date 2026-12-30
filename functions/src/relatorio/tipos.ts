@@ -9,13 +9,14 @@ export type Faixa = 'favoravel' | 'intermediario' | 'risco';
  */
 export type Sentido = 'maior-melhor' | 'maior-pior';
 
+/** Valores aceitos da escala, inteiros em ordem crescente (o primeiro vale 0 e o último 100). */
 export interface EscalaCalculo {
-  readonly min: number;
-  readonly max: number;
+  readonly valores: readonly number[];
 }
 
 export interface ItemCalculo {
   readonly id: string;
+  readonly escala: EscalaCalculo;
   /** Item com redação invertida: a resposta é espelhada antes de entrar na média. */
   readonly invertido?: boolean;
 }
@@ -29,7 +30,6 @@ export interface DimensaoCalculo {
 
 /** O que o cálculo precisa saber do questionário. */
 export interface ModeloCalculo {
-  readonly escala: EscalaCalculo;
   readonly dimensoes: readonly DimensaoCalculo[];
 }
 

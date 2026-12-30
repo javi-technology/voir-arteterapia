@@ -12,18 +12,22 @@ import type {
 } from './tipos';
 
 /**
- * Leva uma resposta da escala do questionário para 0–100 (mínimo = 0, máximo = 100),
- * espelhando itens invertidos. Valor fora da escala, não inteiro ou que não é número vira `null`
- * e fica fora da média.
+ * Leva uma resposta da escala do item para 0–100 (primeiro valor = 0, último = 100), espelhando
+ * itens invertidos. Valor que não está entre os valores da escala vira `null` e fica fora da média.
  */
 export function normalizarResposta(
   valor: unknown,
   escala: EscalaCalculo,
   invertido: boolean,
 ): number | null {
-  if (typeof valor !== 'number' || !Number.isInteger(valor)) return null;
-  if (valor < escala.min || valor > escala.max) return null;
-  const normalizado = ((valor - escala.min) / (escala.max - escala.min)) * 100;
+  const { valores } = escala;
+  const min = valores[0];
+  const max = valores[valores.length - 1];
+  if (typeof valor !== 'number' || min === undefined || max === undefined || min === max) {
+    return null;
+  }
+  if (!valores.includes(valor)) return null;
+  const normalizado = ((valor - min) / (max - min)) * 100;
   return invertido ? 100 - normalizado : normalizado;
 }
 
@@ -47,7 +51,7 @@ export function calcularRelatorio(
   config: ConfiguracaoRelatorio,
 ): ResultadoRelatorio {
   const mediasPorPessoa = respostas.map((pessoa) =>
-    modelo.dimensoes.map((dimensao) => mediaDaPessoa(pessoa, dimensao, modelo.escala)),
+    modelo.dimensoes.map((dimensao) => mediaDaPessoa(pessoa, dimensao)),
   );
   const totalRespondentes = mediasPorPessoa.filter((medias) =>
     medias.some((media) => media !== null),
@@ -85,13 +89,9 @@ export function calcularRelatorio(
   return { status: 'liberado', totalRespondentes, dimensoes, resumo };
 }
 
-function mediaDaPessoa(
-  pessoa: RespostasIndividuais,
-  dimensao: DimensaoCalculo,
-  escala: EscalaCalculo,
-): number | null {
+function mediaDaPessoa(pessoa: RespostasIndividuais, dimensao: DimensaoCalculo): number | null {
   const valores = dimensao.itens
-    .map((item) => normalizarResposta(pessoa[item.id], escala, item.invertido === true))
+    .map((item) => normalizarResposta(pessoa[item.id], item.escala, item.invertido === true))
     .filter((valor): valor is number => valor !== null);
   return valores.length > 0 ? media(valores) : null;
 }
