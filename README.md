@@ -5,8 +5,9 @@ clientes, projetos e relatórios COPSOQ. Projeto Firebase: `voirarteterapia`.
 
 ## Stack
 
-- **Frontend** (`web/`): Angular 22 (componentes standalone) com Tailwind CSS 4. Por enquanto
-  só uma página inicial provisória em pt-BR.
+- **Frontend** (`web/`): Angular 22 (componentes standalone) com Tailwind CSS 4. Hoje serve o
+  site institucional (página única em pt-BR); os tokens de design (cores da marca, fonte Avenir,
+  raios e quebras) ficam só no `@theme` de `web/src/styles.css`.
 - **Backend** (`functions/`): Cloud Functions 2nd Gen em TypeScript (Node 22), com uma **única
   função HTTP, `api`** (app Express). Toda rota HTTP nova entra nessa função; só processos
   separados e exclusivos (gatilhos, agendamentos) viram functions novas.
@@ -19,7 +20,9 @@ clientes, projetos e relatórios COPSOQ. Projeto Firebase: `voirarteterapia`.
 ```text
 .
 ├── web/                    # Angular + Tailwind (workspace npm)
-│   └── src/app/app.ts      # página inicial provisória
+│   ├── src/styles.css      # tokens de design (@theme) e utilities do site
+│   ├── src/app/site/       # seções do site institucional (placeholders em links.ts)
+│   └── public/marca/       # SVGs da marca (por ora, arquivos *-placeholder.svg)
 ├── functions/              # Cloud Functions (workspace npm)
 │   └── src/
 │       ├── app.ts          # app Express com todas as rotas HTTP
