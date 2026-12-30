@@ -164,6 +164,22 @@ describe('ContasEmpresa (admin habilita acessos de empresas)', () => {
     expect(link?.getAttribute('href')).toBe('/sistema/admin/empresas/nova');
   });
 
+  it('sem empresa ativa: Criar conta perde o vinho cheio e aparece desativado (contorno tracejado e texto suave)', async () => {
+    const { el } = await abrir(apiFalsa(), [{ ...EMPRESA, id: 'emp-d', ativa: false }]);
+
+    const criar = botao(el, 'Criar conta');
+    expect(criar?.classList).not.toContain('btn-primario');
+    expect([...(criar?.classList ?? [])]).toEqual(expect.arrayContaining(['btn-desativado']));
+  });
+
+  it('com empresa ativa: Criar conta continua como botão primário', async () => {
+    const { el } = await abrir(apiFalsa());
+
+    const criar = botao(el, 'Criar conta');
+    expect(criar?.classList).toContain('btn-primario');
+    expect(criar?.classList).not.toContain('btn-desativado');
+  });
+
   it('avisa quando a empresa não está mais cadastrada', async () => {
     const api = apiFalsa();
     api.criar.mockReturnValue(

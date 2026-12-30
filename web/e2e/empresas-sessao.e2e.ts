@@ -64,6 +64,23 @@ async function semRolagemHorizontal(page: Page): Promise<void> {
   expect(sobra).toBeLessThanOrEqual(0);
 }
 
+/** Razão de contraste WCAG entre duas cores `rgb(...)` do getComputedStyle. */
+function contraste(a: string, b: string): number {
+  const lum = (cor: string): number => {
+    const canais = (cor.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map((v) => {
+      const c = Number(v) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    const pesos = [0.2126, 0.7152, 0.0722];
+    return canais.reduce((soma, c, i) => soma + c * (pesos[i] ?? 0), 0);
+  };
+  const maior = Math.max(lum(a), lum(b));
+  const menor = Math.min(lum(a), lum(b));
+  const razao = (maior + 0.05) / (menor + 0.05);
+  console.log(`contraste Criar conta desativado: ${a} sobre ${b} = ${razao.toFixed(2)}:1`);
+  return razao;
+}
+
 const sufixo = Date.now().toString(36);
 const ADMIN = `admin-${sufixo}@voir.test`;
 const EMPRESA_A = `rh-${sufixo}@horizonte.test`;
@@ -201,7 +218,23 @@ for (const largura of [1440, 360]) {
       await expect(
         page.getByText('Ainda não há empresa ativa. Cadastre uma empresa antes de criar a conta.'),
       ).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Criar conta' })).toBeDisabled();
+      const criar = page.getByRole('button', { name: 'Criar conta' });
+      await expect(criar).toBeDisabled();
+      // Desativado não usa o vinho cheio do primário e mantém o texto legível (>= 4.5:1).
+      const cores = await criar.evaluate((el) => {
+        const fundoProprio = getComputedStyle(el).backgroundColor;
+        let fundo = fundoProprio;
+        for (let n: Element | null = el; n; n = n.parentElement) {
+          const bg = getComputedStyle(n).backgroundColor;
+          if (bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
+            fundo = bg;
+            break;
+          }
+        }
+        return { texto: getComputedStyle(el).color, fundo, fundoProprio };
+      });
+      expect(cores.fundoProprio).not.toBe('rgb(134, 49, 70)');
+      expect(contraste(cores.texto, cores.fundo)).toBeGreaterThanOrEqual(4.5);
       await semRolagemHorizontal(page);
       await print(page, '11-admin-contas-sem-empresa');
     });

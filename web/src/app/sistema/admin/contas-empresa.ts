@@ -115,7 +115,9 @@ function mensagemDeErro(erro: unknown): string {
           }
           <button
             type="submit"
-            class="btn btn-primario"
+            class="btn"
+            [class.btn-primario]="!semEmpresaAtiva()"
+            [class.btn-desativado]="semEmpresaAtiva()"
             [disabled]="ocupado() || semEmpresaAtiva()"
             [attr.aria-describedby]="semEmpresaAtiva() ? 'conta-sem-empresa' : null"
           >
