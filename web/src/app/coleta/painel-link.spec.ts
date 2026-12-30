@@ -96,7 +96,7 @@ describe('PainelLinkColeta', () => {
   it('empresa: sem link mostra aviso e nenhum botão de gerir a coleta', async () => {
     await montar('empresa', SEM_LINK);
 
-    expect(texto()).toMatch(/ainda não foi gerado/i);
+    expect(texto()).toContain('A equipe Voir vai gerar o link de coleta.');
     expect(botao(/gerar|encerrar|reabrir/i)).toBeUndefined();
   });
 
@@ -126,7 +126,12 @@ describe('PainelLinkColeta', () => {
     botao(/^encerrar coleta$/i)?.click();
     await estabilizar();
     http.expectNone(`${BASE_ADMIN}/encerrar`);
-    expect(texto()).toMatch(/ninguém mais conseguirá responder/i);
+    expect(texto()).toContain(
+      'Encerrar coleta: fecha só o link; o projeto continua e você pode reabrir.',
+    );
+    expect(texto(el.querySelector('[data-confirmacao]'))).toMatch(
+      /fecha só o link.*o projeto continua/i,
+    );
 
     botao(/cancelar/i)?.click();
     await estabilizar();
@@ -134,7 +139,7 @@ describe('PainelLinkColeta', () => {
 
     botao(/^encerrar coleta$/i)?.click();
     await estabilizar();
-    botao(/confirmar encerramento/i)?.click();
+    botao(/^confirmar: encerrar coleta$/i)?.click();
     await estabilizar();
     http
       .expectOne(`${BASE_ADMIN}/encerrar`)
@@ -143,6 +148,75 @@ describe('PainelLinkColeta', () => {
 
     expect(texto()).toMatch(/coleta fechada/i);
     expect(botao(/reabrir coleta/i)).toBeDefined();
+  });
+
+  it('item 3: admin vê o efeito de encerrar a coleta junto do botão', async () => {
+    await montar('admin', ABERTA);
+
+    const efeito = el.querySelector(
+      '#' + (botao(/^encerrar coleta$/i)?.getAttribute('aria-describedby') ?? '_'),
+    );
+    expect(texto(efeito)).toBe(
+      'Encerrar coleta: fecha só o link; o projeto continua e você pode reabrir.',
+    );
+  });
+
+  it('recomendação 10: gerar o link vem com uma linha explicando o que acontece', async () => {
+    await montar('admin', SEM_LINK);
+
+    const explicacao = el.querySelector(
+      '#' + (botao(/gerar link/i)?.getAttribute('aria-describedby') ?? '_'),
+    );
+    expect(texto(explicacao)).toMatch(/link único.*empresa.*período de coleta/i);
+  });
+
+  it('recomendação 9: avisa que quem tiver o link pode responder', async () => {
+    await montar('empresa', ABERTA);
+
+    expect(texto()).toContain('Quem tiver o link pode responder; envie só aos participantes.');
+  });
+
+  it('recomendação 9: Compartilhar só aparece com navigator.share e envia o link', async () => {
+    await montar('empresa', ABERTA);
+    expect(botao(/compartilhar/i)).toBeUndefined();
+    fixture.destroy();
+
+    const compartilhar = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'share', { value: compartilhar, configurable: true });
+    try {
+      fixture = TestBed.createComponent(PainelLinkColeta);
+      el = fixture.nativeElement as HTMLElement;
+      await montar('empresa', ABERTA);
+
+      botao(/^compartilhar$/i)?.click();
+      await estabilizar();
+
+      expect(compartilhar).toHaveBeenCalledWith({
+        title: 'Pesquisa',
+        url: `${location.origin}/responder/${TOKEN}`,
+      });
+    } finally {
+      Reflect.deleteProperty(navigator, 'share');
+    }
+  });
+
+  it.each(['fechada', 'encerrada', 'empresa_inativa'] as const)(
+    'recomendação 8: empresa com coleta %s tem Copiar desativado com o motivo em texto',
+    async (situacao) => {
+      await montar('empresa', { ...ABERTA, aberta: situacao !== 'fechada', situacao });
+
+      const copiar = botao(/copiar link/i);
+      expect(copiar?.hasAttribute('disabled')).toBe(true);
+      const motivo = el.querySelector('#' + (copiar?.getAttribute('aria-describedby') ?? '_'));
+      expect(texto(motivo)).toMatch(/não está recebendo respostas/i);
+    },
+  );
+
+  it('recomendação 8: empresa fora do prazo (antes do início) pode copiar e vê o aviso', async () => {
+    await montar('empresa', { ...ABERTA, situacao: 'nao_iniciada' });
+
+    expect(botao(/copiar link/i)?.hasAttribute('disabled')).toBe(false);
+    expect(texto()).toMatch(/fora do prazo.*a partir do início do período de coleta/i);
   });
 
   it('admin: reabrir usa o mesmo link', async () => {
