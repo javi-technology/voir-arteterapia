@@ -97,6 +97,7 @@
           <button
             type="button"
             class="btn btn-secundario text-vinho-escuro"
+            [id]="idCampo + '-encerrar'"
             [disabled]="ocupado()"
             [attr.aria-describedby]="idCampo + '-efeito'"
             (click)="pedirConfirmacao()"
@@ -104,7 +105,13 @@
             Encerrar coleta
           </button>
         } @else if (!l.aberta) {
-          <button type="button" class="btn btn-primario" [disabled]="ocupado()" (click)="abrir()">
+          <button
+            type="button"
+            class="btn btn-primario"
+            [id]="idCampo + '-reabrir'"
+            [disabled]="ocupado()"
+            (click)="abrir()"
+          >
             Reabrir coleta
           </button>
         }
@@ -127,11 +134,17 @@
               type="button"
               class="btn btn-primario"
               [id]="idCampo + '-confirmar'"
+              [disabled]="ocupado()"
               (click)="encerrar()"
             >
               Confirmar: encerrar coleta
             </button>
-            <button type="button" class="btn btn-secundario" (click)="confirmando.set(false)">
+            <button
+              type="button"
+              class="btn btn-secundario"
+              [disabled]="ocupado()"
+              (click)="cancelarConfirmacao()"
+            >
               Cancelar
             </button>
           </div>

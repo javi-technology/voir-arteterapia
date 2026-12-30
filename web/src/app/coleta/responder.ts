@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   DOCUMENT,
   type ElementRef,
   inject,
@@ -12,6 +13,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRoute } from '@angular/router';
 import { Espiral } from '../site/espiral';
@@ -108,6 +110,8 @@ export class Responder implements OnInit, OnDestroy {
   private readonly meta = inject(Meta);
   private readonly titulo = inject(Title);
   private readonly injector = inject(Injector);
+  /** Sair da página cancela o pedido em curso (nada de foco ou tela depois de destruída). */
+  private readonly destroyRef = inject(DestroyRef);
   private readonly documento = inject(DOCUMENT);
   private readonly token = inject(ActivatedRoute).snapshot.paramMap.get('token') ?? '';
 
@@ -156,16 +160,19 @@ export class Responder implements OnInit, OnDestroy {
     this.meta.updateTag({ name: 'robots', content: 'noindex, nofollow' });
     this.aba('Carregando pesquisa');
 
-    this.api.obterQuestionario(this.token).subscribe({
-      next: (coleta) => {
-        this.coleta.set(coleta);
-        this.estado.set('formulario');
-        this.aba('Responder pesquisa');
-      },
-      error: (erro: unknown) => {
-        this.mostrarIndisponivel(erroDaColeta(erro));
-      },
-    });
+    this.api
+      .obterQuestionario(this.token)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (coleta) => {
+          this.coleta.set(coleta);
+          this.estado.set('formulario');
+          this.aba('Responder pesquisa');
+        },
+        error: (erro: unknown) => {
+          this.mostrarIndisponivel(erroDaColeta(erro));
+        },
+      });
   }
 
   ngOnDestroy(): void {
@@ -190,29 +197,32 @@ export class Responder implements OnInit, OnDestroy {
     }
 
     this.estado.set('enviando');
-    this.api.enviarRespostas(this.token, this.respostas()).subscribe({
-      next: () => {
-        this.estado.set('enviado');
-        this.aba('Respostas enviadas');
-        this.focar(this.cabecalho);
-      },
-      error: (erro: unknown) => {
-        const falha = erroDaColeta(erro);
-        const { codigo, faltando: daApi } = falha;
-        this.estado.set('formulario');
-        if (codigo === 'respostas_incompletas' && daApi.length > 0) {
-          this.respostas.update((r) =>
-            Object.fromEntries(Object.entries(r).filter(([id]) => !daApi.includes(id))),
-          );
-          this.marcarFaltando(daApi);
-        } else if (codigo in INDISPONIVEL || codigo === 'coleta_nao_iniciada') {
-          this.mostrarIndisponivel(falha);
-        } else {
-          this.falhaEnvio.set(true);
-          this.focar(this.resumo);
-        }
-      },
-    });
+    this.api
+      .enviarRespostas(this.token, this.respostas())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.estado.set('enviado');
+          this.aba('Respostas enviadas');
+          this.focar(this.cabecalho);
+        },
+        error: (erro: unknown) => {
+          const falha = erroDaColeta(erro);
+          const { codigo, faltando: daApi } = falha;
+          this.estado.set('formulario');
+          if (codigo === 'respostas_incompletas' && daApi.length > 0) {
+            this.respostas.update((r) =>
+              Object.fromEntries(Object.entries(r).filter(([id]) => !daApi.includes(id))),
+            );
+            this.marcarFaltando(daApi);
+          } else if (codigo in INDISPONIVEL || codigo === 'coleta_nao_iniciada') {
+            this.mostrarIndisponivel(falha);
+          } else {
+            this.falhaEnvio.set(true);
+            this.focar(this.resumo);
+          }
+        },
+      });
   }
 
   protected rotuloPendentes(): string {
