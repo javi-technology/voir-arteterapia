@@ -610,6 +610,45 @@ describe('rotas da coleta: cabeçalhos, IDs e limite do corpo (Prumo r1)', () =>
     });
   });
 
+  describe('S1 (r2): encerrar usa só o que a transação leu', () => {
+    it('não lê projeto nem empresa fora da transação e usa empresaAtiva dela', async () => {
+      await request(app).post(`${ADMIN_A}/abrir`).set(bearer('tk-admin'));
+      const obterProjeto = vi.spyOn(repo, 'obterProjeto');
+      const obterEmpresa = vi.spyOn(repo, 'obterEmpresa');
+      vi.spyOn(repo, 'encerrarColeta').mockResolvedValue({
+        ok: true,
+        coleta: { token: TOKEN_NOVO, aberta: false },
+        projeto: {
+          nome: 'Clima 2027',
+          inicioColeta: '2027-03-01',
+          fimColeta: '2027-03-31',
+          status: 'ativo',
+          coleta: { token: TOKEN_NOVO, aberta: false },
+        },
+        empresaAtiva: false,
+      });
+
+      const res = await request(app).post(`${ADMIN_A}/encerrar`).set(bearer('tk-admin'));
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ aberta: false, situacao: 'empresa_inativa' });
+      expect(obterProjeto).not.toHaveBeenCalled();
+      expect(obterEmpresa).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['projeto_nao_encontrado', 404],
+      ['sem_link', 409],
+    ] as const)('encerrar recusado na transação (%s): %i', async (codigo, status) => {
+      vi.spyOn(repo, 'encerrarColeta').mockResolvedValue({ ok: false, erro: codigo });
+
+      const res = await request(app).post(`${ADMIN_A}/encerrar`).set(bearer('tk-admin'));
+
+      expect(res.status).toBe(status);
+      expect(res.body).toEqual({ erro: codigo });
+    });
+  });
+
   describe('I3: limite de 16 kB também com o corpo já lido pelo Functions Framework', () => {
     /**
      * Simula o Cloud Functions v2: o stream já foi consumido e o corpo vem parseado, com
