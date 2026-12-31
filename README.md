@@ -89,6 +89,34 @@ PENDENTE (Vinicius): regra da situação a confirmar.
 Erros de acesso respondem em JSON `{ "erro": "..." }`: `401` sem token ou com token inválido,
 expirado, revogado ou de conta desativada; `403` sem permissão (papel errado ou empresa alheia).
 
+### Coleta anônima do questionário (issue #4)
+
+| Método | Caminho                                                     | Quem    | Resposta                                                  |
+| ------ | ----------------------------------------------------------- | ------- | --------------------------------------------------------- |
+| GET    | `/api/admin/empresas/:empresaId/projetos/:projetoId/coleta` | admin   | `{ token, aberta, situacao, caminho }`                    |
+| POST   | `.../coleta/abrir`                                          | admin   | gera o link (1ª vez) ou reabre com o mesmo token          |
+| POST   | `.../coleta/encerrar`                                       | admin   | fecha mantendo o token (`409 sem_link` se não há link)    |
+| GET    | `/api/empresa/projetos/:projetoId/coleta`                   | empresa | o link do próprio projeto (empresaId vem do login)        |
+| GET    | `/api/coleta/:token`                                        | público | `{ empresa, projeto, questionario }`                      |
+| POST   | `/api/coleta/:token/respostas`                              | público | corpo `{ respostas: { idItem: valor } }`, `201 {ok:true}` |
+
+- Erros em `{ "erro": "<codigo>" }`: `401` sem token ou token inválido, `403 sem_permissao`,
+  `404 projeto_nao_encontrado` / `coleta_nao_encontrada`, `409 coleta_nao_iniciada`,
+  `410 coleta_encerrada`, `400` para envio incompleto (`respostas_incompletas` com `faltando`),
+  valor fora da escala, item desconhecido ou campo extra, e `413` para corpo grande demais.
+- Link: token aleatório de 256 bits (base64url) em `coletas/{token}` → `{ empresaId, projetoId }`;
+  o projeto guarda `coleta: { token, aberta }`. Datas `inicioColeta`/`fimColeta` (YYYY-MM-DD) valem
+  em America/Sao_Paulo, do início às 00:00 até o fim às 23:59:59.
+- Empresa inativa fica só leitura (decidido pelo Vinicius): com o projeto agendado ou em coleta
+  (situação "pausado" da #3), a coleta não recebe respostas e o admin não gera nem reabre o link
+  (`409 empresa_inativa`). Projeto encerrado vence (`409 projeto_encerrado`). No público, ambos
+  respondem o mesmo `410 coleta_encerrada`, neutro.
+- **Anonimato**: cada resposta é um documento `empresas/{e}/projetos/{p}/respostas/{auto}` com
+  exatamente `{ respostas, dia, versaoQuestionario }`. Sem IP, user-agent, nome, e-mail, login ou
+  horário exato; a página pública só tem rádios e usa `Referrer-Policy: no-referrer`.
+- Questionário em código, orientado a dados, em `functions/src/questionario/definicao.ts`.
+  **PENDENTE**: hoje é um placeholder (textos de exemplo) até chegar o material oficial do COPSOQ II.
+
 A função atende tanto em `/api/...` (via rewrite do Hosting) quanto na raiz (URL direta).
 
 **Cabeçalho `X-Powered-By` no emulador.** Nosso app desliga o cabeçalho, e o handler exportado
@@ -165,7 +193,7 @@ npm run format:check   # Prettier (npm run format corrige)
 npm run typecheck      # checagem de tipos de web, functions e testes de regras
 npm test               # testes de web e functions + testes de regras no emulador
 npm run test:rules     # só os testes de regras (sobe Firestore e Storage no emulador)
-npm run test:integracao # integração das contas com o emulador do Auth
+npm run test:integracao # repositórios e contas contra os emuladores (Firestore e Auth)
 npm run build          # build de produção do Angular (web/dist) e das functions (functions/lib)
 npm run emulators      # build + emuladores locais (Hosting, Functions, Firestore, Storage)
 npm start -w web       # servidor de desenvolvimento do Angular em http://localhost:4200

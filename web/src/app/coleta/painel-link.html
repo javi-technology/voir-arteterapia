@@ -1,0 +1,193 @@
+<section
+  class="rounded-folha bg-creme-claro p-5 tablet:p-8"
+  [attr.aria-labelledby]="idCampo + '-titulo'"
+>
+  <h2
+    [id]="idCampo + '-titulo'"
+    tabindex="-1"
+    class="text-2xl text-verde-profundo focus:outline-none"
+  >
+    Link de coleta
+  </h2>
+
+  @if (carregando()) {
+    <p class="mt-3 text-suave">Carregando…</p>
+  }
+
+  @if (erro()) {
+    <p
+      role="alert"
+      class="mt-3 rounded-gota border-2 border-vinho bg-branco p-3 font-bold text-vinho-escuro"
+    >
+      {{ erro() }}
+    </p>
+  }
+
+  @if (link(); as l) {
+    <p class="mt-3"><span class="font-bold">Situação:</span> {{ situacao() }}</p>
+
+    @if (l.token) {
+      <div class="mt-5">
+        <label [for]="idCampo" class="block font-bold">Link para os participantes</label>
+        <p [id]="idCampo + '-ajuda'" class="text-sm text-suave">
+          Envie este link aos funcionários participantes. Ele não pede login e as respostas são
+          anônimas.
+        </p>
+        <!-- Só quando o link recebe respostas: senão contradiria o motivo do Copiar desativado. -->
+        @if (!copiaBloqueada()) {
+          <p class="mt-1 text-sm font-bold text-vinho-escuro">
+            Quem tiver o link pode responder; envie só aos participantes.
+          </p>
+        }
+        <div class="mt-2 flex flex-col gap-2 tablet:flex-row">
+          <input
+            #campo
+            type="text"
+            readonly
+            [id]="idCampo"
+            [attr.aria-describedby]="idCampo + '-ajuda'"
+            [value]="url()"
+            class="min-h-12 w-full min-w-0 rounded-xl border-2 border-veu-escuro bg-branco px-3 font-mono text-sm"
+          />
+          <button
+            type="button"
+            class="btn shrink-0"
+            [class.btn-primario]="!copiaBloqueada()"
+            [class.btn-desativado]="copiaBloqueada()"
+            [disabled]="copiaBloqueada()"
+            [attr.aria-describedby]="copiaBloqueada() ? idCampo + '-bloqueio' : null"
+            (click)="copiar()"
+          >
+            Copiar link
+          </button>
+          @if (podeCompartilhar) {
+            <button
+              type="button"
+              class="btn shrink-0"
+              [class.btn-secundario]="!copiaBloqueada()"
+              [class.text-verde-texto]="!copiaBloqueada()"
+              [class.btn-desativado]="copiaBloqueada()"
+              [disabled]="copiaBloqueada()"
+              [attr.aria-describedby]="copiaBloqueada() ? idCampo + '-bloqueio' : null"
+              (click)="compartilhar()"
+            >
+              Compartilhar
+            </button>
+          }
+        </div>
+        @if (copiaBloqueada()) {
+          <p [id]="idCampo + '-bloqueio'" class="mt-2 text-sm text-suave">
+            {{ motivoCopiaBloqueada() }}
+          </p>
+        } @else if (modo() === 'empresa' && l.situacao === 'nao_iniciada') {
+          <p class="mt-2 text-sm text-suave">
+            Fora do prazo: as respostas só entram a partir do início do período de coleta. Você já
+            pode enviar o link.
+          </p>
+        }
+      </div>
+    } @else if (modo() === 'empresa') {
+      <p class="mt-3 text-suave">
+        A equipe Voir vai gerar o link de coleta. Assim que estiver pronto, ele aparece aqui.
+      </p>
+    }
+
+    @if (modo() === 'admin') {
+      <div class="mt-6 flex flex-wrap items-center gap-3">
+        @if (motivoSemAcoes(); as motivo) {
+          @if (l.token && l.aberta && !confirmando()) {
+            <ng-container *ngTemplateOutlet="botaoEncerrar" />
+          }
+          <p
+            data-motivo-acoes
+            [id]="idCampo + '-motivo'"
+            tabindex="-1"
+            class="w-full text-suave focus:outline-none"
+          >
+            @if (motivo.reativar) {
+              <a class="text-verde-texto underline" [routerLink]="linkEmpresa()"
+                >Reative a empresa</a
+              >
+            }
+            {{ motivo.texto }}
+          </p>
+        } @else if (!l.token) {
+          <button
+            type="button"
+            class="btn btn-primario"
+            [disabled]="ocupado()"
+            [attr.aria-describedby]="idCampo + '-gerar'"
+            (click)="abrir()"
+          >
+            Gerar link de coleta
+          </button>
+          <p [id]="idCampo + '-gerar'" class="w-full text-sm text-suave">
+            Gera um link único deste projeto para a empresa ver e distribuir. As respostas só entram
+            dentro do período de coleta.
+          </p>
+        } @else if (l.aberta && !confirmando()) {
+          <ng-container *ngTemplateOutlet="botaoEncerrar" />
+        } @else if (!l.aberta) {
+          <button
+            type="button"
+            class="btn btn-primario"
+            [id]="idCampo + '-reabrir'"
+            [disabled]="ocupado()"
+            (click)="abrir()"
+          >
+            Reabrir coleta
+          </button>
+        }
+      </div>
+
+      @if (l.token && l.aberta) {
+        <p [id]="idCampo + '-efeito'" class="mt-2 text-sm text-suave">
+          Encerrar coleta: fecha só o link; o projeto continua e você pode reabrir.
+        </p>
+      }
+
+      @if (confirmando()) {
+        <div data-confirmacao class="mt-4 rounded-gota border-2 border-vinho bg-branco p-4">
+          <p class="font-bold">
+            Encerrar a coleta? Isso fecha só o link: ninguém responde até você reabrir, e o projeto
+            continua.
+          </p>
+          <div class="mt-3 flex flex-wrap gap-3">
+            <button
+              type="button"
+              class="btn btn-primario"
+              [id]="idCampo + '-confirmar'"
+              [disabled]="ocupado()"
+              (click)="encerrar()"
+            >
+              Confirmar: encerrar coleta
+            </button>
+            <button
+              type="button"
+              class="btn btn-secundario"
+              [disabled]="ocupado()"
+              (click)="cancelarConfirmacao()"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      }
+    }
+  }
+
+  <p role="status" class="mt-3 min-h-6 text-sm text-verde-texto">{{ aviso() }}</p>
+</section>
+
+<ng-template #botaoEncerrar>
+  <button
+    type="button"
+    class="btn btn-secundario text-vinho-escuro"
+    [id]="idCampo + '-encerrar'"
+    [disabled]="ocupado()"
+    [attr.aria-describedby]="idCampo + '-efeito'"
+    (click)="pedirConfirmacao()"
+  >
+    Encerrar coleta
+  </button>
+</ng-template>

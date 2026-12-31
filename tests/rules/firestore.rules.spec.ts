@@ -65,6 +65,44 @@ describe('regras do Firestore (fechadas por padrão)', () => {
     await assertFails(getDocs(collection(db, 'empresas')));
   });
 
+  describe('coleta anônima (issue #4): só a api acessa, pelo Admin SDK', () => {
+    const TOKEN = 'a'.repeat(43);
+    const RESPOSTAS = 'empresas/e1/projetos/p1/respostas';
+
+    beforeEach(async () => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(doc(ctx.firestore(), `coletas/${TOKEN}`), {
+          empresaId: 'e1',
+          projetoId: 'p1',
+        });
+        await setDoc(doc(ctx.firestore(), `${RESPOSTAS}/r1`), {
+          respostas: { 'ritmo-1': 1 },
+          dia: '2027-03-10',
+          versaoQuestionario: 'placeholder-1',
+        });
+      });
+    });
+
+    it('nega ao respondente (sem login) ler o link e gravar resposta direto no banco', async () => {
+      const db = env.unauthenticatedContext().firestore();
+      await assertFails(getDoc(doc(db, `coletas/${TOKEN}`)));
+      await assertFails(setDoc(doc(db, `${RESPOSTAS}/r2`), { respostas: {} }));
+    });
+
+    it('nega à empresa ler respostas individuais do próprio projeto', async () => {
+      const db = env
+        .authenticatedContext('u-empresa', { papel: 'empresa', empresaId: 'e1' })
+        .firestore();
+      await assertFails(getDocs(collection(db, RESPOSTAS)));
+      await assertFails(getDoc(doc(db, `${RESPOSTAS}/r1`)));
+    });
+
+    it('nega listar os links de coleta', async () => {
+      const db = env.authenticatedContext('u-admin', { papel: 'admin' }).firestore();
+      await assertFails(getDocs(collection(db, 'coletas')));
+    });
+  });
+
   describe('com papéis do sistema (custom claims): o acesso é só pela api', () => {
     const ADMIN = { papel: 'admin' };
     const EMPRESA_A = { papel: 'empresa', empresaId: 'emp-a' };

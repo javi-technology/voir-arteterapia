@@ -1,5 +1,6 @@
 import express, { type ErrorRequestHandler, type Express, Router } from 'express';
 import { rotasAdminContas, rotasAuth } from './auth/rotas';
+import { criarRotasColeta } from './coleta/rotas';
 import { type DependenciasApp, resolverDependencias } from './dependencias';
 import { rotasAdminEmpresas } from './rotas/admin-empresas';
 import { rotasEmpresa } from './rotas/empresa';
@@ -17,6 +18,12 @@ export function createApp(parciais: Partial<DependenciasApp> = {}): Express {
   const deps = resolverDependencias(parciais);
   const app = express();
   app.disable('x-powered-by');
+
+  // Coleta (#4) antes do parser global: o envio público tem parser, limite e erros próprios.
+  const coleta = criarRotasColeta(deps);
+  app.use('/api', coleta);
+  app.use(coleta);
+
   app.use(express.json({ limit: '100kb' }));
 
   const routes = Router();

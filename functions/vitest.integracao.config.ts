@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
-// Testes de integração contra o emulador do Auth (projeto demo, nunca produção). Rode pela raiz
-// com `npm run test:integracao`, que sobe o emulador e define FIREBASE_AUTH_EMULATOR_HOST.
+// Testes de integração contra os emuladores (projeto demo, nunca produção). Rode pela raiz com
+// `npm run test:integracao`, que sobe os emuladores e define as variáveis *_EMULATOR_HOST.
 export default defineConfig({
   test: {
     globals: true,

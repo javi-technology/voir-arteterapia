@@ -83,7 +83,7 @@ describe('ProjetoDetalhe (admin)', () => {
     http.expectNone(URL_ADMIN);
     const grupo = el.querySelector('[role="group"]');
     expect(nomeDoGrupo(grupo)).toBe(
-      'Encerrar Clima 2027? A coleta deixa de aceitar respostas. Você pode reabrir depois.',
+      'Encerrar Clima 2027? A coleta também é encerrada: ninguém mais responde. Você pode reabrir depois.',
     );
     expect(document.activeElement).toBe(porTexto(el, 'button', 'Cancelar'));
   });
@@ -296,5 +296,93 @@ describe('ProjetoDetalhe (empresa)', () => {
     await harness.fixture.whenStable();
 
     expect(texto(el.querySelector('[role="alert"]'))).toMatch(/Não encontrado/);
+  });
+});
+
+describe('ProjetoDetalhe: link de coleta (issue #4)', () => {
+  const TOKEN = 'T'.repeat(43);
+  const LINK = { token: TOKEN, aberta: true, situacao: 'aberta', caminho: `/responder/${TOKEN}` };
+
+  it('admin vê o painel do link do projeto, com as ações de gestão da coleta', async () => {
+    const { harness, http, el } = await abrirAdmin();
+    http.expectOne(`${URL_ADMIN}/coleta`).flush(LINK);
+    await harness.fixture.whenStable();
+
+    expect(texto(el.querySelector('h2'))).toBe('Link de coleta');
+    expect(el.querySelector<HTMLInputElement>('input[readonly]')?.value).toContain(TOKEN);
+    expect(botoes(el)).toContain('Encerrar coleta');
+  });
+
+  it('empresa vê e copia o link do próprio projeto, sem ações de gestão', async () => {
+    const { harness, http, el } = await montar(rotas, '/sistema/empresa/projetos/p1');
+    http.expectOne({ method: 'GET', url: '/api/empresa/projetos/p1' }).flush({ projeto: PROJETO });
+    await harness.fixture.whenStable();
+    http.expectOne('/api/empresa/projetos/p1/coleta').flush(LINK);
+    await harness.fixture.whenStable();
+
+    expect(el.querySelector<HTMLInputElement>('input[readonly]')?.value).toContain(TOKEN);
+    expect(botoes(el)).toEqual(['Copiar link']);
+  });
+
+  it('ao encerrar o projeto, o painel recarrega a situação da coleta', async () => {
+    const { harness, http, el } = await abrirAdmin();
+    http.expectOne(`${URL_ADMIN}/coleta`).flush(LINK);
+    await harness.fixture.whenStable();
+
+    porTexto(el, 'button', 'Encerrar projeto').click();
+    await harness.fixture.whenStable();
+    porTexto(el, 'button', 'Confirmar encerramento').click();
+    http
+      .expectOne({ method: 'PATCH', url: URL_ADMIN })
+      .flush({ projeto: { ...PROJETO, status: 'encerrado' } });
+    await harness.fixture.whenStable();
+
+    http.expectOne(`${URL_ADMIN}/coleta`).flush({ ...LINK, situacao: 'encerrada' });
+    await harness.fixture.whenStable();
+    expect(texto(el)).toMatch(/coleta encerrada/i);
+  });
+});
+
+describe('ProjetoDetalhe: contexto do projeto no painel do link (Prumo r2, I1)', () => {
+  it('empresa inativa: o painel não oferece Gerar link e explica o motivo', async () => {
+    const { harness, http, el } = await abrirAdmin({
+      ...PROJETO,
+      situacao: 'pausado',
+      empresaAtiva: false,
+    });
+    http
+      .expectOne(`${URL_ADMIN}/coleta`)
+      .flush({ token: null, aberta: false, situacao: 'sem_link', caminho: null });
+    await harness.fixture.whenStable();
+
+    expect(botoes(el)).not.toContain('Gerar link de coleta');
+    expect(texto(el.querySelector('[data-motivo-acoes]'))).toMatch(/reative a empresa/i);
+  });
+
+  it('projeto encerrado à mão: o painel pede para reabrir o projeto', async () => {
+    const { harness, http, el } = await abrirAdmin(ENCERRADO_EQUIPE);
+    http
+      .expectOne(`${URL_ADMIN}/coleta`)
+      .flush({ token: null, aberta: false, situacao: 'sem_link', caminho: null });
+    await harness.fixture.whenStable();
+
+    expect(botoes(el)).not.toContain('Gerar link de coleta');
+    expect(texto(el.querySelector('[data-motivo-acoes]'))).toMatch(/reabra o projeto/i);
+  });
+});
+
+describe('ProjetoDetalhe: efeito de encerrar o projeto (issue #4, item 3)', () => {
+  it('explica junto do botão e na confirmação que encerrar o projeto encerra também a coleta', async () => {
+    const { harness, el } = await abrirAdmin();
+
+    const botao = porTexto(el, 'button', 'Encerrar projeto');
+    const efeito = el.querySelector('#' + (botao.getAttribute('aria-describedby') ?? '_'));
+    expect(texto(efeito)).toBe(
+      'Encerrar projeto: encerra o projeto e a coleta; ninguém mais responde.',
+    );
+
+    botao.click();
+    await harness.fixture.whenStable();
+    expect(texto(el)).toMatch(/a coleta também é encerrada: ninguém mais responde/i);
   });
 });

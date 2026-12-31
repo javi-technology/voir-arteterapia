@@ -5,7 +5,7 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['src/**/*.spec.ts'],
-    // Os de integração precisam do emulador do Auth: rodam com `npm run test:integracao`.
+    // Os de integração precisam dos emuladores: rodam com `npm run test:integracao`.
     exclude: ['src/**/*.int.spec.ts'],
   },
 });

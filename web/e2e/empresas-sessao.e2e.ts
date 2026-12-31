@@ -141,7 +141,7 @@ for (const largura of [1440, 360]) {
       await page.getByRole('button', { name: 'Criar projeto' }).click();
 
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Escuta 2027');
-      await expect(page.getByRole('status')).toHaveText('Projeto criado.');
+      await expect(page.getByRole('status').first()).toHaveText('Projeto criado.');
       await expect(page.locator('[data-situacao]')).toContainText('Agendado');
       await semRolagemHorizontal(page);
       await print(page, '04c-admin-projeto-agendado');
@@ -155,7 +155,7 @@ for (const largura of [1440, 360]) {
 
       await page.getByRole('button', { name: 'Encerrar projeto' }).click();
       const grupo = page.getByRole('group', { name: /^Encerrar Clima e bem-estar 2027\?/ });
-      await expect(grupo).toContainText('A coleta deixa de aceitar respostas.');
+      await expect(grupo).toContainText('A coleta também é encerrada: ninguém mais responde.');
       await expect(page.getByRole('button', { name: 'Cancelar' })).toBeFocused();
       await print(page, '04b-admin-projeto-ativo-confirmar-encerrar');
 
@@ -171,7 +171,7 @@ for (const largura of [1440, 360]) {
 
       await page.getByRole('button', { name: 'Encerrar projeto' }).click();
       await page.getByRole('button', { name: 'Confirmar encerramento' }).click();
-      await expect(page.getByRole('status')).toHaveText('Projeto encerrado.');
+      await expect(page.getByRole('status').first()).toHaveText('Projeto encerrado.');
       await expect(page.getByText('Encerrado pela equipe')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Reabrir projeto' })).toBeFocused();
       await print(page, '04-admin-projeto-detalhe');
@@ -234,7 +234,8 @@ for (const largura of [1440, 360]) {
       await semRolagemHorizontal(page);
       await print(page, '05c-admin-projeto-pausado');
       // Ateliê: "Reative a empresa" leva à página da empresa, onde fica o botão de reativar.
-      await page.getByRole('link', { name: 'Reative a empresa', exact: true }).click();
+      // O painel do link de coleta (#4) também orienta reativar: o primeiro é o do projeto.
+      await page.getByRole('link', { name: 'Reative a empresa', exact: true }).first().click();
       await expect(page.getByRole('button', { name: 'Reativar empresa' })).toBeVisible();
     });
 

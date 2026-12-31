@@ -1,4 +1,4 @@
-import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, HttpContext, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
@@ -11,6 +11,7 @@ import {
   ProvedorAuthFalso,
   provideProvedorAuthFalso,
 } from './provedor-auth-falso';
+import { REQUISICAO_PUBLICA } from './requisicao-publica';
 
 function montar() {
   TestBed.configureTestingModule({
@@ -415,5 +416,90 @@ describe('authInterceptor: logout voluntário de B durante a expiração de A (L
     expect(navegar).not.toHaveBeenCalledWith(['/sistema/entrar'], {
       queryParams: { motivo: 'sessao-expirada' },
     });
+  });
+});
+
+describe('authInterceptor: rotas públicas da coleta (B1)', () => {
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  const publicas = [
+    { metodo: 'GET', url: '/api/coleta/tk-1' },
+    { metodo: 'POST', url: '/api/coleta/tk-1/respostas' },
+  ] as const;
+
+  for (const { metodo, url } of publicas) {
+    it(`${metodo} ${url}: com sessão ativa, não anexa Authorization nem busca token`, async () => {
+      const { http, controle, provedor } = montar();
+      provedor.emitir(ADMIN_PROVEDOR);
+      const obterToken = vi.spyOn(provedor, 'obterToken');
+      const observar = vi.spyOn(provedor, 'observar');
+
+      const resposta = firstValueFrom(http.request(metodo, url, { body: {} }));
+      await esperar();
+      const req = controle.expectOne(url);
+      req.flush({});
+      await resposta;
+
+      expect(req.request.headers.has('Authorization')).toBe(false);
+      expect(obterToken).not.toHaveBeenCalled();
+      // Nem chega a criar o AuthService (o respondente não carrega o SDK do Auth).
+      expect(observar).not.toHaveBeenCalled();
+    });
+
+    it(`${metodo} ${url}: se obterToken falha, a requisição sai e ninguém é levado ao login`, async () => {
+      const { http, controle, provedor, router } = montar();
+      provedor.emitir(ADMIN_PROVEDOR);
+      TestBed.inject(AuthService);
+      const obterToken = vi.fn(() => Promise.reject(new Error('auth/user-disabled')));
+      provedor.obterToken = obterToken;
+      const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+      const resposta = firstValueFrom(http.request(metodo, url, { body: {} }));
+      await esperar();
+      controle.expectOne(url).flush({ erro: 'x' }, { status: 401, statusText: 'Unauthorized' });
+      await expect(resposta).rejects.toMatchObject({ status: 401 });
+      await esperar();
+
+      expect(obterToken).not.toHaveBeenCalled();
+      expect(provedor.saidas).toBe(0);
+      expect(navegar).not.toHaveBeenCalled();
+    });
+  }
+
+  it('requisição marcada com REQUISICAO_PUBLICA passa sem token, mesmo fora de /api/coleta/', async () => {
+    const { http, controle, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+    const obterToken = vi.spyOn(provedor, 'obterToken');
+
+    const resposta = firstValueFrom(
+      http.get('/api/outra', { context: new HttpContext().set(REQUISICAO_PUBLICA, true) }),
+    );
+    await esperar();
+    const req = controle.expectOne('/api/outra');
+    req.flush({});
+    await resposta;
+
+    expect(req.request.headers.has('Authorization')).toBe(false);
+    expect(obterToken).not.toHaveBeenCalled();
+  });
+
+  it('rotas autenticadas da coleta (admin e empresa) continuam levando o token', async () => {
+    const { http, controle, provedor } = montar();
+    provedor.emitir(ADMIN_PROVEDOR);
+
+    for (const url of [
+      '/api/admin/empresas/e/projetos/p/coleta',
+      '/api/empresa/projetos/p/coleta',
+      '/api/coletas',
+    ]) {
+      const resposta = firstValueFrom(http.get(url));
+      await esperar();
+      const req = controle.expectOne(url);
+      req.flush({});
+      await resposta;
+      expect(req.request.headers.get('Authorization')).toBe('Bearer id-token-teste');
+    }
   });
 });

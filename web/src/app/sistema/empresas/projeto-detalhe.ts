@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { PainelLinkColeta } from '../../coleta/painel-link';
 import { Carga } from './carga';
 import { EmpresasApi, type StatusProjeto } from './empresas.api';
 import { dataBR, diaDoInstante, mensagemDeErro, motivoEncerramentoTexto } from './formatos';
@@ -25,7 +26,7 @@ import { AvisoCarga, SeloSituacao } from './ui';
  */
 @Component({
   selector: 'app-projeto-detalhe',
-  imports: [RouterLink, SeloSituacao, AvisoCarga, ConfirmacaoEncerrar],
+  imports: [RouterLink, SeloSituacao, AvisoCarga, ConfirmacaoEncerrar, PainelLinkColeta],
   template: `
     <div class="max-w-4xl">
       <a
@@ -89,6 +90,7 @@ import { AvisoCarga, SeloSituacao } from './ui';
                   #botaoEncerrar
                   type="button"
                   class="btn btn-secundario text-vinho"
+                  aria-describedby="efeito-encerrar-projeto"
                   [disabled]="alterando()"
                   (click)="confirmando.set(true)"
                 >
@@ -96,6 +98,11 @@ import { AvisoCarga, SeloSituacao } from './ui';
                 </button>
               }
             </div>
+            @if (p.status === 'ativo' && p.motivoEncerramento !== 'prazo' && !confirmando()) {
+              <p id="efeito-encerrar-projeto" class="m-0 text-sm text-suave">
+                Encerrar projeto: encerra o projeto e a coleta; ninguém mais responde.
+              </p>
+            }
             @if (!p.empresaAtiva) {
               <p #orientacaoReativar tabindex="-1" class="m-0 text-suave">
                 <!-- Ateliê: o botão "Reativar empresa" fica na página da empresa. -->
@@ -110,7 +117,7 @@ import { AvisoCarga, SeloSituacao } from './ui';
                 [pergunta]="
                   'Encerrar ' +
                   p.nome +
-                  '? A coleta deixa de aceitar respostas. Você pode reabrir depois.'
+                  '? A coleta também é encerrada: ninguém mais responde. Você pode reabrir depois.'
                 "
                 [ocupado]="alterando()"
                 (confirmar)="definirStatus('encerrado')"
@@ -122,6 +129,19 @@ import { AvisoCarga, SeloSituacao } from './ui';
             }
           }
         </div>
+
+        <!-- Issue #4: link de coleta. Recriado quando o status muda, para recarregar a situação. -->
+        @for (status of [p.status]; track status) {
+          <app-painel-link-coleta
+            class="mt-6 block"
+            [modo]="ehAdmin ? 'admin' : 'empresa'"
+            [empresaId]="empresaId()"
+            [projetoId]="projetoId()"
+            [empresaAtiva]="p.empresaAtiva"
+            [situacaoProjeto]="p.situacao"
+            [motivoEncerramento]="p.motivoEncerramento"
+          />
+        }
       } @else {
         <div class="mt-4">
           <app-aviso-carga
@@ -140,8 +160,8 @@ export class ProjetoDetalhe {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly ehAdmin = inject(ActivatedRoute).snapshot.data['area'] !== 'empresa';
-  private readonly empresaId = signal('');
-  private readonly projetoId = signal('');
+  protected readonly empresaId = signal('');
+  protected readonly projetoId = signal('');
   protected readonly voltar = computed(() =>
     this.ehAdmin ? `/sistema/admin/empresas/${this.empresaId()}` : '/sistema/empresa',
   );
