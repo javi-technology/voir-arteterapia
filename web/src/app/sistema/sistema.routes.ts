@@ -37,6 +37,13 @@ export const SISTEMA_ROUTES: Routes = [
       { path: '', component: PainelAdmin, title: titulo('Painel da equipe') },
       { path: 'contas', component: ContasEmpresa, title: titulo('Contas de acesso') },
       ...ROTAS_ADMIN_EMPRESAS,
+      // Issue #5: relatório COPSOQ do projeto.
+      {
+        path: 'empresas/:empresaId/projetos/:projetoId/relatorio',
+        loadComponent: () => import('./relatorio/relatorio-pagina'),
+        data: { papel: 'admin' },
+        title: titulo('Relatório do projeto'),
+      },
     ],
   },
   {
@@ -45,7 +52,16 @@ export const SISTEMA_ROUTES: Routes = [
     canActivate: [empresaGuard],
     canActivateChild: [empresaGuard],
     // Issue #3: o painel da empresa lista os próprios projetos (substitui o provisório da #2).
-    children: ROTAS_EMPRESA_PROJETOS,
+    children: [
+      ...ROTAS_EMPRESA_PROJETOS,
+      // Issue #5: relatório COPSOQ do próprio projeto.
+      {
+        path: 'projetos/:projetoId/relatorio',
+        loadComponent: () => import('./relatorio/relatorio-pagina'),
+        data: { papel: 'empresa' },
+        title: titulo('Relatório do projeto'),
+      },
+    ],
   },
   { path: '**', redirectTo: '' },
 ];

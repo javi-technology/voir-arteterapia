@@ -59,6 +59,13 @@ import { AvisoCarga, SeloSituacao } from './ui';
             </div>
           </dl>
 
+          <!-- Issue #5: relatório COPSOQ do projeto (resultados agregados e anônimos). -->
+          <div>
+            <a class="btn btn-primario" [routerLink]="[rotaProjeto(), 'relatorio']">
+              Ver relatório
+            </a>
+          </div>
+
           @if (ehAdmin) {
             <div class="flex flex-wrap gap-3">
               <!-- Empresa encerrada: só leitura (decidido pelo Vinicius); editar e reabrir dariam 409. -->
@@ -164,6 +171,11 @@ export class ProjetoDetalhe {
   protected readonly projetoId = signal('');
   protected readonly voltar = computed(() =>
     this.ehAdmin ? `/sistema/admin/empresas/${this.empresaId()}` : '/sistema/empresa',
+  );
+  protected readonly rotaProjeto = computed(() =>
+    this.ehAdmin
+      ? `/sistema/admin/empresas/${this.empresaId()}/projetos/${this.projetoId()}`
+      : `/sistema/empresa/projetos/${this.projetoId()}`,
   );
 
   private readonly titulo = tituloDaAba();

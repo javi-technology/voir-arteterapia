@@ -10,6 +10,12 @@ import { criarVerificadorFirebase } from './auth/verificador-firebase';
 import type { RepositorioColeta } from './coleta/repositorio';
 import { criarRepositorioColetaFirestore } from './coleta/repositorio-firestore';
 import { gerarToken } from './coleta/token';
+import { QUESTIONARIO } from './questionario/definicao';
+import { CONFIGURACAO_RELATORIO_PADRAO } from './relatorio/configuracao';
+import type { FonteRelatorio } from './relatorio/fonte';
+import { criarFonteRelatorioFirestore } from './relatorio/fonte-firestore';
+import type { DefinicaoQuestionario } from './relatorio/modelo';
+import type { ConfiguracaoRelatorio } from './relatorio/tipos';
 
 /**
  * Dependências da `api`. Em produção usam o Firebase (Admin SDK); nos testes, passe falsos em
@@ -27,6 +33,12 @@ export interface DependenciasApp {
   repositorioColeta: RepositorioColeta;
   /** Issue #4: token aleatório do link de coleta. */
   gerarToken: () => string;
+  /** Issue #5: leitura de projeto e respostas para o relatório. */
+  fonteRelatorio: FonteRelatorio;
+  /** Issue #5: questionário vigente (só respostas desta versão entram no cálculo). */
+  questionarioRelatorio: DefinicaoQuestionario;
+  /** Issue #5: limiar de anonimato e faixas (PENDENTE de DoR). */
+  configuracaoRelatorio: ConfiguracaoRelatorio;
 }
 
 function appFirebase(): App {
@@ -44,6 +56,14 @@ export function resolverDependencias(parciais: Partial<DependenciasApp> = {}): D
     verificador: parciais.verificador ?? criarVerificadorFirebase(() => getAuth(appFirebase())),
     relogio: parciais.relogio ?? (() => new Date()),
     gerarToken: parciais.gerarToken ?? gerarToken,
+    fonteRelatorio:
+      parciais.fonteRelatorio ??
+      criarFonteRelatorioFirestore(
+        () => deps.repositorioEmpresas,
+        () => deps.db,
+      ),
+    questionarioRelatorio: parciais.questionarioRelatorio ?? QUESTIONARIO,
+    configuracaoRelatorio: parciais.configuracaoRelatorio ?? CONFIGURACAO_RELATORIO_PADRAO,
     repositorioColeta: parciais.repositorioColeta ?? criarRepositorioColetaFirestore(() => deps.db),
     contas:
       parciais.contas ??

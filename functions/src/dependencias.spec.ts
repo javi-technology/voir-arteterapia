@@ -1,6 +1,8 @@
 import { getApps } from 'firebase-admin/app';
 import { resolverDependencias } from './dependencias';
 import type { VerificadorToken } from './auth/tipos';
+import { QUESTIONARIO } from './questionario/definicao';
+import { CONFIGURACAO_RELATORIO_PADRAO } from './relatorio/configuracao';
 
 describe('resolverDependencias', () => {
   it('usa as dependências passadas no lugar dos padrões', () => {
@@ -33,6 +35,22 @@ describe('resolverDependencias', () => {
     expect(deps.verificador).toBeDefined();
     expect(deps.contas).toBeDefined();
     expect(deps.repositorioColeta).toBeDefined();
+    expect(getApps()).toHaveLength(0);
+  });
+});
+
+describe('resolverDependencias (campos do relatório, #5)', () => {
+  it('usa questionário vigente e configuração PENDENTE por padrão', () => {
+    const deps = resolverDependencias();
+
+    expect(deps.questionarioRelatorio).toBe(QUESTIONARIO);
+    expect(deps.configuracaoRelatorio).toBe(CONFIGURACAO_RELATORIO_PADRAO);
+  });
+
+  it('não inicializa o firebase-admin só por montar a fonte do relatório (lazy)', () => {
+    const deps = resolverDependencias();
+
+    expect(deps.fonteRelatorio).toBeDefined();
     expect(getApps()).toHaveLength(0);
   });
 });

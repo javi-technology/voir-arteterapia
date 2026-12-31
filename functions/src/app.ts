@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler, type Express, Router } from 'express
 import { rotasAdminContas, rotasAuth } from './auth/rotas';
 import { criarRotasColeta } from './coleta/rotas';
 import { type DependenciasApp, resolverDependencias } from './dependencias';
+import { criarRotasRelatorio } from './relatorio/rotas';
 import { rotasAdminEmpresas } from './rotas/admin-empresas';
 import { rotasEmpresa } from './rotas/empresa';
 
@@ -31,6 +32,9 @@ export function createApp(parciais: Partial<DependenciasApp> = {}): Express {
     res.status(200).json({ ok: true });
   });
   routes.use(rotasAuth(deps));
+  // Antes de /admin e /empresa da #3: o relatório tem as próprias checagens (no-store em toda
+  // resposta, sem_empresa e IDs de rota).
+  routes.use(criarRotasRelatorio(deps));
   routes.use(rotasAdminContas(deps));
   routes.use(rotasAdminEmpresas(deps));
   routes.use(rotasEmpresa(deps));

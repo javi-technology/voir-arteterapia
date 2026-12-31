@@ -285,7 +285,11 @@ describe('ProjetoDetalhe (empresa)', () => {
     expect(texto(el.querySelector('h1'))).toBe('Clima 2027');
     expect(situacao(el)).toBe('Em coleta');
     expect(botoes(el)).toEqual([]);
-    expect([...el.querySelectorAll('a')].map((a) => texto(a))).toEqual(['← Seus projetos']);
+    expect([...el.querySelectorAll('a')].map((a) => texto(a))).toEqual([
+      '← Seus projetos',
+      'Ver relatório',
+    ]);
+    expect(porTexto(el, 'a', '← Seus projetos').getAttribute('href')).toBe('/sistema/empresa');
   });
 
   it('projeto de outra empresa (404 da api) mostra não encontrado', async () => {
@@ -296,6 +300,26 @@ describe('ProjetoDetalhe (empresa)', () => {
     await harness.fixture.whenStable();
 
     expect(texto(el.querySelector('[role="alert"]'))).toMatch(/Não encontrado/);
+  });
+});
+
+describe('ProjetoDetalhe: relatório (issue #5)', () => {
+  it('admin abre o relatório do projeto pela rota da empresa escolhida', async () => {
+    const { el } = await abrirAdmin();
+
+    expect(porTexto(el, 'a', 'Ver relatório').getAttribute('href')).toBe(
+      '/sistema/admin/empresas/e1/projetos/p1/relatorio',
+    );
+  });
+
+  it('empresa abre o relatório do próprio projeto', async () => {
+    const { harness, http, el } = await montar(rotas, '/sistema/empresa/projetos/p1');
+    http.expectOne({ method: 'GET', url: '/api/empresa/projetos/p1' }).flush({ projeto: PROJETO });
+    await harness.fixture.whenStable();
+
+    expect(porTexto(el, 'a', 'Ver relatório').getAttribute('href')).toBe(
+      '/sistema/empresa/projetos/p1/relatorio',
+    );
   });
 });
 
