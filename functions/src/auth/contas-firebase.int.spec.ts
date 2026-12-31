@@ -1,6 +1,10 @@
 import { deleteApp, initializeApp, type App } from 'firebase-admin/app';
 import { getAuth, type Auth } from 'firebase-admin/auth';
+import request from 'supertest';
+import { createApp } from '../app';
+import { RepositorioEmpresasEmMemoria } from '../dominio/repositorio-memoria';
 import { ErroContas } from './contas';
+import { criarVerificadorFalso, TOKENS_TESTE } from './verificador-falso';
 import { criarServicoContasFirebase } from './contas-firebase';
 import { criarVerificadorFirebase } from './verificador-firebase';
 
@@ -190,6 +194,69 @@ describe('ServicoContas no Firebase Auth (emulador)', () => {
     await servico().definirAtiva(conta.uid, false);
 
     await expect(verificador.verificar(idToken)).rejects.toThrow();
+  });
+
+  // Falha fechada (QA da Lupa): o encerramento cai logo depois do createUser.
+  function cenarioCorrida(deleteUserFalha: boolean) {
+    const repo = new RepositorioEmpresasEmMemoria();
+    repo.semear({
+      id: 'emp-a',
+      nomeFantasia: 'A',
+      razaoSocial: 'A Ltda',
+      cnpj: null,
+      contatoNome: 'C',
+      contatoEmail: 'c@a.test',
+      ativa: true,
+      criadaEm: '2027-01-01T00:00:00.000Z',
+    });
+    const authComCorrida = {
+      createUser: async (p: Parameters<Auth['createUser']>[0]) => {
+        const u = await auth.createUser(p);
+        await repo.alterarEmpresa('emp-a', { ativa: false });
+        return u;
+      },
+      setCustomUserClaims: auth.setCustomUserClaims.bind(auth),
+      generatePasswordResetLink: auth.generatePasswordResetLink.bind(auth),
+      listUsers: auth.listUsers.bind(auth),
+      getUser: auth.getUser.bind(auth),
+      updateUser: auth.updateUser.bind(auth),
+      revokeRefreshTokens: auth.revokeRefreshTokens.bind(auth),
+      deleteUser: deleteUserFalha
+        ? () => Promise.reject(new Error('deleteUser indisponível'))
+        : auth.deleteUser.bind(auth),
+    };
+    const app = createApp({
+      verificador: criarVerificadorFalso(),
+      repositorioEmpresas: repo,
+      contas: criarServicoContasFirebase(() => authComCorrida),
+    });
+    return request(app)
+      .post('/api/admin/contas')
+      .set('Authorization', `Bearer ${TOKENS_TESTE.admin}`)
+      .send({ email: 'corrida@empresa-a.test', empresaId: 'emp-a' });
+  }
+
+  it('corrida (QA da Lupa): empresa encerrada enquanto o Auth cria a conta dá 409 e a conta é desfeita', async () => {
+    const res = await cenarioCorrida(false);
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ erro: 'empresa_inativa' });
+    await expect(auth.getUserByEmail('corrida@empresa-a.test')).rejects.toMatchObject({
+      code: 'auth/user-not-found',
+    });
+  });
+
+  it('corrida com deleteUser falhando: 500 e a conta fica desativada e sem claims', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const res = await cenarioCorrida(true);
+
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ erro: 'erro_interno' });
+    const usuario = await auth.getUserByEmail('corrida@empresa-a.test');
+    expect(usuario.disabled).toBe(true);
+    expect(usuario.customClaims ?? {}).toEqual({});
+    log.mockRestore();
   });
 
   it('link falhando e deleteUser falhando: a conta fica desativada e sem claims', async () => {

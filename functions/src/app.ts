@@ -1,6 +1,8 @@
 import express, { type ErrorRequestHandler, type Express, Router } from 'express';
 import { rotasAdminContas, rotasAuth } from './auth/rotas';
 import { type DependenciasApp, resolverDependencias } from './dependencias';
+import { rotasAdminEmpresas } from './rotas/admin-empresas';
+import { rotasEmpresa } from './rotas/empresa';
 
 /**
  * Aplicação HTTP única do backend. Toda rota HTTP do sistema entra aqui e é exposta pela
@@ -23,6 +25,8 @@ export function createApp(parciais: Partial<DependenciasApp> = {}): Express {
   });
   routes.use(rotasAuth(deps));
   routes.use(rotasAdminContas(deps));
+  routes.use(rotasAdminEmpresas(deps));
+  routes.use(rotasEmpresa(deps));
 
   app.use('/api', routes);
   app.use(routes);

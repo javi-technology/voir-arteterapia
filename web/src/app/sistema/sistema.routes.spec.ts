@@ -11,7 +11,23 @@ import {
   ProvedorAuthFalso,
   provideProvedorAuthFalso,
 } from './auth/provedor-auth-falso';
+import { EmpresasApi } from './empresas/empresas.api';
+import { EMPRESA, PROJETO } from './empresas/testes';
 import { SISTEMA_ROUTES } from './sistema.routes';
+
+/** Issue #3: telas de empresas e projetos leem a api; nos testes de rota, uma falsa. */
+const EMPRESAS_API_FALSA = {
+  provide: EmpresasApi,
+  useValue: {
+    listarEmpresas: () => of([EMPRESA]),
+    obterEmpresa: () => of(EMPRESA),
+    listarProjetos: () => of([PROJETO]),
+    obterProjeto: () => of(PROJETO),
+    minhaEmpresa: () => of(EMPRESA),
+    meusProjetos: () => of([PROJETO]),
+    meuProjeto: () => of(PROJETO),
+  },
+};
 
 async function navegar(url: string, sessao: UsuarioProvedor | null): Promise<string> {
   TestBed.configureTestingModule({
@@ -19,6 +35,7 @@ async function navegar(url: string, sessao: UsuarioProvedor | null): Promise<str
       provideRouter([{ path: 'sistema', children: SISTEMA_ROUTES }]),
       provideProvedorAuthFalso(),
       { provide: ContasApi, useValue: { listar: () => of([]) } },
+      EMPRESAS_API_FALSA,
     ],
   });
   TestBed.inject(ProvedorAuthFalso).emitir(sessao);
@@ -39,6 +56,18 @@ describe('rotas do sistema (proteção por papel)', () => {
     ['/sistema/empresa', EMPRESA_A_PROVEDOR, '/sistema/empresa'],
     ['/sistema', ADMIN_PROVEDOR, '/sistema/admin'],
     ['/sistema/entrar', EMPRESA_A_PROVEDOR, '/sistema/empresa'],
+    // Issue #3: empresas e projetos sob os guards de papel.
+    ['/sistema/admin/empresas', ADMIN_PROVEDOR, '/sistema/admin/empresas'],
+    ['/sistema/admin/empresas', EMPRESA_A_PROVEDOR, '/sistema/acesso-negado'],
+    ['/sistema/admin/empresas', null, '/sistema/entrar?retorno=%2Fsistema%2Fadmin%2Fempresas'],
+    ['/sistema/admin/empresas/e1/projetos/p1', EMPRESA_A_PROVEDOR, '/sistema/acesso-negado'],
+    [
+      '/sistema/admin/empresas/e1/projetos/p1',
+      ADMIN_PROVEDOR,
+      '/sistema/admin/empresas/e1/projetos/p1',
+    ],
+    ['/sistema/empresa/projetos/p1', EMPRESA_A_PROVEDOR, '/sistema/empresa/projetos/p1'],
+    ['/sistema/empresa/projetos/p1', ADMIN_PROVEDOR, '/sistema/acesso-negado'],
     ['/sistema/qualquer', null, '/sistema/entrar'],
   ] as const)('%s com sessão %# termina em %s', async (url, sessao, destino) => {
     expect(await navegar(url, sessao)).toBe(destino);
@@ -59,6 +88,7 @@ async function abrirTela(url: string, sessao: UsuarioProvedor | null) {
       provideRouter([{ path: 'sistema', children: SISTEMA_ROUTES }]),
       provideProvedorAuthFalso(),
       { provide: ContasApi, useValue: { listar: () => of([]) } },
+      EMPRESAS_API_FALSA,
     ],
   });
   TestBed.inject(ProvedorAuthFalso).emitir(sessao);
@@ -95,7 +125,56 @@ describe('cada tela do sistema: um único h1 e título de aba próprio', () => {
       '/sistema/empresa',
       EMPRESA_A_PROVEDOR,
       'Painel da empresa | Voir arteterapia',
-      'Painel da empresa',
+      // Issue #3: o painel da empresa tem o nome da empresa como h1.
+      'Alfa Cuidados',
+    ],
+    [
+      '/sistema/admin/empresas',
+      ADMIN_PROVEDOR,
+      'Empresas clientes | Voir arteterapia',
+      'Empresas clientes',
+    ],
+    [
+      '/sistema/admin/empresas/e1',
+      ADMIN_PROVEDOR,
+      'Alfa Cuidados | Voir arteterapia',
+      'Alfa Cuidados',
+    ],
+    [
+      '/sistema/admin/empresas/nova',
+      ADMIN_PROVEDOR,
+      'Cadastrar empresa | Voir arteterapia',
+      'Cadastrar empresa',
+    ],
+    [
+      '/sistema/admin/empresas/e1/editar',
+      ADMIN_PROVEDOR,
+      'Editar Alfa Cuidados | Voir arteterapia',
+      'Editar Alfa Cuidados',
+    ],
+    [
+      '/sistema/admin/empresas/e1/projetos/novo',
+      ADMIN_PROVEDOR,
+      'Novo projeto | Voir arteterapia',
+      'Novo projeto',
+    ],
+    [
+      '/sistema/admin/empresas/e1/projetos/p1',
+      ADMIN_PROVEDOR,
+      'Clima 2027 | Voir arteterapia',
+      'Clima 2027',
+    ],
+    [
+      '/sistema/admin/empresas/e1/projetos/p1/editar',
+      ADMIN_PROVEDOR,
+      'Editar Clima 2027 | Voir arteterapia',
+      'Editar Clima 2027',
+    ],
+    [
+      '/sistema/empresa/projetos/p1',
+      EMPRESA_A_PROVEDOR,
+      'Clima 2027 | Voir arteterapia',
+      'Clima 2027',
     ],
     [
       '/sistema/acesso-negado',

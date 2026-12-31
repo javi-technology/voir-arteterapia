@@ -1,6 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { of, Subject, throwError } from 'rxjs';
+import { provideRouter } from '@angular/router';
+import { type Observable, of, Subject, throwError } from 'rxjs';
+import { EmpresasApi, type Empresa } from '../empresas/empresas.api';
+import { EMPRESA } from '../empresas/testes';
 import { ContasApi, type ContaEmpresa } from './contas.api';
 import { ContasEmpresa } from './contas-empresa';
 
@@ -29,10 +32,26 @@ function apiFalsa() {
   };
 }
 
-async function abrir(api = apiFalsa()) {
+// Issue #3: a empresa da conta é escolhida entre as empresas cadastradas e ativas.
+const EMPRESAS: Empresa[] = [
+  { ...EMPRESA, id: 'emp-a', nomeFantasia: 'Alfa' },
+  { ...EMPRESA, id: 'emp-b', nomeFantasia: 'Beta' },
+  { ...EMPRESA, id: 'emp-c', nomeFantasia: 'Gama' },
+  { ...EMPRESA, id: 'emp-d', nomeFantasia: 'Delta', ativa: false },
+];
+
+async function abrir(
+  api = apiFalsa(),
+  empresas: Empresa[] | (() => Observable<Empresa[]>) = EMPRESAS,
+) {
+  const listarEmpresas = typeof empresas === 'function' ? empresas : () => of(empresas);
   TestBed.configureTestingModule({
     imports: [ContasEmpresa],
-    providers: [{ provide: ContasApi, useValue: api }],
+    providers: [
+      provideRouter([]),
+      { provide: ContasApi, useValue: api },
+      { provide: EmpresasApi, useValue: { listarEmpresas } },
+    ],
   });
   const fixture = TestBed.createComponent(ContasEmpresa);
   await fixture.whenStable();
@@ -54,12 +73,12 @@ async function preencher(
   empresaId: string,
 ) {
   const campoEmail = el.querySelector<HTMLInputElement>('#conta-email');
-  const campoEmpresa = el.querySelector<HTMLInputElement>('#conta-empresa');
+  const campoEmpresa = el.querySelector<HTMLSelectElement>('#conta-empresa');
   if (!campoEmail || !campoEmpresa) throw new Error('campos ausentes');
   campoEmail.value = email;
   campoEmail.dispatchEvent(new Event('input'));
   campoEmpresa.value = empresaId;
-  campoEmpresa.dispatchEvent(new Event('input'));
+  campoEmpresa.dispatchEvent(new Event('change'));
   el.querySelector('form')?.dispatchEvent(new Event('submit'));
   await fixture.whenStable();
   fixture.detectChanges();
@@ -73,7 +92,7 @@ describe('ContasEmpresa (admin habilita acessos de empresas)', () => {
     const linhas = [...el.querySelectorAll('tbody tr')].map(texto);
     expect(linhas).toHaveLength(2);
     expect(linhas[0]).toContain('rh@a.test');
-    expect(linhas[0]).toContain('emp-a');
+    expect(linhas[0]).toContain('Alfa');
     expect(linhas[0]).toContain('Ativa');
     expect(linhas[1]).toContain('Desativada');
   });
@@ -107,11 +126,127 @@ describe('ContasEmpresa (admin habilita acessos de empresas)', () => {
   it('valida os campos antes de enviar', async () => {
     const { el, fixture, api } = await abrir();
 
-    await preencher(fixture, el, 'x', 'com espaço');
+    await preencher(fixture, el, 'x', '');
 
     expect(api.criar).not.toHaveBeenCalled();
     expect(el.querySelector('#conta-email')?.getAttribute('aria-invalid')).toBe('true');
     expect(el.querySelector('#conta-empresa')?.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('a empresa é escolhida numa lista só com as empresas ativas, pelo nome', async () => {
+    const { el } = await abrir();
+
+    const select = el.querySelector<HTMLSelectElement>('#conta-empresa');
+    expect(select?.tagName).toBe('SELECT');
+    expect(texto(el.querySelector('label[for="conta-empresa"]'))).toBe('Empresa');
+    expect([...(select?.options ?? [])].map((o) => [o.value, texto(o)])).toEqual([
+      ['', 'Selecione a empresa'],
+      ['emp-a', 'Alfa'],
+      ['emp-b', 'Beta'],
+      ['emp-c', 'Gama'],
+    ]);
+  });
+
+  it('a dica aponta Empresas como link (7)', async () => {
+    const { el } = await abrir();
+
+    const link = el.querySelector('#conta-empresa-ajuda a');
+    expect(texto(link)).toBe('Empresas');
+    expect(link?.getAttribute('href')).toBe('/sistema/admin/empresas');
+  });
+
+  it('sem empresa ativa: explica, leva a Cadastrar empresa e desabilita Criar conta com o motivo (4)', async () => {
+    const { el } = await abrir(apiFalsa(), [{ ...EMPRESA, id: 'emp-d', ativa: false }]);
+
+    const criar = botao(el, 'Criar conta');
+    expect(criar?.disabled).toBe(true);
+    const motivo = el.querySelector(`#${criar?.getAttribute('aria-describedby') ?? '_'}`);
+    expect(texto(motivo)).toBe(
+      'Ainda não há empresa ativa. Cadastre uma empresa antes de criar a conta.',
+    );
+    const link = [...el.querySelectorAll('a')].find((a) => texto(a) === 'Cadastrar empresa');
+    expect(link?.getAttribute('href')).toBe('/sistema/admin/empresas/nova');
+  });
+
+  it('sem empresa ativa: Criar conta perde o vinho cheio e aparece desativado (contorno tracejado e texto suave)', async () => {
+    const { el } = await abrir(apiFalsa(), [{ ...EMPRESA, id: 'emp-d', ativa: false }]);
+
+    const criar = botao(el, 'Criar conta');
+    expect(criar?.classList).not.toContain('btn-primario');
+    expect([...(criar?.classList ?? [])]).toEqual(expect.arrayContaining(['btn-desativado']));
+  });
+
+  it('com empresa ativa: Criar conta continua como botão primário', async () => {
+    const { el } = await abrir(apiFalsa());
+
+    const criar = botao(el, 'Criar conta');
+    expect(criar?.classList).toContain('btn-primario');
+    expect(criar?.classList).not.toContain('btn-desativado');
+  });
+
+  it('avisa quando a empresa não está mais cadastrada', async () => {
+    const api = apiFalsa();
+    api.criar.mockReturnValue(
+      throwError(
+        () => new HttpErrorResponse({ status: 404, error: { erro: 'empresa_inexistente' } }),
+      ),
+    );
+    const { el, fixture } = await abrir(api);
+
+    await preencher(fixture, el, 'novo@c.test', 'emp-c');
+
+    expect(texto(el.querySelector('[role="alert"]'))).toContain('Empresa não encontrada');
+  });
+
+  it('empresa encerrada (409 empresa_inativa) explica o motivo, não "e-mail já tem conta" (B3)', async () => {
+    const api = apiFalsa();
+    api.criar.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 409, error: { erro: 'empresa_inativa' } })),
+    );
+    const { el, fixture } = await abrir(api);
+
+    await preencher(fixture, el, 'novo@c.test', 'emp-c');
+
+    expect(texto(el.querySelector('[role="alert"]'))).toBe(
+      'Esta empresa está encerrada. Reative a empresa antes de criar uma conta para ela.',
+    );
+  });
+
+  it('enquanto as empresas carregam, Criar conta fica desabilitado com o motivo em texto (S2)', async () => {
+    const empresas = new Subject<Empresa[]>();
+    const { el, fixture } = await abrir(apiFalsa(), () => empresas);
+
+    const criar = botao(el, 'Criar conta');
+    expect(criar?.disabled).toBe(true);
+    expect(criar?.classList).toContain('btn-desativado');
+    expect(texto(el.querySelector(`#${criar?.getAttribute('aria-describedby') ?? '_'}`))).toBe(
+      'Carregando empresas…',
+    );
+
+    empresas.next(EMPRESAS);
+    empresas.complete();
+    await fixture.whenStable();
+    expect(botao(el, 'Criar conta')?.disabled).toBe(false);
+  });
+
+  it('falha ao carregar as empresas: mostra o motivo e "Tentar de novo" recarrega (S2)', async () => {
+    let chamadas = 0;
+    const { el, fixture } = await abrir(apiFalsa(), () =>
+      ++chamadas === 1 ? throwError(() => new HttpErrorResponse({ status: 0 })) : of(EMPRESAS),
+    );
+
+    const criar = botao(el, 'Criar conta');
+    expect(criar?.disabled).toBe(true);
+    expect(texto(el.querySelector(`#${criar?.getAttribute('aria-describedby') ?? '_'}`))).toBe(
+      'Não foi possível carregar as empresas.',
+    );
+
+    botao(el, 'Tentar de novo')?.click();
+    await fixture.whenStable();
+
+    expect(chamadas).toBe(2);
+    expect(botao(el, 'Criar conta')?.disabled).toBe(false);
+    expect(botao(el, 'Tentar de novo')).toBeUndefined();
   });
 
   it('avisa quando o e-mail já tem conta', async () => {
@@ -318,18 +453,18 @@ describe('ContasEmpresa: validação, anúncio e foco', () => {
     await preencher(fixture, el, 'x', 'ok');
     expect(document.activeElement?.id).toBe('conta-email');
 
-    await preencher(fixture, el, 'rh@a.test', 'com espaço');
+    await preencher(fixture, el, 'rh@a.test', '');
     expect(document.activeElement?.id).toBe('conta-empresa');
   });
 
   it('campos inválidos apontam aria-describedby para a mensagem de erro', async () => {
     const { el, fixture } = await abrir();
 
-    await preencher(fixture, el, 'x', 'com espaço');
+    await preencher(fixture, el, 'x', '');
 
     for (const [id, mensagem] of [
       ['conta-email', 'Informe um e-mail válido.'],
-      ['conta-empresa', 'Use só letras, números, hífen ou sublinhado.'],
+      ['conta-empresa', 'Selecione a empresa.'],
     ] as const) {
       const campo = el.querySelector(`#${id}`);
       expect(campo?.getAttribute('aria-invalid')).toBe('true');

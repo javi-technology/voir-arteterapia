@@ -164,12 +164,12 @@ export function criarServicoContasFirebase(
   }
 
   return {
-    async criarContaEmpresa({ email, empresaId }) {
+    async criarContaEmpresa({ email, empresaId }, opcoes = {}) {
       configuracaoLink(); // falha antes de criar o usuário se a URL estiver errada
       let usuario: UserRecord;
       try {
         // Falha fechada: nasce desativado e sem senha (a pessoa define pelo link). Só é ativado
-        // no fim, depois das claims e do link.
+        // no fim, depois da revalidação, das claims e do link.
         usuario = await obter().createUser({ email, emailVerified: false, disabled: true });
       } catch (erro) {
         if (codigoFirebase(erro) === 'auth/email-already-exists') {
@@ -184,12 +184,14 @@ export function criarServicoContasFirebase(
       let claimsAplicadas = false;
       let linkDefinicaoSenha: string;
       try {
+        await opcoes.revalidarAntesDoLink?.();
         claimsAplicadas = true; // pode ter aplicado mesmo se a chamada falhar
         await obter().setCustomUserClaims(uid, { papel: 'empresa', empresaId });
         linkDefinicaoSenha = await gerarLink(email);
         await obter().updateUser(uid, { disabled: false });
       } catch (erro) {
-        // Sem claims, sem link ou sem ativação, a conta ficaria órfã e bloquearia o e-mail.
+        // Recusada na revalidação, sem claims, sem link ou sem ativação, a conta ficaria órfã e
+        // bloquearia o e-mail.
         await desfazer(uid, claimsAplicadas);
         throw erro;
       }

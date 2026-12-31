@@ -3,14 +3,17 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   inject,
   signal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { obrigatorio, VALIDADORES_EMAIL } from '../validacao';
 import { firstValueFrom } from 'rxjs';
+import { RouterLink } from '@angular/router';
+import { EmpresasApi, type Empresa } from '../empresas/empresas.api';
 import { FocoInicial, focarPrimeiroInvalido } from '../foco-inicial';
 import { ContasApi, type ContaEmpresa, type LinkSenha } from './contas.api';
 
@@ -19,10 +22,15 @@ interface Confirmacao {
   origem: HTMLElement | null;
 }
 
-const ID_EMPRESA = /^[A-Za-z0-9_-]{1,128}$/;
-
 function mensagemDeErro(erro: unknown): string {
   if (erro instanceof HttpErrorResponse) {
+    const codigo = (erro.error as { erro?: unknown } | null)?.erro;
+    if (codigo === 'empresa_inexistente') {
+      return 'Empresa não encontrada. Atualize a página e escolha a empresa de novo.';
+    }
+    if (codigo === 'empresa_inativa') {
+      return 'Esta empresa está encerrada. Reative a empresa antes de criar uma conta para ela.';
+    }
     if (erro.status === 409) return 'Este e-mail já tem uma conta.';
     if (erro.status === 400) return 'Confira os dados informados.';
     if (erro.status === 404) return 'Conta não encontrada.';
@@ -36,7 +44,7 @@ function mensagemDeErro(erro: unknown): string {
  */
 @Component({
   selector: 'app-contas-empresa',
-  imports: [ReactiveFormsModule, FocoInicial],
+  imports: [ReactiveFormsModule, FocoInicial, RouterLink],
   template: `
     <span class="rotulo text-verde-texto">Equipe Voir</span>
     <h1 class="titulo-secao text-tinta">Contas de acesso das empresas</h1>
@@ -67,26 +75,31 @@ function mensagemDeErro(erro: unknown): string {
             }
           </div>
           <div class="flex flex-col gap-1.5">
-            <label for="conta-empresa" class="font-bold">Código da empresa</label>
-            <input
+            <label for="conta-empresa" class="font-bold">Empresa</label>
+            <select
               id="conta-empresa"
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
               formControlName="empresaId"
               class="campo"
-              aria-describedby="conta-empresa-ajuda"
               [attr.aria-invalid]="erroEmpresa() ? 'true' : null"
-            />
-            <p id="conta-empresa-ajuda" class="text-sm text-suave">
-              @if (erroEmpresa()) {
-                <span class="font-bold text-vinho"
-                  >Use só letras, números, hífen ou sublinhado.</span
-                >
-              } @else {
-                Letras, números, hífen ou sublinhado.
+              [attr.aria-describedby]="erroEmpresa() ? 'conta-empresa-erro' : 'conta-empresa-ajuda'"
+            >
+              <option value="">Selecione a empresa</option>
+              @for (e of empresasAtivas(); track e.id) {
+                <option [value]="e.id">{{ e.nomeFantasia }}</option>
               }
-            </p>
+            </select>
+            @if (erroEmpresa()) {
+              <p id="conta-empresa-erro" class="text-sm font-bold text-vinho">
+                Selecione a empresa.
+              </p>
+            } @else {
+              <p id="conta-empresa-ajuda" class="text-sm text-suave">
+                Só empresas ativas. Cadastre a empresa antes em
+                <a routerLink="/sistema/admin/empresas" class="text-verde-texto underline"
+                  >Empresas</a
+                >.
+              </p>
+            }
           </div>
           <p
             role="alert"
@@ -94,7 +107,38 @@ function mensagemDeErro(erro: unknown): string {
           >
             {{ erro() }}
           </p>
-          <button type="submit" class="btn btn-primario" [disabled]="ocupado()">Criar conta</button>
+          @if (estadoEmpresas() === 'carregando') {
+            <p id="conta-motivo-desativado" class="m-0 text-sm text-suave">Carregando empresas…</p>
+          } @else if (estadoEmpresas() === 'erro') {
+            <div class="flex flex-col items-start gap-2 rounded-gota bg-branco px-4 py-3">
+              <p id="conta-motivo-desativado" class="m-0 text-sm font-bold text-tinta">
+                Não foi possível carregar as empresas.
+              </p>
+              <button type="button" class="btn btn-secundario" (click)="carregarEmpresas()">
+                Tentar de novo
+              </button>
+            </div>
+          }
+          @if (semEmpresaAtiva()) {
+            <div class="flex flex-col items-start gap-2 rounded-gota bg-branco px-4 py-3">
+              <p id="conta-sem-empresa" class="m-0 text-sm font-bold text-tinta">
+                Ainda não há empresa ativa. Cadastre uma empresa antes de criar a conta.
+              </p>
+              <a routerLink="/sistema/admin/empresas/nova" class="font-bold text-vinho underline"
+                >Cadastrar empresa</a
+              >
+            </div>
+          }
+          <button
+            type="submit"
+            class="btn"
+            [class.btn-primario]="!semPreRequisito()"
+            [class.btn-desativado]="semPreRequisito()"
+            [disabled]="ocupado() || semPreRequisito()"
+            [attr.aria-describedby]="motivoDesativado()"
+          >
+            Criar conta
+          </button>
         </form>
       </section>
 
@@ -171,7 +215,7 @@ function mensagemDeErro(erro: unknown): string {
                       </td>
                       <td class="px-4 py-3 max-tablet:block max-tablet:py-1">
                         <span class="tablet:hidden" aria-hidden="true">Empresa: </span
-                        ><code>{{ conta.empresaId }}</code>
+                        >{{ nomeDaEmpresa(conta.empresaId) }}
                       </td>
                       <td class="px-4 py-3 max-tablet:block max-tablet:py-1">
                         <span class="tablet:hidden" aria-hidden="true">Situação: </span>
@@ -261,10 +305,27 @@ function mensagemDeErro(erro: unknown): string {
 })
 export class ContasEmpresa {
   private readonly api = inject(ContasApi);
+  private readonly empresas = signal<Empresa[]>([]);
+  protected readonly empresasAtivas = computed(() => this.empresas().filter((e) => e.ativa));
+  protected readonly estadoEmpresas = signal<'carregando' | 'ok' | 'erro'>('carregando');
+  /** Só depois de carregar: sem empresa ativa não há para quem criar conta. */
+  protected readonly semEmpresaAtiva = computed(
+    () => this.estadoEmpresas() === 'ok' && this.empresasAtivas().length === 0,
+  );
+  /** Criar conta só com as empresas carregadas e ao menos uma ativa; o motivo fica em texto. */
+  protected readonly semPreRequisito = computed(
+    () => this.estadoEmpresas() !== 'ok' || this.semEmpresaAtiva(),
+  );
+  protected readonly motivoDesativado = computed(() => {
+    if (this.estadoEmpresas() !== 'ok') return 'conta-motivo-desativado';
+    return this.semEmpresaAtiva() ? 'conta-sem-empresa' : null;
+  });
+  private readonly empresasApi = inject(EmpresasApi);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
     email: ['', VALIDADORES_EMAIL],
-    empresaId: ['', [obrigatorio, Validators.pattern(ID_EMPRESA)]],
+    empresaId: ['', [obrigatorio]],
   });
   protected readonly contas = signal<ContaEmpresa[]>([]);
   protected readonly carregando = signal(true);
@@ -287,17 +348,42 @@ export class ContasEmpresa {
     return this.tentou() && this.form.controls.empresaId.invalid;
   });
 
+  /** Nome fantasia da empresa da conta (ou o id, se a empresa não estiver na lista). */
+  protected nomeDaEmpresa(empresaId: string): string {
+    return this.empresas().find((e) => e.id === empresaId)?.nomeFantasia ?? empresaId;
+  }
+
   constructor() {
-    this.api.listar().subscribe({
-      next: (contas) => {
-        this.contas.set(contas);
-        this.carregando.set(false);
-      },
-      error: (erro: unknown) => {
-        this.carregando.set(false);
-        this.erro.set(mensagemDeErro(erro));
-      },
-    });
+    this.carregarEmpresas();
+    this.api
+      .listar()
+      .pipe(takeUntilDestroyed())
+      .subscribe({
+        next: (contas) => {
+          this.contas.set(contas);
+          this.carregando.set(false);
+        },
+        error: (erro: unknown) => {
+          this.carregando.set(false);
+          this.erro.set(mensagemDeErro(erro));
+        },
+      });
+  }
+
+  protected carregarEmpresas(): void {
+    this.estadoEmpresas.set('carregando');
+    this.empresasApi
+      .listarEmpresas()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (empresas) => {
+          this.empresas.set(empresas);
+          this.estadoEmpresas.set('ok');
+        },
+        error: () => {
+          this.estadoEmpresas.set('erro');
+        },
+      });
   }
 
   protected async criar(): Promise<void> {

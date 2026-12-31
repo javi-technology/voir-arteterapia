@@ -4,6 +4,8 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import type { ServicoContas } from './auth/contas';
 import { criarServicoContasFirebase } from './auth/contas-firebase';
 import type { VerificadorToken } from './auth/tipos';
+import type { RepositorioEmpresas } from './dominio/repositorio';
+import { RepositorioEmpresasFirestore } from './dominio/repositorio-firestore';
 import { criarVerificadorFirebase } from './auth/verificador-firebase';
 
 /**
@@ -16,6 +18,8 @@ export interface DependenciasApp {
   db: Firestore;
   relogio: () => Date;
   contas: ServicoContas;
+  /** Issue #3: empresas e projetos (Firestore em produção, memória nos testes). */
+  repositorioEmpresas: RepositorioEmpresas;
 }
 
 function appFirebase(): App {
@@ -28,7 +32,8 @@ function appFirebase(): App {
  */
 export function resolverDependencias(parciais: Partial<DependenciasApp> = {}): DependenciasApp {
   let db: Firestore | undefined = parciais.db;
-  return {
+  let repositorioEmpresas = parciais.repositorioEmpresas;
+  const deps: DependenciasApp = {
     verificador: parciais.verificador ?? criarVerificadorFirebase(() => getAuth(appFirebase())),
     relogio: parciais.relogio ?? (() => new Date()),
     contas:
@@ -40,5 +45,10 @@ export function resolverDependencias(parciais: Partial<DependenciasApp> = {}): D
       db ??= getFirestore(appFirebase());
       return db;
     },
+    get repositorioEmpresas(): RepositorioEmpresas {
+      repositorioEmpresas ??= new RepositorioEmpresasFirestore(deps.db, deps.relogio);
+      return repositorioEmpresas;
+    },
   };
+  return deps;
 }

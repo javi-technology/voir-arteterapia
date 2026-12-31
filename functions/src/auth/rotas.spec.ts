@@ -2,6 +2,7 @@ import type { Mock } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../app';
 import { type ContaEmpresa, ErroContas, type ServicoContas } from './contas';
+import { RepositorioEmpresasEmMemoria } from '../dominio/repositorio-memoria';
 import { criarVerificadorFalso, TOKENS_TESTE } from './verificador-falso';
 import { criarAuthContasFalso } from './auth-contas-falso';
 import { criarServicoContasFirebase } from './contas-firebase';
@@ -22,8 +23,31 @@ function contasFalsas(): ContasFalsas {
   };
 }
 
-function montar(contas = contasFalsas()) {
-  return { app: createApp({ verificador: criarVerificadorFalso(), contas }), contas };
+/** Empresas emp-a e emp-b existem (issue #3: a conta só é criada para empresa cadastrada). */
+function empresasFalsas(): RepositorioEmpresasEmMemoria {
+  const repo = new RepositorioEmpresasEmMemoria();
+  for (const id of ['emp-a', 'emp-b', 'emp-inativa']) {
+    repo.semear({
+      id,
+      nomeFantasia: id,
+      razaoSocial: id,
+      cnpj: null,
+      contatoNome: 'Contato',
+      contatoEmail: 'contato@empresa.test',
+      ativa: id !== 'emp-inativa',
+      criadaEm: '2027-01-01T00:00:00.000Z',
+    });
+  }
+  return repo;
+}
+
+function montar(contas = contasFalsas(), repositorioEmpresas = empresasFalsas()) {
+  const app = createApp({
+    verificador: criarVerificadorFalso(),
+    contas,
+    repositorioEmpresas,
+  });
+  return { app, contas, repositorioEmpresas };
 }
 
 const bearer = (token: string) => `Bearer ${token}`;
@@ -120,10 +144,131 @@ describe('POST /api/admin/contas', () => {
       validadeLinkHoras: 1,
       linkUsoUnico: true,
     });
-    expect(contas.criarContaEmpresa).toHaveBeenCalledWith({
-      email: 'rh@a.test',
-      empresaId: 'emp-a',
+    expect(contas.criarContaEmpresa).toHaveBeenCalledWith(
+      { email: 'rh@a.test', empresaId: 'emp-a' },
+      { revalidarAntesDoLink: expect.any(Function) as unknown },
+    );
+  });
+
+  it('responde 404 quando a empresa não está cadastrada, sem criar conta (issue #3)', async () => {
+    const { app, contas } = montar();
+
+    const res = await request(app)
+      .post('/api/admin/contas')
+      .set('Authorization', bearer(TOKENS_TESTE.admin))
+      .send({ email: 'rh@x.test', empresaId: 'emp-x' });
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ erro: 'empresa_inexistente' });
+    expect(contas.criarContaEmpresa).not.toHaveBeenCalled();
+  });
+
+  it('não cria conta para empresa inativa: 409 empresa_inativa sem tocar no Auth (B3)', async () => {
+    const { app, contas } = montar();
+
+    const res = await request(app)
+      .post('/api/admin/contas')
+      .set('Authorization', bearer(TOKENS_TESTE.admin))
+      .send({ email: 'rh@x.test', empresaId: 'emp-inativa' });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ erro: 'empresa_inativa' });
+    expect(contas.criarContaEmpresa).not.toHaveBeenCalled();
+  });
+
+  // Corrida (QA da Lupa): a empresa é encerrada enquanto o Auth cria a conta. A rota revalida
+  // antes das claims e do link; o serviço desfaz a conta quando a revalidação recusa.
+  it('corrida: empresa encerrada durante a criação no Auth responde 409 empresa_inativa, sem link', async () => {
+    const repo = empresasFalsas();
+    const contas = contasFalsas();
+    let revalidou = false;
+    contas.criarContaEmpresa.mockImplementation(async (_nova, opcoes) => {
+      // Usuário e claims criados no Auth; o encerramento acontece agora, no meio da chamada.
+      await repo.alterarEmpresa('emp-a', { ativa: false });
+      await opcoes?.revalidarAntesDoLink?.();
+      revalidou = true;
+      return { conta: CONTA_A, linkDefinicaoSenha: 'https://link.test/?oobCode=x' };
     });
+    const { app } = montar(contas, repo);
+
+    const res = await request(app)
+      .post('/api/admin/contas')
+      .set('Authorization', bearer(TOKENS_TESTE.admin))
+      .send({ email: 'rh@a.test', empresaId: 'emp-a' });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ erro: 'empresa_inativa' });
+    expect(revalidou).toBe(false);
+  });
+
+  // Falha fechada (QA da Lupa): com o serviço real sobre um Auth falso com estado. O 409 limpo
+  // só sai quando o deleteUser funciona; se ele falhar, 500 e a conta nunca fica ativa com claims.
+  describe('corrida com o serviço real de contas', () => {
+    function comAuthFalso() {
+      const repo = empresasFalsas();
+      const falso = criarAuthContasFalso();
+      falso.auth.createUser = ((original) => async (p: { email?: string; disabled?: boolean }) => {
+        const r = await original(p);
+        await repo.alterarEmpresa('emp-a', { ativa: false }); // encerrada logo após criar
+        return r;
+      })(falso.auth.createUser);
+      const contas = criarServicoContasFirebase(() => falso.auth as never);
+      const app = createApp({
+        verificador: criarVerificadorFalso(),
+        contas,
+        repositorioEmpresas: repo,
+      });
+      const enviar = () =>
+        request(app)
+          .post('/api/admin/contas')
+          .set('Authorization', bearer(TOKENS_TESTE.admin))
+          .send({ email: 'rh@a.test', empresaId: 'emp-a' });
+      return { falso, enviar };
+    }
+
+    it('deleteUser funcionando: 409 empresa_inativa limpo e a conta não existe', async () => {
+      const { falso, enviar } = comAuthFalso();
+
+      const res = await enviar();
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({ erro: 'empresa_inativa' });
+      expect(falso.usuarios.size).toBe(0);
+      expect(falso.exposta).toBe(false);
+    });
+
+    it('deleteUser falhando: 500 erro_interno e a conta nunca fica ativa com claims', async () => {
+      const { falso, enviar } = comAuthFalso();
+      falso.falhar('deleteUser');
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const res = await enviar();
+
+      expect(res.status).toBe(500);
+      expect(res.body).toEqual({ erro: 'erro_interno' });
+      expect(falso.usuarios.get('novo')).toEqual({ disabled: true, claims: null });
+      expect(falso.exposta).toBe(false);
+      expect(JSON.stringify(log.mock.calls)).not.toContain('rh@a.test');
+      log.mockRestore();
+    });
+  });
+
+  it('encerramento depois da revalidação: a conta já existia antes dele (201)', async () => {
+    const repo = empresasFalsas();
+    const contas = contasFalsas();
+    contas.criarContaEmpresa.mockImplementation(async (_nova, opcoes) => {
+      await opcoes?.revalidarAntesDoLink?.();
+      await repo.alterarEmpresa('emp-a', { ativa: false });
+      return { conta: CONTA_A, linkDefinicaoSenha: 'https://link.test/?oobCode=x' };
+    });
+    const { app } = montar(contas, repo);
+
+    const res = await request(app)
+      .post('/api/admin/contas')
+      .set('Authorization', bearer(TOKENS_TESTE.admin))
+      .send({ email: 'rh@a.test', empresaId: 'emp-a' });
+
+    expect(res.status).toBe(201);
   });
 
   it('nunca cria admin: ignora papel enviado no corpo', async () => {
@@ -134,10 +279,10 @@ describe('POST /api/admin/contas', () => {
       .set('Authorization', bearer(TOKENS_TESTE.admin))
       .send({ email: 'rh@a.test', empresaId: 'emp-a', papel: 'admin' });
 
-    expect(contas.criarContaEmpresa).toHaveBeenCalledWith({
-      email: 'rh@a.test',
-      empresaId: 'emp-a',
-    });
+    expect(contas.criarContaEmpresa).toHaveBeenCalledWith(
+      { email: 'rh@a.test', empresaId: 'emp-a' },
+      { revalidarAntesDoLink: expect.any(Function) as unknown },
+    );
   });
 
   it.each([
@@ -145,6 +290,7 @@ describe('POST /api/admin/contas', () => {
     [{ email: 'sem-arroba', empresaId: 'emp-a' }, ['email']],
     [{ email: 'rh@a.test', empresaId: 'com/barra' }, ['empresaId']],
     [{ email: 'rh@a.test', empresaId: '' }, ['empresaId']],
+    [{ email: 'rh@a.test', empresaId: '__reservado__' }, ['empresaId']],
     [{ email: 42, empresaId: ['emp-a'] }, ['email', 'empresaId']],
   ])('responde 400 com dados inválidos (%j)', async (corpo, campos) => {
     const { app, contas } = montar();
@@ -322,7 +468,12 @@ describe('POST /api/admin/contas: falha fechada com o serviço real de contas', 
   function comAuthFalso() {
     const falso = criarAuthContasFalso();
     const contas = criarServicoContasFirebase(() => falso.auth as never);
-    const app = createApp({ verificador: criarVerificadorFalso(), contas });
+    // Na #3 a conta só é criada para empresa cadastrada e ativa.
+    const app = createApp({
+      verificador: criarVerificadorFalso(),
+      contas,
+      repositorioEmpresas: empresasFalsas(),
+    });
     const enviar = () =>
       request(app)
         .post('/api/admin/contas')

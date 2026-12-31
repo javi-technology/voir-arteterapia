@@ -6,14 +6,13 @@ import {
   Router,
 } from 'express';
 import type { DependenciasApp } from '../dependencias';
+import { idDocumentoValido } from '../dominio/validacao';
 import { ErroContas, LINK_USO_UNICO, VALIDADE_LINK_HORAS } from './contas';
 
 const VALIDADE = { validadeLinkHoras: VALIDADE_LINK_HORAS, linkUsoUnico: LINK_USO_UNICO };
 import { exigirAutenticacao, exigirPapel } from './middlewares';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-/** Id de documento do Firestore aceito para empresa: sem barras nem espaços. */
-const ID_EMPRESA = /^[A-Za-z0-9_-]{1,128}$/;
 
 type Handler = (req: Request, res: Response) => Promise<void>;
 
@@ -26,7 +25,8 @@ function tratar(handler: Handler) {
         return;
       }
       if (erro instanceof ErroContas) {
-        const status = erro.codigo === 'email_em_uso' ? 409 : 404;
+        const status =
+          erro.codigo === 'email_em_uso' || erro.codigo === 'empresa_inativa' ? 409 : 404;
         res.status(status).json({ erro: erro.codigo });
         return;
       }
@@ -76,12 +76,34 @@ export function rotasAdminContas(deps: DependenciasApp): Router {
       const emailNormalizado = typeof email === 'string' ? email.trim().toLowerCase() : '';
       const campos: string[] = [];
       if (emailNormalizado.length > 254 || !EMAIL.test(emailNormalizado)) campos.push('email');
-      if (typeof empresaId !== 'string' || !ID_EMPRESA.test(empresaId)) campos.push('empresaId');
+      if (!idDocumentoValido(empresaId)) campos.push('empresaId');
       if (campos.length || typeof empresaId !== 'string') {
         res.status(400).json({ erro: 'dados_invalidos', campos });
         return;
       }
-      const criada = await deps.contas.criarContaEmpresa({ email: emailNormalizado, empresaId });
+      // Issue #3: só cria conta para empresa cadastrada e ativa (decidido pelo Vinicius).
+      const empresa = await deps.repositorioEmpresas.obterEmpresa(empresaId);
+      if (!empresa) {
+        res.status(404).json({ erro: 'empresa_inexistente' });
+        return;
+      }
+      if (!empresa.ativa) {
+        res.status(409).json({ erro: 'empresa_inativa' });
+        return;
+      }
+      // Corrida com o encerramento da empresa: o serviço cria o usuário desativado e revalida antes
+      // das claims, do link e da ativação. Se a empresa ficou inativa no meio, a conta é apagada
+      // (409); se não der para apagar, fica desativada e sem claims e a resposta é 500. Encerrar
+      // depois disso não afeta a conta (decidido pelo Vinicius: encerrar não desativa contas).
+      const criada = await deps.contas.criarContaEmpresa(
+        { email: emailNormalizado, empresaId },
+        {
+          revalidarAntesDoLink: async () => {
+            const atual = await deps.repositorioEmpresas.obterEmpresa(empresaId);
+            if (!atual?.ativa) throw new ErroContas('empresa_inativa');
+          },
+        },
+      );
       res.status(201).json({ ...criada, ...VALIDADE });
     }),
   );

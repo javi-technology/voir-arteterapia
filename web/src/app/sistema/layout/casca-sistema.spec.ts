@@ -65,6 +65,18 @@ describe('CascaSistema (cabeçalho das áreas logadas)', () => {
     expect(empresa.el.querySelector('a[href="/sistema/admin/contas"]')).toBeNull();
   });
 
+  it('o admin tem navegação para Empresas (issue #3); a empresa não', async () => {
+    const admin = await abrir(ADMIN_PROVEDOR);
+    const empresas = [...admin.el.querySelectorAll('nav a')].find(
+      (a) => a.getAttribute('href') === '/sistema/admin/empresas',
+    );
+    expect(texto(empresas)).toBe('Empresas');
+
+    TestBed.resetTestingModule();
+    const empresa = await abrir(EMPRESA_A_PROVEDOR);
+    expect(empresa.el.querySelector('a[href="/sistema/admin/empresas"]')).toBeNull();
+  });
+
   it('Sair encerra a sessão e leva ao login com a confirmação', async () => {
     const { el, harness, provedor } = await abrir(ADMIN_PROVEDOR);
     const sair = [...el.querySelectorAll('button')].find((b) => texto(b) === 'Sair');
