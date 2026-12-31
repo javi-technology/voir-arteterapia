@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { Espiral } from '../../site/espiral';
+import { Espiral } from '../../site/compartilhados/espiral';
 
 /** Marca do sistema: espiral e nome, com link de volta ao site. */
 @Component({

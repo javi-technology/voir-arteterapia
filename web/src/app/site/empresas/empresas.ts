@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { PlaceholderTag } from './placeholder-tag';
+import { PlaceholderTag } from '../compartilhados/placeholder-tag';
 
 @Component({
   selector: 'app-empresas',

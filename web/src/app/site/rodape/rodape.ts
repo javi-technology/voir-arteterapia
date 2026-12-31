@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { Espiral } from './espiral';
-import { LINKS_SITE } from './links';
-import { Logo } from './logo';
-import { PlaceholderTag } from './placeholder-tag';
-import { Transicao } from './transicao';
+import { Espiral } from '../compartilhados/espiral';
+import { LINKS_SITE } from '../compartilhados/links';
+import { Logo } from '../compartilhados/logo';
+import { PlaceholderTag } from '../compartilhados/placeholder-tag';
+import { Transicao } from '../compartilhados/transicao';
 
 @Component({
   selector: 'app-rodape',

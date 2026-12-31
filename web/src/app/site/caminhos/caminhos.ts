@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { Figuras } from './figuras';
+import { Figuras } from '../compartilhados/figuras';
 
 @Component({
   selector: 'app-caminhos',

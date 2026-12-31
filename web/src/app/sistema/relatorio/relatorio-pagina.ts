@@ -15,7 +15,7 @@ import { Title } from '@angular/platform-browser';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subject, catchError, map, merge, of, startWith, switchMap, takeUntil } from 'rxjs';
-import { Espiral } from '../../site/espiral';
+import { Espiral } from '../../site/compartilhados/espiral';
 import { RelatorioService } from './relatorio.service';
 import type {
   AlvoRelatorio,

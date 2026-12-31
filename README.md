@@ -23,7 +23,7 @@ clientes, projetos e relatórios COPSOQ. Projeto Firebase: `voirarteterapia`.
 .
 ├── web/                    # Angular + Tailwind (workspace npm)
 │   ├── src/styles.css      # tokens de design (@theme) e utilities do site
-│   ├── src/app/site/       # seções do site institucional (placeholders em links.ts)
+│   ├── src/app/site/       # site institucional: uma pasta por seção (cabecalho/, heroi/, galeria/...); compartilhados/ tem espiral, figuras, links (placeholders), logo, transicao
 │   ├── src/app/sistema/    # sistema em /sistema: login, guards, áreas do admin e da empresa
 │   └── public/marca/       # SVGs da marca (por ora, arquivos *-placeholder.svg)
 ├── functions/              # Cloud Functions (workspace npm)

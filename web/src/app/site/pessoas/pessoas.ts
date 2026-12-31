@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { Espiral } from './espiral';
-import { LINKS_SITE } from './links';
-import { PlaceholderTag } from './placeholder-tag';
+import { Espiral } from '../compartilhados/espiral';
+import { LINKS_SITE } from '../compartilhados/links';
+import { PlaceholderTag } from '../compartilhados/placeholder-tag';
 
 @Component({
   selector: 'app-pessoas',

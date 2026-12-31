@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { LINKS_SITE } from './links';
-import { Logo } from './logo';
+import { LINKS_SITE } from '../compartilhados/links';
+import { Logo } from '../compartilhados/logo';
 
 @Component({
   selector: 'app-cabecalho',

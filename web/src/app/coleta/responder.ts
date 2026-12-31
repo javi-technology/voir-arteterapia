@@ -16,7 +16,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRoute } from '@angular/router';
-import { Espiral } from '../site/espiral';
+import { Espiral } from '../site/compartilhados/espiral';
 import { ColetaApi, erroDaColeta, type ErroColeta } from './coleta.api';
 import type { ColetaPublica, Escala, Respostas } from './tipos';
 
