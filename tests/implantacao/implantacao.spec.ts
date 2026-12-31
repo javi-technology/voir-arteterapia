@@ -100,6 +100,14 @@ describe('projeto Firebase (firebase.json e .firebaserc)', () => {
     expect(posicao('/fontes/**')).toBeGreaterThan(posicao('**'));
   });
 
+  it('respostas da api nunca entram em cache (nem rotas /api terminadas em .js ou .css)', () => {
+    const regras = config.hosting.headers ?? [];
+    const api = regras.findIndex((h) => h.source === '/api/**');
+    expect(regras[api]?.headers).toEqual([{ key: 'Cache-Control', value: 'private, no-store' }]);
+    // Última regra: prevalece sobre o no-cache geral e o immutable de assets e fontes.
+    expect(api).toBe(regras.length - 1);
+  });
+
   it('as consultas existentes não exigem índice composto', () => {
     // Único filtro: respostas por versaoQuestionario (igualdade em um campo, índice automático).
     expect(lerJson('firestore.indexes.json')).toEqual({ indexes: [], fieldOverrides: [] });
