@@ -1,4 +1,4 @@
-import { diaEmSaoPaulo, situacaoColeta, type ProjetoColeta } from './situacao';
+import { diaEmSaoPaulo, motivoParaNaoAbrir, situacaoColeta, type ProjetoColeta } from './situacao';
 
 const projeto = (extra: Partial<ProjetoColeta> = {}): ProjetoColeta => ({
   nome: 'Projeto',
@@ -67,5 +67,39 @@ describe('situacaoColeta', () => {
     expect(situacaoColeta(projeto(), false, em('2027-04-02T10:00:00'))).toBe('encerrada');
     expect(situacaoColeta(projeto(), false, em('2027-03-10T10:00:00'))).toBe('empresa_inativa');
     expect(situacaoColeta(projeto(), false, em('2027-02-20T10:00:00'))).toBe('empresa_inativa');
+  });
+});
+
+describe('motivoParaNaoAbrir (Prumo r2, I2)', () => {
+  const inativa = { ativa: false };
+  const ativa = { ativa: true };
+
+  it('encerrado vence empresa_inativa (pela equipe ou por prazo), como a situação da #3', () => {
+    expect(
+      motivoParaNaoAbrir(projeto({ status: 'encerrado' }), inativa, em('2027-03-10T10:00:00')),
+    ).toBe('projeto_encerrado');
+    expect(motivoParaNaoAbrir(projeto(), inativa, em('2027-04-02T10:00:00'))).toBe(
+      'projeto_encerrado',
+    );
+  });
+
+  it('empresa inativa com o projeto agendado ou em coleta (pausado): empresa_inativa', () => {
+    expect(motivoParaNaoAbrir(projeto(), inativa, em('2027-02-20T10:00:00'))).toBe(
+      'empresa_inativa',
+    );
+    expect(motivoParaNaoAbrir(projeto(), inativa, em('2027-03-10T10:00:00'))).toBe(
+      'empresa_inativa',
+    );
+  });
+
+  it('empresa ativa, agendado ou em coleta: pode abrir; projeto ou empresa ausente: não encontrado', () => {
+    expect(motivoParaNaoAbrir(projeto(), ativa, em('2027-02-20T10:00:00'))).toBeNull();
+    expect(motivoParaNaoAbrir(projeto(), ativa, em('2027-03-10T10:00:00'))).toBeNull();
+    expect(motivoParaNaoAbrir(null, ativa, em('2027-03-10T10:00:00'))).toBe(
+      'projeto_nao_encontrado',
+    );
+    expect(motivoParaNaoAbrir(projeto(), null, em('2027-03-10T10:00:00'))).toBe(
+      'projeto_nao_encontrado',
+    );
   });
 });

@@ -658,3 +658,58 @@ describe('rotas da coleta: cabeçalhos, IDs e limite do corpo (Prumo r1)', () =>
     });
   });
 });
+
+describe('rotas públicas com a empresa inativa (Prumo r2, I2)', () => {
+  const ANTES_DO_INICIO = new Date('2027-02-20T15:00:00Z');
+  let repo: RepositorioColetaMemoria;
+  let app: Express;
+
+  function comEmpresaInativa(agora: Date): void {
+    repo = criarRepositorioColetaMemoria({
+      empresas: { ...SEMENTE.empresas, 'empresa-a': { nomeFantasia: 'Empresa A', ativa: false } },
+      projetos: {
+        ...SEMENTE.projetos,
+        'empresa-a': {
+          'projeto-a': {
+            nome: 'Clima 2027',
+            inicioColeta: '2027-03-01',
+            fimColeta: '2027-03-31',
+            status: 'ativo',
+            coleta: { token: TOKEN_NOVO, aberta: true },
+          },
+        },
+      },
+    });
+    app = createApp({ verificador, relogio: () => agora, repositorioColeta: repo });
+  }
+
+  it('antes do início: GET e POST respondem 410 neutro, com no-store, e nada é gravado', async () => {
+    comEmpresaInativa(ANTES_DO_INICIO);
+
+    const ler = await request(app).get(`/api/coleta/${TOKEN_NOVO}`);
+    const enviar = await request(app)
+      .post(`/api/coleta/${TOKEN_NOVO}/respostas`)
+      .send({ respostas: completas() });
+
+    for (const res of [ler, enviar]) {
+      expect(res.status).toBe(410);
+      expect(res.body).toEqual({ erro: 'coleta_encerrada' });
+      expect(res.headers['cache-control']).toBe('no-store');
+    }
+    expect(repo.respostas('empresa-a', 'projeto-a')).toHaveLength(0);
+  });
+
+  it('dentro do período: POST /respostas com a empresa inativa não grava nada (410)', async () => {
+    comEmpresaInativa(DENTRO);
+    const registrar = vi.spyOn(repo, 'registrarResposta');
+
+    const res = await request(app)
+      .post(`/api/coleta/${TOKEN_NOVO}/respostas`)
+      .send({ respostas: completas() });
+
+    expect(res.status).toBe(410);
+    expect(res.body).toEqual({ erro: 'coleta_encerrada' });
+    expect(registrar).not.toHaveBeenCalled();
+    expect(repo.respostas('empresa-a', 'projeto-a')).toHaveLength(0);
+  });
+});
