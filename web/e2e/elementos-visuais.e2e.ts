@@ -47,9 +47,12 @@ for (const largura of [320, 360, 768, 1440, 1920, 2560]) {
     for (const parte of [m.faixa, m.texto]) {
       expect(parte.topo).toBeGreaterThanOrEqual(m.svg.topo);
       expect(parte.base).toBeLessThanOrEqual(m.svg.base);
-      expect(parte.esquerda).toBeLessThanOrEqual(m.svg.esquerda);
       expect(parte.direita).toBeGreaterThanOrEqual(m.svg.direita);
     }
+    expect(m.faixa.esquerda).toBeLessThanOrEqual(m.svg.esquerda);
+    // A primeira palavra começa inteira, logo depois da borda da tela.
+    expect(m.texto.esquerda).toBeGreaterThanOrEqual(m.svg.esquerda + 4);
+    expect(m.texto.esquerda).toBeLessThanOrEqual(m.svg.esquerda + 24);
     expect(m.escala.x).toBeCloseTo(m.escala.y, 3);
     expect([m.escala.b, m.escala.c]).toEqual([0, 0]);
     expect(m.corpo).toBeGreaterThanOrEqual(18);

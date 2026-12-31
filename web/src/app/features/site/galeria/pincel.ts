@@ -101,10 +101,7 @@ function mancha(
   const gradiente = ctx.createRadialGradient(x, y, raioInterno, x, y, raioExterno);
   paradas.forEach(([posicao, opacidade]) => {
     // Só a opacidade importa em destination-out: o preto é máscara, não cor do site.
-    gradiente.addColorStop(
-      posicao,
-      `color-mix(in srgb, black ${String(opacidade * 100)}%, transparent)`,
-    );
+    gradiente.addColorStop(posicao, `rgb(0 0 0 / ${String(opacidade)})`);
   });
   ctx.fillStyle = gradiente;
   ctx.beginPath();

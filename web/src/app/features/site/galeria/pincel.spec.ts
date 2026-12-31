@@ -90,7 +90,7 @@ describe('carimbar (ponta do pincel)', () => {
     expect(ctx.rotate).toHaveBeenCalledWith(0.7);
     const [aoLongo = 0, atravessado = 0] = ctx.scale.mock.calls[0] as number[];
     expect(aoLongo).toBeGreaterThan(atravessado);
-    expect(paradas.filter(([p]) => p === 1).every(([, cor]) => cor.includes('black 0%'))).toBe(
+    expect(paradas.filter(([p]) => p === 1).every(([, cor]) => cor === 'rgb(0 0 0 / 0)')).toBe(
       true,
     );
     expect(ctx.fill).toHaveBeenCalled();

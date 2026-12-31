@@ -84,7 +84,9 @@ describe('tokens de design (@theme do Tailwind)', () => {
     const literal = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch)\(/gi;
 
     expect(foraDoTheme.match(literal) ?? []).toEqual([]);
-    expect(app.match(literal) ?? []).toEqual([]);
+    // Exceção: o preto do pincel da galeria é máscara de opacidade (destination-out), não cor.
+    const semMascara = app.replace('`rgb(0 0 0 / ${String(opacidade)})`', '');
+    expect(semMascara.match(literal) ?? []).toEqual([]);
   });
 
   it('não usa cores da paleta padrão do Tailwind nem cores arbitrárias nos templates', () => {
