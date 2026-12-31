@@ -234,7 +234,7 @@ describe('site institucional: placeholders e imagens', () => {
     expect(el.querySelectorAll('[data-placeholder]').length).toBeGreaterThanOrEqual(5);
   });
 
-  it('usa a espiral oficial e as figuras recortadas da referência (SVG oficial pendente), fáceis de trocar', async () => {
+  it('usa a espiral oficial e as quatro carinhas oficiais em SVG', async () => {
     const el = await render();
     const fontes = [...el.querySelectorAll('img')].map((img) => img.getAttribute('src') ?? '');
 
@@ -248,8 +248,13 @@ describe('site institucional: placeholders e imagens', () => {
       'Atendimento individual',
     );
     expect(el.querySelectorAll('app-espiral').length).toBeGreaterThan(0);
-    expect(fontes).toContain('/marca/figuras-referencia.png');
-    ['logo-voir.svg', 'figuras-referencia.png'].forEach((arquivo) => {
+    const carinhas = [1, 2, 3, 4].map((n) => `carinha-${String(n)}.svg`);
+    el.querySelectorAll('app-figuras').forEach((figuras) => {
+      const usadas = [...figuras.querySelectorAll('img')].map((img) => img.getAttribute('src'));
+      expect(usadas.sort()).toEqual(carinhas.map((c) => `/marca/${c}`));
+    });
+    ['logo-voir.svg', ...carinhas].forEach((arquivo) => {
+      expect(fontes).toContain(`/marca/${arquivo}`);
       expect(existsSync(resolve(__dirname, '../assets/marca', arquivo))).toBe(true);
     });
   });

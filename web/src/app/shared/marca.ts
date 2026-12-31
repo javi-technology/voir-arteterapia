@@ -11,7 +11,7 @@ import { Espiral } from './espiral';
       aria-label="Voir arteterapia, voltar ao site"
       class="inline-flex items-center gap-2.5 text-inherit no-underline"
     >
-      <app-espiral class="w-[30px]" />
+      <app-espiral class="w-[44px]" />
       <span
         ><span class="font-extrabold">Voir</span>{{ ' '
         }}<span class="font-light">arteterapia</span></span

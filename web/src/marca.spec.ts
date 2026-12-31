@@ -21,12 +21,6 @@ function fontes(): string {
   ].join('\n');
 }
 
-/** Largura e altura do cabeçalho IHDR de um PNG. */
-const dimensoesPng = (png: Buffer) => ({
-  largura: png.readUInt32BE(16),
-  altura: png.readUInt32BE(20),
-});
-
 const atributo = (svg: string, nome: string) =>
   new RegExp(`<svg\\b[^>]*\\s${nome}="([^"]*)"`).exec(svg)?.[1];
 
@@ -63,16 +57,52 @@ describe('ativos da marca (SVG oficiais)', () => {
     expect(fontes()).not.toContain('espiral-placeholder');
   });
 
-  it('serve as figuras recortadas do PNG de referência (463 x 446, RGBA) no lugar do placeholder', () => {
-    const png = ler('figuras-referencia.png');
+  it.each([
+    [
+      'carinha-1.svg',
+      '0 0 89.47 87.39',
+      '0be3f25b750b448e11d078065456110e17b9d2e3cf45cf315b33f8ec2fc690ff',
+    ],
+    [
+      'carinha-2.svg',
+      '0 0 88.55 84.53',
+      '33c1689fcf953619a136a3a8fdbedb1c3a7eafba69940fd01ec9ff13e3b1c471',
+    ],
+    [
+      'carinha-3.svg',
+      '0 0 87.55 85.11',
+      '8d985de2f0ff9998c5ffa52bd67d4ff9cda4c1ae0a8f14b850fd17add5a84a8d',
+    ],
+    [
+      'carinha-4.svg',
+      '0 0 87.52 89.26',
+      '8d9e7c73d3fe5f12b3b66296292dd609627028ace299d314fdc3c3f5efba130d',
+    ],
+  ])(
+    'serve %s como enviado pelo Vinicius na issue #30, sem alteração',
+    (arquivo, viewBox, hash) => {
+      const svg = ler(arquivo);
 
-    expect(png.subarray(1, 4).toString('latin1')).toBe('PNG');
-    // Saída de scripts/extrair-figuras.mjs (reproduzível byte a byte a partir da referência).
-    expect(sha256(png)).toBe('f22191f5e4dc2ff0bdb3e49bb637cfb6ff3ba4c897dd899671a6270a6b15478c');
-    expect(dimensoesPng(png)).toEqual({ largura: 463, altura: 446 });
-    expect(png[25]).toBe(6); // tipo de cor RGBA: o fundo branco virou transparente
-    expect(existsSync(join(pastaMarca, 'figuras-placeholder.svg'))).toBe(false);
-    expect(fontes()).not.toContain('figuras-placeholder');
+      expect(sha256(svg)).toBe(hash);
+      expect(atributo(svg.toString('utf8'), 'viewBox')).toBe(viewBox);
+    },
+  );
+
+  it('não serve mais o PNG recortado das figuras nem o placeholder', () => {
+    ['figuras-referencia.png', 'figuras-placeholder.svg'].forEach((arquivo) => {
+      expect(existsSync(join(pastaMarca, arquivo))).toBe(false);
+      expect(fontes()).not.toContain(arquivo);
+    });
+  });
+
+  it('não guarda SVG duplicado: cada arquivo de src/assets tem conteúdo próprio', () => {
+    const raiz = resolve(__dirname, 'assets');
+    const hashes = readdirSync(raiz, { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.svg'))
+      .map((f) => sha256(readFileSync(join(raiz, f))));
+
+    expect(hashes).toHaveLength(6);
+    expect(new Set(hashes).size).toBe(hashes.length);
   });
 
   it('não deforma nem recorta a marca por CSS (sem mask com arquivo da marca, preserveAspectRatio none ou escala não uniforme)', () => {
@@ -102,10 +132,6 @@ describe('ativos da marca (SVG oficiais)', () => {
     const codigo = fontes();
     const imgs = [...codigo.matchAll(/<img\b[^>]*src="\/marca\/([^"]+)"[^>]*>/g)];
     const proporcao = (arquivo: string) => {
-      if (arquivo.endsWith('.png')) {
-        const { largura, altura } = dimensoesPng(ler(arquivo));
-        return largura / altura;
-      }
       const [, , w = 0, h = 1] = (atributo(ler(arquivo).toString('utf8'), 'viewBox') ?? '')
         .split(/\s+/)
         .map(Number);
@@ -113,7 +139,10 @@ describe('ativos da marca (SVG oficiais)', () => {
     };
 
     expect(imgs.map((m) => m[1]).sort()).toEqual([
-      'figuras-referencia.png',
+      'carinha-1.svg',
+      'carinha-2.svg',
+      'carinha-3.svg',
+      'carinha-4.svg',
       'logo-voir-preto.svg',
       'logo-voir.svg',
     ]);
