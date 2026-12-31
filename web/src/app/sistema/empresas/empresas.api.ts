@@ -16,7 +16,8 @@ export interface Empresa {
 
 export type StatusProjeto = 'ativo' | 'encerrado';
 /** Situação derivada pela `api` (functions/src/dominio/situacao-projeto.ts). */
-export type SituacaoProjeto = 'agendado' | 'em-coleta' | 'encerrado';
+/** `pausado`: a empresa está encerrada e o projeto seria agendado ou em coleta. */
+export type SituacaoProjeto = 'agendado' | 'em-coleta' | 'encerrado' | 'pausado';
 export type MotivoEncerramento = 'equipe' | 'prazo';
 
 export interface Projeto {
@@ -31,6 +32,8 @@ export interface Projeto {
   status: StatusProjeto;
   criadoEm: string;
   situacao: SituacaoProjeto;
+  /** A empresa dona está ativa? Inativa: o projeto só pode ser lido (e encerrado). */
+  empresaAtiva: boolean;
   /** Só quando `situacao` é "encerrado": pela equipe (status) ou pelo fim do prazo. */
   motivoEncerramento: MotivoEncerramento | null;
 }

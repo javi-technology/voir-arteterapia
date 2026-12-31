@@ -299,6 +299,126 @@ describe('authInterceptor: respostas atrasadas de uma sessão anterior', () => {
   });
 });
 
+describe('authInterceptor: sessão atual falhando enquanto uma saída anterior está em voo', () => {
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('401 da sessão B enquanto a expiração de A ainda está em voo encerra B e redireciona', async () => {
+    const { http, controle, provedor, router } = montar();
+    const auth = TestBed.inject(AuthService);
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas();
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    void auth.expirarSessao(auth.geracaoSessao()); // A expirando (provedor.sair() pendente)
+    provedor.emitir(EMPRESA_A_PROVEDOR);
+
+    const resposta = firstValueFrom(http.get('/api/empresa/x'));
+    await esperar();
+    controle.expectOne('/api/empresa/x').flush({}, { status: 401, statusText: 'Unauthorized' });
+    await expect(resposta).rejects.toMatchObject({ status: 401 });
+    expect(provedor.saidas).toBe(2);
+    provedor.concluirSaida(1); // só a saída de B conclui; a de A continua pendente
+    await esperar();
+
+    expect(auth.usuario()).toBeNull();
+    expect(navegar).toHaveBeenCalledWith(['/sistema/entrar'], {
+      queryParams: { motivo: 'sessao-expirada' },
+    });
+    provedor.concluirSaida();
+  });
+
+  it('erro de token da sessão B enquanto a expiração de A ainda está em voo encerra B e redireciona', async () => {
+    const { http, controle, provedor, router } = montar();
+    const auth = TestBed.inject(AuthService);
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas();
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    void auth.expirarSessao(auth.geracaoSessao());
+    provedor.emitir(EMPRESA_A_PROVEDOR);
+    provedor.obterToken = () => Promise.reject(new Error('auth/user-token-expired'));
+
+    await expect(firstValueFrom(http.get('/api/empresa/x'))).rejects.toThrow();
+    provedor.concluirSaida(1);
+    await esperar();
+
+    controle.expectNone('/api/empresa/x');
+    expect(auth.usuario()).toBeNull();
+    expect(navegar).toHaveBeenCalledWith(['/sistema/entrar'], {
+      queryParams: { motivo: 'sessao-expirada' },
+    });
+    provedor.concluirSaida();
+  });
+
+  it('401 que chega enquanto a pessoa está saindo não redireciona para sessão expirada', async () => {
+    const { http, controle, provedor, router } = montar();
+    const auth = TestBed.inject(AuthService);
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas();
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const resposta = firstValueFrom(http.get('/api/admin/contas'));
+    await esperar();
+    const saindo = auth.sair();
+    controle.expectOne('/api/admin/contas').flush({}, { status: 401, statusText: 'Unauthorized' });
+    await expect(resposta).rejects.toMatchObject({ status: 401 });
+    await esperar();
+    provedor.concluirSaida();
+    await saindo;
+    await esperar();
+
+    expect(provedor.saidas).toBe(1);
+    expect(navegar).not.toHaveBeenCalled();
+  });
+
+  it('401 de uma requisição feita sem sessão não encerra a sessão B que entrou depois', async () => {
+    const { http, controle, provedor, router } = montar();
+    provedor.emitir(null);
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const resposta = firstValueFrom(http.get('/api/publica'));
+    await esperar();
+    provedor.emitir(EMPRESA_A_PROVEDOR);
+    controle.expectOne('/api/publica').flush({}, { status: 401, statusText: 'Unauthorized' });
+    await expect(resposta).rejects.toMatchObject({ status: 401 });
+    await esperar();
+
+    expect(provedor.saidas).toBe(0);
+    expect(TestBed.inject(AuthService).usuario()?.uid).toBe('uid-a');
+    expect(navegar).not.toHaveBeenCalled();
+  });
+});
+
+describe('authInterceptor: logout voluntário de B durante a expiração de A (Lupa)', () => {
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('401 de A, B entra e sai pelo Sair, e só depois a saída de A conclui: não redireciona para sessão expirada', async () => {
+    const { http, controle, provedor, router } = montar();
+    const auth = TestBed.inject(AuthService);
+    provedor.emitir(ADMIN_PROVEDOR);
+    provedor.segurarSaidas(1); // só a saída de A fica pendente
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const resposta = firstValueFrom(http.get('/api/admin/contas'));
+    await esperar();
+    controle.expectOne('/api/admin/contas').flush({}, { status: 401, statusText: 'Unauthorized' });
+    await expect(resposta).rejects.toMatchObject({ status: 401 });
+    provedor.usuarioAoEntrar = EMPRESA_A_PROVEDOR;
+    await auth.entrar('rh@empresa-a.test', 'x');
+    await esperar();
+    await auth.sair(); // a casca leva a ?motivo=saiu
+    provedor.concluirSaida();
+    await esperar();
+
+    expect(auth.estado()).toBe('anonimo');
+    expect(navegar).not.toHaveBeenCalledWith(['/sistema/entrar'], {
+      queryParams: { motivo: 'sessao-expirada' },
+    });
+  });
+});
+
 describe('authInterceptor: rotas públicas da coleta (B1)', () => {
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();

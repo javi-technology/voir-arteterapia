@@ -4,6 +4,8 @@ import { createApp } from '../app';
 import { type ContaEmpresa, ErroContas, type ServicoContas } from './contas';
 import { RepositorioEmpresasEmMemoria } from '../dominio/repositorio-memoria';
 import { criarVerificadorFalso, TOKENS_TESTE } from './verificador-falso';
+import { criarAuthContasFalso } from './auth-contas-falso';
+import { criarServicoContasFirebase } from './contas-firebase';
 
 const CONTA_A: ContaEmpresa = { uid: 'c-a', email: 'rh@a.test', empresaId: 'emp-a', ativa: true };
 
@@ -39,13 +41,13 @@ function empresasFalsas(): RepositorioEmpresasEmMemoria {
   return repo;
 }
 
-function montar(contas = contasFalsas()) {
+function montar(contas = contasFalsas(), repositorioEmpresas = empresasFalsas()) {
   const app = createApp({
     verificador: criarVerificadorFalso(),
     contas,
-    repositorioEmpresas: empresasFalsas(),
+    repositorioEmpresas,
   });
-  return { app, contas };
+  return { app, contas, repositorioEmpresas };
 }
 
 const bearer = (token: string) => `Bearer ${token}`;
@@ -142,10 +144,10 @@ describe('POST /api/admin/contas', () => {
       validadeLinkHoras: 1,
       linkUsoUnico: true,
     });
-    expect(contas.criarContaEmpresa).toHaveBeenCalledWith({
-      email: 'rh@a.test',
-      empresaId: 'emp-a',
-    });
+    expect(contas.criarContaEmpresa).toHaveBeenCalledWith(
+      { email: 'rh@a.test', empresaId: 'emp-a' },
+      { revalidarAntesDoLink: expect.any(Function) as unknown },
+    );
   });
 
   it('responde 404 quando a empresa não está cadastrada, sem criar conta (issue #3)', async () => {
@@ -174,6 +176,101 @@ describe('POST /api/admin/contas', () => {
     expect(contas.criarContaEmpresa).not.toHaveBeenCalled();
   });
 
+  // Corrida (QA da Lupa): a empresa é encerrada enquanto o Auth cria a conta. A rota revalida
+  // antes das claims e do link; o serviço desfaz a conta quando a revalidação recusa.
+  it('corrida: empresa encerrada durante a criação no Auth responde 409 empresa_inativa, sem link', async () => {
+    const repo = empresasFalsas();
+    const contas = contasFalsas();
+    let revalidou = false;
+    contas.criarContaEmpresa.mockImplementation(async (_nova, opcoes) => {
+      // Usuário e claims criados no Auth; o encerramento acontece agora, no meio da chamada.
+      await repo.alterarEmpresa('emp-a', { ativa: false });
+      await opcoes?.revalidarAntesDoLink?.();
+      revalidou = true;
+      return { conta: CONTA_A, linkDefinicaoSenha: 'https://link.test/?oobCode=x' };
+    });
+    const { app } = montar(contas, repo);
+
+    const res = await request(app)
+      .post('/api/admin/contas')
+      .set('Authorization', bearer(TOKENS_TESTE.admin))
+      .send({ email: 'rh@a.test', empresaId: 'emp-a' });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ erro: 'empresa_inativa' });
+    expect(revalidou).toBe(false);
+  });
+
+  // Falha fechada (QA da Lupa): com o serviço real sobre um Auth falso com estado. O 409 limpo
+  // só sai quando o deleteUser funciona; se ele falhar, 500 e a conta nunca fica ativa com claims.
+  describe('corrida com o serviço real de contas', () => {
+    function comAuthFalso() {
+      const repo = empresasFalsas();
+      const falso = criarAuthContasFalso();
+      falso.auth.createUser = ((original) => async (p: { email?: string; disabled?: boolean }) => {
+        const r = await original(p);
+        await repo.alterarEmpresa('emp-a', { ativa: false }); // encerrada logo após criar
+        return r;
+      })(falso.auth.createUser);
+      const contas = criarServicoContasFirebase(() => falso.auth as never);
+      const app = createApp({
+        verificador: criarVerificadorFalso(),
+        contas,
+        repositorioEmpresas: repo,
+      });
+      const enviar = () =>
+        request(app)
+          .post('/api/admin/contas')
+          .set('Authorization', bearer(TOKENS_TESTE.admin))
+          .send({ email: 'rh@a.test', empresaId: 'emp-a' });
+      return { falso, enviar };
+    }
+
+    it('deleteUser funcionando: 409 empresa_inativa limpo e a conta não existe', async () => {
+      const { falso, enviar } = comAuthFalso();
+
+      const res = await enviar();
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({ erro: 'empresa_inativa' });
+      expect(falso.usuarios.size).toBe(0);
+      expect(falso.exposta).toBe(false);
+    });
+
+    it('deleteUser falhando: 500 erro_interno e a conta nunca fica ativa com claims', async () => {
+      const { falso, enviar } = comAuthFalso();
+      falso.falhar('deleteUser');
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      const res = await enviar();
+
+      expect(res.status).toBe(500);
+      expect(res.body).toEqual({ erro: 'erro_interno' });
+      expect(falso.usuarios.get('novo')).toEqual({ disabled: true, claims: null });
+      expect(falso.exposta).toBe(false);
+      expect(JSON.stringify(log.mock.calls)).not.toContain('rh@a.test');
+      log.mockRestore();
+    });
+  });
+
+  it('encerramento depois da revalidação: a conta já existia antes dele (201)', async () => {
+    const repo = empresasFalsas();
+    const contas = contasFalsas();
+    contas.criarContaEmpresa.mockImplementation(async (_nova, opcoes) => {
+      await opcoes?.revalidarAntesDoLink?.();
+      await repo.alterarEmpresa('emp-a', { ativa: false });
+      return { conta: CONTA_A, linkDefinicaoSenha: 'https://link.test/?oobCode=x' };
+    });
+    const { app } = montar(contas, repo);
+
+    const res = await request(app)
+      .post('/api/admin/contas')
+      .set('Authorization', bearer(TOKENS_TESTE.admin))
+      .send({ email: 'rh@a.test', empresaId: 'emp-a' });
+
+    expect(res.status).toBe(201);
+  });
+
   it('nunca cria admin: ignora papel enviado no corpo', async () => {
     const { app, contas } = montar();
 
@@ -182,10 +279,10 @@ describe('POST /api/admin/contas', () => {
       .set('Authorization', bearer(TOKENS_TESTE.admin))
       .send({ email: 'rh@a.test', empresaId: 'emp-a', papel: 'admin' });
 
-    expect(contas.criarContaEmpresa).toHaveBeenCalledWith({
-      email: 'rh@a.test',
-      empresaId: 'emp-a',
-    });
+    expect(contas.criarContaEmpresa).toHaveBeenCalledWith(
+      { email: 'rh@a.test', empresaId: 'emp-a' },
+      { revalidarAntesDoLink: expect.any(Function) as unknown },
+    );
   });
 
   it.each([
@@ -362,5 +459,55 @@ describe('respostas autenticadas sem cache e validações extras', () => {
 
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ erro: 'dados_invalidos', campos: ['email'] });
+  });
+});
+
+// Falha fechada (QA da Lupa): com o serviço real sobre um Auth falso com estado. Se o link falhar
+// e o deleteUser também, a resposta é 500 e a conta nunca fica ativa com claims.
+describe('POST /api/admin/contas: falha fechada com o serviço real de contas', () => {
+  function comAuthFalso() {
+    const falso = criarAuthContasFalso();
+    const contas = criarServicoContasFirebase(() => falso.auth as never);
+    // Na #3 a conta só é criada para empresa cadastrada e ativa.
+    const app = createApp({
+      verificador: criarVerificadorFalso(),
+      contas,
+      repositorioEmpresas: empresasFalsas(),
+    });
+    const enviar = () =>
+      request(app)
+        .post('/api/admin/contas')
+        .set('Authorization', bearer(TOKENS_TESTE.admin))
+        .send({ email: 'rh@a.test', empresaId: 'emp-a' });
+    return { falso, enviar };
+  }
+
+  it('link e deleteUser falhando: 500 erro_interno, conta desativada e sem claims, log sem o e-mail', async () => {
+    const { falso, enviar } = comAuthFalso();
+    falso.falhar('generatePasswordResetLink');
+    falso.falhar('deleteUser');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const res = await enviar();
+
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ erro: 'erro_interno' });
+    expect(falso.usuarios.get('novo')).toEqual({ disabled: true, claims: null });
+    expect(falso.exposta).toBe(false);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('rh@a.test');
+    log.mockRestore();
+  });
+
+  it('link falhando com o deleteUser funcionando: a conta não existe e nada ficou exposto', async () => {
+    const { falso, enviar } = comAuthFalso();
+    falso.falhar('generatePasswordResetLink');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const res = await enviar();
+
+    expect(res.status).toBe(500);
+    expect(falso.usuarios.size).toBe(0);
+    expect(falso.exposta).toBe(false);
+    log.mockRestore();
   });
 });

@@ -28,7 +28,8 @@ export interface ContaCriada {
 export const VALIDADE_LINK_HORAS = 1;
 export const LINK_USO_UNICO = true;
 
-export type CodigoErroContas = 'email_em_uso' | 'email_invalido' | 'conta_nao_encontrada';
+export type CodigoErroContas =
+  'email_em_uso' | 'email_invalido' | 'conta_nao_encontrada' | 'empresa_inativa';
 
 export class ErroContas extends Error {
   constructor(readonly codigo: CodigoErroContas) {
@@ -41,8 +42,16 @@ export class ErroContas extends Error {
  * Gestão de contas de empresa pelo admin. Não existe operação para criar admin: o primeiro
  * admin é definido pelo script `definir-admin` (veja o README), nunca por endpoint.
  */
+export interface OpcoesCriarConta {
+  /**
+   * Roda depois de criar o usuário e as claims e antes de gerar o link. Se rejeitar, a conta é
+   * desfeita (deleteUser) e o erro dela é relançado. Usado para revalidar a empresa (issue #3).
+   */
+  revalidarAntesDoLink?: () => Promise<void>;
+}
+
 export interface ServicoContas {
-  criarContaEmpresa(nova: NovaContaEmpresa): Promise<ContaCriada>;
+  criarContaEmpresa(nova: NovaContaEmpresa, opcoes?: OpcoesCriarConta): Promise<ContaCriada>;
   listarContasEmpresa(filtro?: { empresaId?: string }): Promise<ContaEmpresa[]>;
   /** Ativa ou desativa; ao desativar, revoga as sessões abertas. Só para contas de empresa. */
   definirAtiva(uid: string, ativa: boolean): Promise<ContaEmpresa>;

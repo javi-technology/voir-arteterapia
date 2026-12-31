@@ -130,6 +130,30 @@ describe('AdminEmpresaDetalhe', () => {
     expect(porTexto(el, 'button', 'Reativar empresa')).toBeTruthy();
   });
 
+  it('encerrar ou reativar recarrega os projetos: a situação muda para "pausado" e volta', async () => {
+    const { harness, http, el } = await abrir(EMPRESA, [{ ...PROJETO, situacao: 'em-coleta' }]);
+
+    porTexto(el, 'button', 'Encerrar empresa').click();
+    await harness.fixture.whenStable();
+    porTexto(el, 'button', 'Confirmar encerramento').click();
+    http.expectOne({ method: 'PATCH', url: URL_EMPRESA }).flush({
+      empresa: { ...EMPRESA, ativa: false },
+    });
+    http.expectOne(URL_PROJETOS).flush({ projetos: [{ ...PROJETO, situacao: 'pausado' }] });
+    await harness.fixture.whenStable();
+
+    expect(nomeAcessivel(el.querySelector('li a'))).toBe(
+      'Clima 2027, coleta pausada: empresa encerrada',
+    );
+
+    porTexto(el, 'button', 'Reativar empresa').click();
+    http.expectOne({ method: 'PATCH', url: URL_EMPRESA }).flush({ empresa: EMPRESA });
+    http.expectOne(URL_PROJETOS).flush({ projetos: [{ ...PROJETO, situacao: 'em-coleta' }] });
+    await harness.fixture.whenStable();
+
+    expect(nomeAcessivel(el.querySelector('li a'))).toBe('Clima 2027, em coleta');
+  });
+
   it('empresa encerrada não oferece novo projeto e pode ser reativada', async () => {
     const { harness, http, el } = await abrir({ ...EMPRESA, ativa: false });
 

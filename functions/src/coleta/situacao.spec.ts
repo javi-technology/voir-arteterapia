@@ -59,4 +59,13 @@ describe('situacaoColeta', () => {
   it('empresa inativa não recebe respostas (PENDENTE de confirmação)', () => {
     expect(situacaoColeta(projeto(), false, em('2027-03-10T10:00:00'))).toBe('empresa_inativa');
   });
+
+  it('empresa inativa com projeto encerrado (pela equipe ou por prazo): encerrada, como na #3', () => {
+    const encerrado = projeto({ status: 'encerrado' });
+
+    expect(situacaoColeta(encerrado, false, em('2027-03-10T10:00:00'))).toBe('encerrada');
+    expect(situacaoColeta(projeto(), false, em('2027-04-02T10:00:00'))).toBe('encerrada');
+    expect(situacaoColeta(projeto(), false, em('2027-03-10T10:00:00'))).toBe('empresa_inativa');
+    expect(situacaoColeta(projeto(), false, em('2027-02-20T10:00:00'))).toBe('empresa_inativa');
+  });
 });

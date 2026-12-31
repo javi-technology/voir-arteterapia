@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import {
+  descricaoSituacao,
   motivoEncerramentoTexto,
   rotuloSituacao,
   cnpjFormatado,
@@ -25,6 +26,22 @@ describe('formatos da área de empresas', () => {
     expect(rotuloSituacao('agendado')).toBe('Agendado');
     expect(rotuloSituacao('em-coleta')).toBe('Em coleta');
     expect(rotuloSituacao('encerrado')).toBe('Encerrado');
+    expect(rotuloSituacao('pausado')).toBe('Pausado');
+  });
+
+  it('projeto pausado (empresa encerrada) explica a pausa no lugar do motivo', () => {
+    expect(
+      motivoEncerramentoTexto({
+        fimColeta: '2027-03-31',
+        motivoEncerramento: null,
+        situacao: 'pausado',
+      }),
+    ).toBe('Coleta pausada: empresa encerrada');
+  });
+
+  it('descricaoSituacao vai para o nome acessível do cartão, com a pausa explicada', () => {
+    expect(descricaoSituacao({ situacao: 'em-coleta' })).toBe('em coleta');
+    expect(descricaoSituacao({ situacao: 'pausado' })).toBe('coleta pausada: empresa encerrada');
   });
 
   it('motivoEncerramentoTexto explica por que o projeto está encerrado', () => {

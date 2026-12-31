@@ -27,6 +27,7 @@ export const PROJETO: Projeto = {
   criadoEm: '2027-01-16T12:00:00.000Z',
   situacao: 'agendado',
   motivoEncerramento: null,
+  empresaAtiva: true,
 };
 
 /** Abre `url`; `estado` simula o `state` da navegação (ex.: aviso de "Empresa criada."). */

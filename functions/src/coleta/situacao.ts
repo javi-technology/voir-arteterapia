@@ -37,14 +37,19 @@ export function situacaoColeta(
   agora: Date,
 ): SituacaoColeta {
   if (!projeto.coleta) return 'sem_link';
-  if (!empresaAtiva) return 'empresa_inativa';
-  // Datas e status manual decididos pela situação derivada do projeto (#3): só "em-coleta" com
-  // o link aberto aceita respostas.
-  const { situacao } = situacaoProjeto(projeto, agora);
-  if (situacao === 'encerrado') return 'encerrada';
-  if (!projeto.coleta.aberta) return 'fechada';
-  if (situacao === 'agendado') return 'nao_iniciada';
-  return 'aberta';
+  // Datas, status manual e empresa encerrada decididos pela situação derivada do projeto (#3):
+  // só "em-coleta" com o link aberto aceita respostas. O encerramento vence o "pausado".
+  const { situacao } = situacaoProjeto(projeto, agora, { empresaAtiva });
+  switch (situacao) {
+    case 'encerrado':
+      return 'encerrada';
+    case 'pausado':
+      return 'empresa_inativa';
+    case 'agendado':
+      return projeto.coleta.aberta ? 'nao_iniciada' : 'fechada';
+    case 'em-coleta':
+      return projeto.coleta.aberta ? 'aberta' : 'fechada';
+  }
 }
 
 /** Por que a coleta não pode ser aberta agora, ou null se pode (o mesmo nas duas fontes). */
@@ -54,10 +59,16 @@ export function motivoParaNaoAbrir(
   agora: Date,
 ): 'projeto_nao_encontrado' | 'empresa_inativa' | 'projeto_encerrado' | null {
   if (!projeto || !empresa) return 'projeto_nao_encontrado';
-  // PENDENTE: empresa inativa não pode abrir coleta (regra a confirmar com o Vinicius).
-  if (!empresa.ativa) return 'empresa_inativa';
-  if (situacaoProjeto(projeto, agora).situacao === 'encerrado') return 'projeto_encerrado';
-  return null;
+  switch (situacaoProjeto(projeto, agora, { empresaAtiva: empresa.ativa }).situacao) {
+    case 'encerrado':
+      return 'projeto_encerrado';
+    case 'pausado':
+      // PENDENTE: empresa inativa não pode abrir coleta (regra a confirmar com o Vinicius).
+      return 'empresa_inativa';
+    case 'agendado':
+    case 'em-coleta':
+      return null;
+  }
 }
 
 /** Se a coleta aceita uma resposta enviada por este token, agora. */
