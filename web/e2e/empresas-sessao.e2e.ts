@@ -234,7 +234,8 @@ for (const largura of [1440, 360]) {
       await semRolagemHorizontal(page);
       await print(page, '05c-admin-projeto-pausado');
       // Ateliê: "Reative a empresa" leva à página da empresa, onde fica o botão de reativar.
-      await page.getByRole('link', { name: 'Reative a empresa', exact: true }).click();
+      // O painel do link de coleta (#4) também orienta reativar: o primeiro é o do projeto.
+      await page.getByRole('link', { name: 'Reative a empresa', exact: true }).first().click();
       await expect(page.getByRole('button', { name: 'Reativar empresa' })).toBeVisible();
     });
 
