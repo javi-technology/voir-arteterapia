@@ -578,6 +578,7 @@ describe('PainelLinkColeta', () => {
     });
 
     it('Compartilhar também fica desativado quando Copiar está', async () => {
+      fixture.destroy();
       Object.defineProperty(navigator, 'share', { value: vi.fn(), configurable: true });
       try {
         fixture = TestBed.createComponent(PainelLinkColeta);

@@ -48,7 +48,9 @@
           />
           <button
             type="button"
-            class="btn btn-primario shrink-0 disabled:cursor-not-allowed disabled:opacity-60"
+            class="btn shrink-0"
+            [class.btn-primario]="!copiaBloqueada()"
+            [class.btn-desativado]="copiaBloqueada()"
             [disabled]="copiaBloqueada()"
             [attr.aria-describedby]="copiaBloqueada() ? idCampo + '-bloqueio' : null"
             (click)="copiar()"
@@ -58,8 +60,12 @@
           @if (podeCompartilhar) {
             <button
               type="button"
-              class="btn btn-secundario shrink-0 text-verde-texto disabled:cursor-not-allowed disabled:opacity-60"
+              class="btn shrink-0"
+              [class.btn-secundario]="!copiaBloqueada()"
+              [class.text-verde-texto]="!copiaBloqueada()"
+              [class.btn-desativado]="copiaBloqueada()"
               [disabled]="copiaBloqueada()"
+              [attr.aria-describedby]="copiaBloqueada() ? idCampo + '-bloqueio' : null"
               (click)="compartilhar()"
             >
               Compartilhar
@@ -68,7 +74,7 @@
         </div>
         @if (copiaBloqueada()) {
           <p [id]="idCampo + '-bloqueio'" class="mt-2 text-sm text-suave">
-            Copiar está desativado porque a coleta não está recebendo respostas agora.
+            {{ motivoCopiaBloqueada() }}
           </p>
         } @else if (modo() === 'empresa' && l.situacao === 'nao_iniciada') {
           <p class="mt-2 text-sm text-suave">

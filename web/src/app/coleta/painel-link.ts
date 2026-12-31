@@ -85,15 +85,27 @@ export class PainelLinkColeta {
     const caminho = this.link()?.caminho;
     return caminho ? `${this.origem}${caminho}` : '';
   });
-  /** A empresa não copia um link que não recebe respostas (fechado, encerrado ou inativo). */
-  protected readonly copiaBloqueada = computed(() => {
-    const link = this.link();
-    return (
-      this.modo() === 'empresa' &&
-      !!link &&
-      ['fechada', 'encerrada', 'empresa_inativa'].includes(link.situacao)
-    );
+  /**
+   * Ninguém (admin ou empresa) copia um link que não recebe respostas: devolve o motivo em
+   * texto, ou null se pode copiar. O contexto do projeto vale mesmo antes de a situação do link
+   * refletir a mudança (projeto encerrado ou empresa inativa).
+   */
+  protected readonly motivoCopiaBloqueada = computed(() => {
+    const situacao = this.link()?.situacao;
+    if (situacao === 'encerrada' || this.situacaoProjeto() === 'encerrado') {
+      return 'A coleta está encerrada; o link não recebe respostas.';
+    }
+    if (
+      situacao === 'empresa_inativa' ||
+      !this.empresaAtiva() ||
+      this.situacaoProjeto() === 'pausado'
+    ) {
+      return 'A empresa está inativa; o link não recebe respostas.';
+    }
+    if (situacao === 'fechada') return 'A coleta está fechada; o link não recebe respostas.';
+    return null;
   });
+  protected readonly copiaBloqueada = computed(() => this.motivoCopiaBloqueada() !== null);
   /** Empresa inativa ou projeto encerrado: a `api` recusaria gerar ou reabrir (409). */
   protected readonly motivoSemAcoes = computed<MotivoSemAcoes | null>(() => {
     const inativa = !this.empresaAtiva() || this.situacaoProjeto() === 'pausado';

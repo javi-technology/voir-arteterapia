@@ -121,7 +121,6 @@ for (const largura of [1440, 360]) {
       await print(page, 'coleta-admin-empresa-inativa-sem-link');
 
       // Com o link já gerado, Copiar fica desativado com o motivo, como na visão da empresa.
-      await page.goto('/sistema/admin/empresas/emp-a');
       estado.coletas = { 'p-1': { token: TOKEN, aberta: true } };
       await page.goto('/sistema/admin/empresas/emp-a/projetos/p-1');
       const copiar = painel.getByRole('button', { name: 'Copiar link' });
