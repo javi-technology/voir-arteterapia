@@ -1,8 +1,8 @@
 /**
- * PLACEHOLDER: destinos ainda não definidos pelo Vinicius/cliente.
- * Todos contêm `placeholder` para ficarem fáceis de achar e trocar.
+ * Destinos dos links do site institucional. Os que ainda não foram definidos pelo
+ * Vinicius/cliente contêm `placeholder`, para ficarem fáceis de achar e trocar.
  */
-export const LINKS_PROVISORIOS = {
+export const LINKS_SITE = {
   /**
    * Sistema no mesmo domínio do site. Sem sessão, `/sistema` leva a `/sistema/entrar`
    * (`inicioSistemaGuard`); com sessão, ao painel do papel.

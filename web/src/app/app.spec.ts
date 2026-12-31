@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TestBed } from '@angular/core/testing';
 import { SiteInstitucional } from './site/site-institucional';
-import { LINKS_PROVISORIOS } from './site/links';
+import { LINKS_SITE } from './site/links';
 import { TEXTO_HEROI } from './site/textos';
 import { CURVA_SUAVE } from './site/transicao';
 
@@ -128,7 +128,7 @@ describe('site institucional: navegação', () => {
   });
 
   it('marca como placeholder todo link ainda não definido (o do sistema já é definitivo)', () => {
-    Object.entries(LINKS_PROVISORIOS)
+    Object.entries(LINKS_SITE)
       .filter(([nome]) => nome !== 'sistema')
       .forEach(([, href]) => {
         expect(href).toMatch(/placeholder/i);
@@ -139,7 +139,7 @@ describe('site institucional: navegação', () => {
     const el = await render();
     const acessos = [...el.querySelectorAll('a')].filter((a) => texto(a) === 'Acessar o sistema');
 
-    expect(LINKS_PROVISORIOS.sistema).toBe('/sistema');
+    expect(LINKS_SITE.sistema).toBe('/sistema');
     expect(el.innerHTML).not.toMatch(/\.invalid/);
     expect(acessos).toHaveLength(2);
     acessos.forEach((a) => {
@@ -207,11 +207,9 @@ describe('site institucional: conteúdo das seções', () => {
     const rodape = el.querySelector('footer#contato') as HTMLElement;
 
     expect(rodape).not.toBeNull();
-    expect(links(rodape, 'Chamar no WhatsApp')[0]?.getAttribute('href')).toBe(
-      LINKS_PROVISORIOS.whatsapp,
-    );
+    expect(links(rodape, 'Chamar no WhatsApp')[0]?.getAttribute('href')).toBe(LINKS_SITE.whatsapp);
     expect(links(rodape, 'Política de privacidade')[0]?.getAttribute('href')).toBe(
-      LINKS_PROVISORIOS.privacidade,
+      LINKS_SITE.privacidade,
     );
     expect(rodape.querySelector('a[aria-label="Voir arteterapia, voltar ao topo"]')).not.toBeNull();
   });

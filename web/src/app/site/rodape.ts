@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { Espiral } from './espiral';
-import { LINKS_PROVISORIOS } from './links';
+import { LINKS_SITE } from './links';
 import { Logo } from './logo';
 import { PlaceholderTag } from './placeholder-tag';
 import { Transicao } from './transicao';
@@ -29,9 +29,7 @@ import { Transicao } from './transicao';
             <a class="text-creme-claro underline" [href]="links.privacidade"
               >Política de privacidade</a
             ><br />
-            <a class="text-creme-claro underline" [href]="links.sistema"
-              >Acessar o sistema</a
-            >
+            <a class="text-creme-claro underline" [href]="links.sistema">Acessar o sistema</a>
           </p>
           <p class="mt-4">
             <small class="text-[0.9rem] text-creme-claro/80">
@@ -46,5 +44,5 @@ import { Transicao } from './transicao';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Rodape {
-  protected readonly links = LINKS_PROVISORIOS;
+  protected readonly links = LINKS_SITE;
 }

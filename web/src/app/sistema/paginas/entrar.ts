@@ -12,7 +12,7 @@ import { obrigatorio, VALIDADORES_EMAIL } from '../validacao';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthService, ErroEntrar } from '../auth/auth.service';
-import { LINKS_PROVISORIOS } from '../../site/links';
+import { LINKS_SITE } from '../../site/links';
 import { focarPrimeiroInvalido } from '../foco-inicial';
 import { MarcaSistema } from '../layout/marca';
 
@@ -162,7 +162,7 @@ export class Entrar {
   });
   protected readonly enviando = signal(false);
   protected readonly senhaVisivel = signal(false);
-  protected readonly links = LINKS_PROVISORIOS;
+  protected readonly links = LINKS_SITE;
   private readonly raiz = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly erro = signal('');
   private readonly tentouEnviar = signal(false);

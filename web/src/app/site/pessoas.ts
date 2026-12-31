@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { Espiral } from './espiral';
-import { LINKS_PROVISORIOS } from './links';
+import { LINKS_SITE } from './links';
 import { PlaceholderTag } from './placeholder-tag';
 
 @Component({
@@ -72,5 +72,5 @@ import { PlaceholderTag } from './placeholder-tag';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Pessoas {
-  protected readonly links = LINKS_PROVISORIOS;
+  protected readonly links = LINKS_SITE;
 }

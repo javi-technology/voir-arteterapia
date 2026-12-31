@@ -8,7 +8,7 @@ import {
   ProvedorAuthFalso,
   provideProvedorAuthFalso,
 } from '../auth/provedor-auth-falso';
-import { LINKS_PROVISORIOS } from '../../site/links';
+import { LINKS_SITE } from '../../site/links';
 import { Entrar, retornoSeguro } from './entrar';
 
 async function abrir(url = '/sistema/entrar') {
@@ -244,7 +244,7 @@ describe('Entrar: foco, senha visível e ajuda', () => {
       'Primeiro acesso ou esqueceu a senha? Fale com a equipe Voir pelo WhatsApp.',
     );
     const link = [...el.querySelectorAll('a')].find((a) => texto(a) === 'pelo WhatsApp');
-    expect(link?.getAttribute('href')).toBe(LINKS_PROVISORIOS.whatsapp);
+    expect(link?.getAttribute('href')).toBe(LINKS_SITE.whatsapp);
     expect(link?.hasAttribute('data-placeholder')).toBe(true);
   });
 
