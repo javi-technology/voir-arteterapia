@@ -7,8 +7,8 @@ clientes, projetos e relatórios COPSOQ. Projeto Firebase: `voirarteterapia`.
 
 - **Frontend** (`web/`): Angular 22 (componentes standalone) com Tailwind CSS 4. Hoje serve o
   site institucional (página única em pt-BR); os tokens de design (cores da marca, fonte Avenir,
-  raios e quebras) ficam só no `@theme` de `web/src/styles.css`. A Avenir ainda não tem licença web;
-  até lá, o fallback é a Nunito Sans (OFL), hospedada em `web/public/fontes/nunito-sans/` com o
+  raios e quebras) ficam só no `@theme` de `web/src/styles/styles.css`. A Avenir ainda não tem licença web;
+  até lá, o fallback é a Nunito Sans (OFL), hospedada em `web/src/assets/fontes/nunito-sans/` com o
   `OFL.txt`, sem CDN externa.
 - **Backend** (`functions/`): Cloud Functions 2nd Gen em TypeScript (Node 22), com uma **única
   função HTTP, `api`** (app Express). Toda rota HTTP nova entra nessa função; só processos
@@ -22,10 +22,13 @@ clientes, projetos e relatórios COPSOQ. Projeto Firebase: `voirarteterapia`.
 ```text
 .
 ├── web/                    # Angular + Tailwind (workspace npm)
-│   ├── src/styles.css      # tokens de design (@theme) e utilities do site
-│   ├── src/app/site/       # site institucional: uma pasta por seção (cabecalho/, heroi/, galeria/...); compartilhados/ tem espiral, figuras, links (placeholders), logo, transicao
-│   ├── src/app/sistema/    # sistema em /sistema: login, guards, áreas do admin e da empresa
-│   └── public/marca/       # SVGs da marca (por ora, arquivos *-placeholder.svg)
+│   ├── src/app/            # raiz: app, app.config, app.routes
+│   ├── src/app/core/       # infraestrutura única: auth (guards, interceptor, provedores) e config do Firebase
+│   ├── src/app/shared/     # reutilizável entre áreas: espiral, figuras, links, logo, marca, transicao, validação
+│   ├── src/app/features/   # uma pasta por área: site/ (institucional, por seção), coleta/, sistema/ (admin, empresas, relatorio, paginas, layout)
+│   ├── src/environments/   # environment.ts (desenvolvimento, emulador) e environment.prod.ts (produção, via angular.json)
+│   ├── src/styles/         # styles.css: tokens de design (@theme) e utilities do site
+│   └── src/assets/         # marca (SVGs), fontes e presentes servidos como /marca, /fontes, ...
 ├── functions/              # Cloud Functions (workspace npm)
 │   └── src/
 │       ├── app.ts          # app Express com todas as rotas HTTP

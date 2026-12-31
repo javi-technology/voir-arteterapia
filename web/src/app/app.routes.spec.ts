@@ -6,14 +6,14 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { App } from './app';
 import { appConfig } from './app.config';
-import { Responder } from './coleta/responder';
+import { Responder } from './features/coleta/responder';
 import { APP_ROUTES } from './app.routes';
-import { SiteInstitucional } from './site/site-institucional';
+import { SiteInstitucional } from './features/site/site-institucional';
 import {
   ADMIN_PROVEDOR,
   ProvedorAuthFalso,
   provideProvedorAuthFalso,
-} from './sistema/auth/provedor-auth-falso';
+} from './core/auth/provedor-auth-falso';
 
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);

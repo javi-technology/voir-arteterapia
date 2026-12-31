@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { caminhoAtivo } from './ativos';
 
 const web = (relativo: string) =>
-  readFileSync(fileURLToPath(new URL(`../../../web/public/${relativo}`, import.meta.url)));
+  readFileSync(fileURLToPath(new URL(`../../../web/src/assets/${relativo}`, import.meta.url)));
 
 describe('ativos do PDF', () => {
   it.each(['marca/logo-voir.svg', 'fontes/nunito-sans/OFL.txt'])(

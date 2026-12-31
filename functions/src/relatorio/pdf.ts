@@ -3,7 +3,7 @@ import PDFDocument from 'pdfkit';
 import { caminhoAtivo } from './ativos';
 import type { Faixa, RelatorioDoProjeto, RelatorioLiberado, ResultadoDimensao } from './tipos';
 
-/** Cores da marca (mesmos tokens de web/src/styles.css). */
+/** Cores da marca (mesmos tokens de web/src/styles/styles.css). */
 const COR = {
   verdeProfundo: '#2f4a40',
   verde: '#547a6e',

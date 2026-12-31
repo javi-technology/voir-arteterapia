@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
  * Issue #12: os ativos da marca servidos pelo site são os SVG oficiais, sem alteração.
  * Origem e regras de uso: web/MARCA.md.
  */
-const pastaMarca = resolve(__dirname, '../public/marca');
+const pastaMarca = resolve(__dirname, 'assets/marca');
 const ler = (arquivo: string) => readFileSync(join(pastaMarca, arquivo));
 const sha256 = (dados: Buffer) => createHash('sha256').update(dados).digest('hex');
 
@@ -17,7 +17,7 @@ function fontes(): string {
     ...readdirSync(raiz, { recursive: true, encoding: 'utf8' })
       .filter((f) => /\.(ts|html|css)$/.test(f) && !f.endsWith('.spec.ts'))
       .map((f) => readFileSync(join(raiz, f), 'utf8')),
-    readFileSync(resolve(__dirname, 'styles.css'), 'utf8'),
+    readFileSync(resolve(__dirname, 'styles/styles.css'), 'utf8'),
   ].join('\n');
 }
 
