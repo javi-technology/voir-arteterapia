@@ -128,6 +128,10 @@ for (const largura of [1440, 360]) {
       await expect(copiar).toHaveAccessibleDescription(
         'A empresa está inativa; o link não recebe respostas.',
       );
+      // Ateliê: o aviso de quem tiver o link pode responder sumiria contra o motivo.
+      await expect(
+        painel.getByText('Quem tiver o link pode responder; envie só aos participantes.'),
+      ).toHaveCount(0);
       await print(page, 'coleta-admin-empresa-inativa');
     });
 
@@ -153,6 +157,10 @@ for (const largura of [1440, 360]) {
       await expect(copiar).toHaveAccessibleDescription(
         'A coleta está encerrada; o link não recebe respostas.',
       );
+      // Ateliê: o aviso de quem tiver o link pode responder sumiria contra o motivo.
+      await expect(
+        painel.getByText('Quem tiver o link pode responder; envie só aos participantes.'),
+      ).toHaveCount(0);
       await print(page, 'coleta-admin-projeto-encerrado');
     });
 

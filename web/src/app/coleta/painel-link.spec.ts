@@ -591,4 +591,36 @@ describe('PainelLinkColeta', () => {
       }
     });
   });
+
+  describe('Ateliê: aviso "Quem tiver o link pode responder" só quando o link recebe respostas', () => {
+    const AVISO = 'Quem tiver o link pode responder; envie só aos participantes.';
+
+    for (const modo of ['admin', 'empresa'] as const) {
+      it.each(['fechada', 'encerrada', 'empresa_inativa'] as const)(
+        `${modo}: coleta %s esconde o aviso (contradiria o motivo do Copiar desativado)`,
+        async (situacao) => {
+          await montar(modo, { ...ABERTA, aberta: situacao !== 'fechada', situacao });
+
+          expect(texto()).not.toContain(AVISO);
+        },
+      );
+
+      it.each(['aberta', 'nao_iniciada'] as const)(
+        `${modo}: coleta %s mostra o aviso`,
+        async (situacao) => {
+          await montar(modo, { ...ABERTA, situacao });
+
+          expect(texto()).toContain(AVISO);
+        },
+      );
+    }
+
+    it('admin: projeto encerrado à mão esconde o aviso mesmo com a situação do link defasada', async () => {
+      fixture.componentRef.setInput('situacaoProjeto', 'encerrado');
+      fixture.componentRef.setInput('motivoEncerramento', 'equipe');
+      await montar('admin', { ...ABERTA, aberta: false, situacao: 'fechada' });
+
+      expect(texto()).not.toContain(AVISO);
+    });
+  });
 });
