@@ -107,6 +107,10 @@ expirado, revogado ou de conta desativada; `403` sem permissão (papel errado ou
 - Link: token aleatório de 256 bits (base64url) em `coletas/{token}` → `{ empresaId, projetoId }`;
   o projeto guarda `coleta: { token, aberta }`. Datas `inicioColeta`/`fimColeta` (YYYY-MM-DD) valem
   em America/Sao_Paulo, do início às 00:00 até o fim às 23:59:59.
+- Empresa inativa fica só leitura (decidido pelo Vinicius): com o projeto agendado ou em coleta
+  (situação "pausado" da #3), a coleta não recebe respostas e o admin não gera nem reabre o link
+  (`409 empresa_inativa`). Projeto encerrado vence (`409 projeto_encerrado`). No público, ambos
+  respondem o mesmo `410 coleta_encerrada`, neutro.
 - **Anonimato**: cada resposta é um documento `empresas/{e}/projetos/{p}/respostas/{auto}` com
   exatamente `{ respostas, dia, versaoQuestionario }`. Sem IP, user-agent, nome, e-mail, login ou
   horário exato; a página pública só tem rádios e usa `Referrer-Policy: no-referrer`.

@@ -610,6 +610,45 @@ describe('rotas da coleta: cabeçalhos, IDs e limite do corpo (Prumo r1)', () =>
     });
   });
 
+  describe('S1 (r2): encerrar usa só o que a transação leu', () => {
+    it('não lê projeto nem empresa fora da transação e usa empresaAtiva dela', async () => {
+      await request(app).post(`${ADMIN_A}/abrir`).set(bearer('tk-admin'));
+      const obterProjeto = vi.spyOn(repo, 'obterProjeto');
+      const obterEmpresa = vi.spyOn(repo, 'obterEmpresa');
+      vi.spyOn(repo, 'encerrarColeta').mockResolvedValue({
+        ok: true,
+        coleta: { token: TOKEN_NOVO, aberta: false },
+        projeto: {
+          nome: 'Clima 2027',
+          inicioColeta: '2027-03-01',
+          fimColeta: '2027-03-31',
+          status: 'ativo',
+          coleta: { token: TOKEN_NOVO, aberta: false },
+        },
+        empresaAtiva: false,
+      });
+
+      const res = await request(app).post(`${ADMIN_A}/encerrar`).set(bearer('tk-admin'));
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ aberta: false, situacao: 'empresa_inativa' });
+      expect(obterProjeto).not.toHaveBeenCalled();
+      expect(obterEmpresa).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['projeto_nao_encontrado', 404],
+      ['sem_link', 409],
+    ] as const)('encerrar recusado na transação (%s): %i', async (codigo, status) => {
+      vi.spyOn(repo, 'encerrarColeta').mockResolvedValue({ ok: false, erro: codigo });
+
+      const res = await request(app).post(`${ADMIN_A}/encerrar`).set(bearer('tk-admin'));
+
+      expect(res.status).toBe(status);
+      expect(res.body).toEqual({ erro: codigo });
+    });
+  });
+
   describe('I3: limite de 16 kB também com o corpo já lido pelo Functions Framework', () => {
     /**
      * Simula o Cloud Functions v2: o stream já foi consumido e o corpo vem parseado, com
@@ -656,5 +695,60 @@ describe('rotas da coleta: cabeçalhos, IDs e limite do corpo (Prumo r1)', () =>
       expect(res.status).toBe(201);
       expect(repo.respostas('empresa-a', 'projeto-a')).toHaveLength(1);
     });
+  });
+});
+
+describe('rotas públicas com a empresa inativa (Prumo r2, I2)', () => {
+  const ANTES_DO_INICIO = new Date('2027-02-20T15:00:00Z');
+  let repo: RepositorioColetaMemoria;
+  let app: Express;
+
+  function comEmpresaInativa(agora: Date): void {
+    repo = criarRepositorioColetaMemoria({
+      empresas: { ...SEMENTE.empresas, 'empresa-a': { nomeFantasia: 'Empresa A', ativa: false } },
+      projetos: {
+        ...SEMENTE.projetos,
+        'empresa-a': {
+          'projeto-a': {
+            nome: 'Clima 2027',
+            inicioColeta: '2027-03-01',
+            fimColeta: '2027-03-31',
+            status: 'ativo',
+            coleta: { token: TOKEN_NOVO, aberta: true },
+          },
+        },
+      },
+    });
+    app = createApp({ verificador, relogio: () => agora, repositorioColeta: repo });
+  }
+
+  it('antes do início: GET e POST respondem 410 neutro, com no-store, e nada é gravado', async () => {
+    comEmpresaInativa(ANTES_DO_INICIO);
+
+    const ler = await request(app).get(`/api/coleta/${TOKEN_NOVO}`);
+    const enviar = await request(app)
+      .post(`/api/coleta/${TOKEN_NOVO}/respostas`)
+      .send({ respostas: completas() });
+
+    for (const res of [ler, enviar]) {
+      expect(res.status).toBe(410);
+      expect(res.body).toEqual({ erro: 'coleta_encerrada' });
+      expect(res.headers['cache-control']).toBe('no-store');
+    }
+    expect(repo.respostas('empresa-a', 'projeto-a')).toHaveLength(0);
+  });
+
+  it('dentro do período: POST /respostas com a empresa inativa não grava nada (410)', async () => {
+    comEmpresaInativa(DENTRO);
+    const registrar = vi.spyOn(repo, 'registrarResposta');
+
+    const res = await request(app)
+      .post(`/api/coleta/${TOKEN_NOVO}/respostas`)
+      .send({ respostas: completas() });
+
+    expect(res.status).toBe(410);
+    expect(res.body).toEqual({ erro: 'coleta_encerrada' });
+    expect(registrar).not.toHaveBeenCalled();
+    expect(repo.respostas('empresa-a', 'projeto-a')).toHaveLength(0);
   });
 });

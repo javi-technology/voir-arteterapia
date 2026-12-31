@@ -160,6 +160,15 @@ export async function instalarApiFalsa(
       if (!projeto) return json(404, { erro: 'projeto_nao_encontrado' });
       const coletas = (estado.coletas ??= {});
       const acao = coletaAdm?.[3];
+      // Mesma regra de functions/src/coleta/situacao.ts: encerrado vence o pausado (empresa
+      // inativa, só leitura), e nenhum dos dois deixa gerar ou reabrir o link.
+      const empresaAtiva = estado.empresas.find((e) => e.id === projeto.empresaId)?.ativa ?? true;
+      const doProjeto = situacao(projeto, empresaAtiva).situacao;
+      if (acao === 'abrir' && doProjeto === 'encerrado') {
+        return json(409, { erro: 'projeto_encerrado' });
+      }
+      if (acao === 'abrir' && doProjeto === 'pausado')
+        return json(409, { erro: 'empresa_inativa' });
       if (acao === 'abrir') {
         coletas[projeto.id] = { token: coletas[projeto.id]?.token ?? 'T'.repeat(43), aberta: true };
       } else if (acao === 'encerrar') {
@@ -168,19 +177,23 @@ export async function instalarApiFalsa(
         atual.aberta = false;
       }
       const c = coletas[projeto.id];
-      const situacao = c?.situacao
-        ? c.situacao
-        : !c
+      const situacaoColeta =
+        c?.situacao ??
+        (!c
           ? 'sem_link'
-          : projeto.status === 'encerrado'
+          : doProjeto === 'encerrado'
             ? 'encerrada'
-            : c.aberta
-              ? 'aberta'
-              : 'fechada';
+            : doProjeto === 'pausado'
+              ? 'empresa_inativa'
+              : !c.aberta
+                ? 'fechada'
+                : doProjeto === 'agendado'
+                  ? 'nao_iniciada'
+                  : 'aberta');
       return json(200, {
         token: c?.token ?? null,
         aberta: c?.aberta ?? false,
-        situacao,
+        situacao: situacaoColeta,
         caminho: c ? `/responder/${c.token}` : null,
       });
     }

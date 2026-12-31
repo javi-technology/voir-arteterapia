@@ -150,19 +150,16 @@ export function criarRotasColeta(deps: Deps): Router {
   });
 
   admin.post('/encerrar', async (req, res) => {
-    const empresaId = parametro(req, 'empresaId');
-    const projetoId = parametro(req, 'projetoId');
-    const alvo = await carregar(empresaId, projetoId);
-    if (!alvo) {
-      erro(res, 404, 'projeto_nao_encontrado');
+    // Projeto e empresa lidos na própria transação do fechamento (sem leitura defasada).
+    const resultado = await repo.encerrarColeta(
+      parametro(req, 'empresaId'),
+      parametro(req, 'projetoId'),
+    );
+    if (!resultado.ok) {
+      erro(res, resultado.erro === 'projeto_nao_encontrado' ? 404 : 409, resultado.erro);
       return;
     }
-    const coleta = await repo.encerrarColeta(empresaId, projetoId);
-    if (!coleta) {
-      erro(res, 409, 'sem_link');
-      return;
-    }
-    res.json(visao({ ...alvo.projeto, coleta }, alvo.empresa.ativa, deps.relogio()));
+    res.json(visao(resultado.projeto, resultado.empresaAtiva, deps.relogio()));
   });
 
   rotas.use('/admin/empresas/:empresaId/projetos/:projetoId/coleta', admin);

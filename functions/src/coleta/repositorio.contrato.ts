@@ -91,14 +91,48 @@ export function contratoRepositorioColeta(fixture: Fixture): void {
   it('encerrar marca aberta=false sem apagar o token', async () => {
     await repo.abrirColeta('empresa-a', 'projeto-a', TOKEN_1, DENTRO);
 
-    const coleta = await repo.encerrarColeta('empresa-a', 'projeto-a');
+    const resultado = await repo.encerrarColeta('empresa-a', 'projeto-a');
+    const coleta = { token: TOKEN_1, aberta: false };
 
-    expect(coleta).toEqual({ token: TOKEN_1, aberta: false });
+    // Projeto e empresa lidos na mesma transação da escrita (S1 da rodada 2).
+    expect(resultado).toEqual({
+      ok: true,
+      coleta,
+      projeto: { ...PROJETO, coleta },
+      empresaAtiva: true,
+    });
     expect((await repo.obterProjeto('empresa-a', 'projeto-a'))?.coleta).toEqual(coleta);
   });
 
-  it('encerrar projeto sem link devolve null e não cria nada', async () => {
-    expect(await repo.encerrarColeta('empresa-a', 'projeto-a')).toBeNull();
+  it('encerrar devolve a empresa como estava na transação (inativa)', async () => {
+    const coleta = { token: TOKEN_1, aberta: true };
+    repo = await fixture.criar({
+      empresas: { ...SEMENTE.empresas, 'empresa-a': { nomeFantasia: 'Empresa A', ativa: false } },
+      projetos: { ...SEMENTE.projetos, 'empresa-a': { 'projeto-a': { ...PROJETO, coleta } } },
+    });
+
+    expect(await repo.encerrarColeta('empresa-a', 'projeto-a')).toMatchObject({
+      ok: true,
+      empresaAtiva: false,
+    });
+  });
+
+  it('encerrar projeto ou empresa inexistente: projeto_nao_encontrado', async () => {
+    expect(await repo.encerrarColeta('empresa-a', 'projeto-x')).toEqual({
+      ok: false,
+      erro: 'projeto_nao_encontrado',
+    });
+    expect(await repo.encerrarColeta('empresa-x', 'projeto-a')).toEqual({
+      ok: false,
+      erro: 'projeto_nao_encontrado',
+    });
+  });
+
+  it('encerrar projeto sem link devolve sem_link e não cria nada', async () => {
+    expect(await repo.encerrarColeta('empresa-a', 'projeto-a')).toEqual({
+      ok: false,
+      erro: 'sem_link',
+    });
     expect((await repo.obterProjeto('empresa-a', 'projeto-a'))?.coleta).toBeUndefined();
   });
 
@@ -145,7 +179,7 @@ export function contratoRepositorioColeta(fixture: Fixture): void {
       expect(await repo.resolverToken(TOKEN_1)).toBeNull();
     });
 
-    it('empresa inativa: empresa_inativa, sem gerar link (PENDENTE)', async () => {
+    it('empresa inativa: empresa_inativa, sem gerar link (só leitura, decidido pelo Vinicius)', async () => {
       repo = await fixture.criar({
         ...SEMENTE,
         empresas: { ...SEMENTE.empresas, 'empresa-a': { nomeFantasia: 'Empresa A', ativa: false } },
@@ -264,7 +298,10 @@ export function contratoRepositorioColeta(fixture: Fixture): void {
         ok: false,
         erro: 'projeto_nao_encontrado',
       });
-      expect(await repo.encerrarColeta('empresa-a', id)).toBeNull();
+      expect(await repo.encerrarColeta('empresa-a', id)).toEqual({
+        ok: false,
+        erro: 'projeto_nao_encontrado',
+      });
       expect(await repo.registrarResposta({ ...ALVO_A, projetoId: id }, RESPOSTA, DENTRO)).toBe(
         false,
       );

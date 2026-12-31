@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { PainelLinkColeta } from './painel-link';
 import type { LinkColeta } from './tipos';
 
@@ -28,7 +29,7 @@ describe('PainelLinkColeta', () => {
     });
     TestBed.configureTestingModule({
       imports: [PainelLinkColeta],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(PainelLinkColeta);
@@ -208,7 +209,7 @@ describe('PainelLinkColeta', () => {
       const copiar = botao(/copiar link/i);
       expect(copiar?.hasAttribute('disabled')).toBe(true);
       const motivo = el.querySelector('#' + (copiar?.getAttribute('aria-describedby') ?? '_'));
-      expect(texto(motivo)).toMatch(/não está recebendo respostas/i);
+      expect(texto(motivo)).toMatch(/o link não recebe respostas/i);
     },
   );
 
@@ -234,6 +235,8 @@ describe('PainelLinkColeta', () => {
     ['projeto_encerrado', /período do projeto já terminou/i],
     ['empresa_inativa', /empresa está inativa/i],
   ])('admin: erro %s ao abrir vira mensagem clara', async (erro, mensagem) => {
+    // O projeto terminou por prazo depois de a tela abrir (o painel ainda o via em coleta).
+    fixture.componentRef.setInput('motivoEncerramento', 'prazo');
     await montar('admin', SEM_LINK);
 
     botao(/gerar link/i)?.click();
@@ -396,6 +399,228 @@ describe('PainelLinkColeta', () => {
 
       expect(texto(el.querySelector('[role="alert"]'))).toMatch(/não foi possível concluir/i);
       expect(document.activeElement).toBe(botao(/^encerrar coleta$/i));
+    });
+  });
+
+  describe('I1 (Prumo r2): ações de gestão só quando a coleta pode ser aberta', () => {
+    async function montarAdmin(
+      link: LinkColeta,
+      contexto: {
+        empresaAtiva?: boolean;
+        situacaoProjeto?: 'agendado' | 'em-coleta' | 'encerrado' | 'pausado';
+        motivoEncerramento?: 'equipe' | 'prazo' | null;
+      },
+    ): Promise<void> {
+      for (const [nome, valor] of Object.entries(contexto)) {
+        fixture.componentRef.setInput(nome, valor);
+      }
+      await montar('admin', link);
+    }
+    const FECHADA: LinkColeta = { ...ABERTA, aberta: false, situacao: 'fechada' };
+    const motivo = () => el.querySelector(`[data-motivo-acoes]`);
+
+    it('empresa inativa: sem Gerar link, com o motivo e o link Reative a empresa', async () => {
+      await montarAdmin(SEM_LINK, { empresaAtiva: false, situacaoProjeto: 'pausado' });
+
+      expect(botao(/gerar link/i)).toBeUndefined();
+      expect(texto(motivo())).toBe('Reative a empresa para gerar ou reabrir o link de coleta.');
+      const link = motivo()?.querySelector('a');
+      expect(texto(link)).toBe('Reative a empresa');
+      expect(link?.getAttribute('href')).toBe('/sistema/admin/empresas/e1');
+    });
+
+    it('empresa inativa: link fechado não oferece Reabrir coleta', async () => {
+      await montarAdmin(FECHADA, { empresaAtiva: false, situacaoProjeto: 'pausado' });
+
+      expect(botao(/reabrir coleta/i)).toBeUndefined();
+      expect(texto(motivo())).toMatch(/reative a empresa/i);
+    });
+
+    it('projeto encerrado à mão: sem Gerar nem Reabrir, pede para reabrir o projeto', async () => {
+      for (const link of [SEM_LINK, FECHADA]) {
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+          imports: [PainelLinkColeta],
+          providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+        });
+        http = TestBed.inject(HttpTestingController);
+        fixture = TestBed.createComponent(PainelLinkColeta);
+        el = fixture.nativeElement as HTMLElement;
+
+        await montarAdmin(link, { situacaoProjeto: 'encerrado', motivoEncerramento: 'equipe' });
+
+        expect(botao(/gerar link|reabrir coleta/i)).toBeUndefined();
+        expect(texto(motivo())).toBe(
+          'Projeto encerrado: reabra o projeto para gerar ou reabrir o link.',
+        );
+        expect(motivo()?.querySelector('a')).toBeNull();
+      }
+    });
+
+    it('projeto encerrado por prazo: pede para editar o período', async () => {
+      await montarAdmin(FECHADA, { situacaoProjeto: 'encerrado', motivoEncerramento: 'prazo' });
+
+      expect(botao(/reabrir coleta/i)).toBeUndefined();
+      expect(texto(motivo())).toBe(
+        'O período de coleta terminou: edite o período do projeto para gerar ou reabrir o link.',
+      );
+    });
+
+    it('projeto encerrado com a empresa inativa: reative a empresa e reabra o projeto', async () => {
+      await montarAdmin(SEM_LINK, {
+        empresaAtiva: false,
+        situacaoProjeto: 'encerrado',
+        motivoEncerramento: 'equipe',
+      });
+
+      expect(texto(motivo())).toBe(
+        'Reative a empresa e reabra o projeto para gerar ou reabrir o link.',
+      );
+    });
+
+    it('agendado ou em coleta com a empresa ativa: as ações continuam, sem motivo', async () => {
+      await montarAdmin(SEM_LINK, { empresaAtiva: true, situacaoProjeto: 'agendado' });
+
+      expect(botao(/gerar link/i)).toBeDefined();
+      expect(motivo()).toBeNull();
+    });
+
+    it('erro projeto_encerrado com encerramento à mão diz que o projeto está encerrado', async () => {
+      await montarAdmin(SEM_LINK, { situacaoProjeto: 'em-coleta' });
+
+      botao(/gerar link/i)?.click();
+      await estabilizar();
+      http
+        .expectOne(`${BASE_ADMIN}/abrir`)
+        .flush({ erro: 'projeto_encerrado' }, { status: 409, statusText: 'Conflict' });
+      await estabilizar();
+
+      const alerta = texto(el.querySelector('[role="alert"]'));
+      expect(alerta).toBe('Não dá para abrir a coleta: o projeto está encerrado.');
+      expect(alerta).not.toMatch(/período/i);
+    });
+
+    it('encerrar a coleta de projeto encerrado leva o foco ao motivo (não há Reabrir)', async () => {
+      await montarAdmin(
+        { ...ABERTA, situacao: 'encerrada' },
+        { situacaoProjeto: 'encerrado', motivoEncerramento: 'equipe' },
+      );
+      botao(/^encerrar coleta$/i)?.click();
+      await estabilizar();
+      botao(/^confirmar: encerrar coleta$/i)?.click();
+      await estabilizar();
+
+      http
+        .expectOne(`${BASE_ADMIN}/encerrar`)
+        .flush({ ...ABERTA, aberta: false, situacao: 'encerrada' });
+      await estabilizar();
+
+      expect(botao(/reabrir coleta/i)).toBeUndefined();
+      expect(document.activeElement).toBe(motivo());
+      expect(motivo()?.getAttribute('tabindex')).toBe('-1');
+    });
+  });
+
+  describe('Ateliê: Copiar desativado sempre que o link não recebe respostas, para admin e empresa', () => {
+    const MOTIVO = {
+      fechada: 'A coleta está fechada; o link não recebe respostas.',
+      encerrada: 'A coleta está encerrada; o link não recebe respostas.',
+      empresa_inativa: 'A empresa está inativa; o link não recebe respostas.',
+    } as const;
+
+    function conferirBloqueado(esperado: string): void {
+      const copiar = botao(/copiar link/i);
+      expect(copiar?.disabled).toBe(true);
+      expect(copiar?.classList).toContain('btn-desativado');
+      expect(copiar?.classList).not.toContain('btn-primario');
+      const motivo = el.querySelector('#' + (copiar?.getAttribute('aria-describedby') ?? '_'));
+      expect(texto(motivo)).toBe(esperado);
+    }
+
+    for (const modo of ['admin', 'empresa'] as const) {
+      it.each(['fechada', 'encerrada', 'empresa_inativa'] as const)(
+        `${modo}: coleta %s deixa Copiar desativado, tracejado e com o motivo`,
+        async (situacao) => {
+          await montar(modo, { ...ABERTA, aberta: situacao !== 'fechada', situacao });
+
+          conferirBloqueado(MOTIVO[situacao]);
+        },
+      );
+
+      it.each(['aberta', 'nao_iniciada'] as const)(
+        `${modo}: coleta %s mantém Copiar ativo, sem motivo`,
+        async (situacao) => {
+          await montar(modo, { ...ABERTA, situacao });
+
+          const copiar = botao(/copiar link/i);
+          expect(copiar?.disabled).toBe(false);
+          expect(copiar?.classList).toContain('btn-primario');
+          expect(copiar?.classList).not.toContain('btn-desativado');
+          expect(copiar?.hasAttribute('aria-describedby')).toBe(false);
+        },
+      );
+    }
+
+    it('admin: projeto encerrado à mão bloqueia Copiar mesmo se a situação do link ainda não mudou', async () => {
+      fixture.componentRef.setInput('situacaoProjeto', 'encerrado');
+      fixture.componentRef.setInput('motivoEncerramento', 'equipe');
+      await montar('admin', { ...ABERTA, aberta: false, situacao: 'fechada' });
+
+      conferirBloqueado(MOTIVO.encerrada);
+    });
+
+    it('admin: empresa inativa (pausado) bloqueia Copiar com o motivo da empresa', async () => {
+      fixture.componentRef.setInput('empresaAtiva', false);
+      fixture.componentRef.setInput('situacaoProjeto', 'pausado');
+      await montar('admin', { ...ABERTA, aberta: false, situacao: 'fechada' });
+
+      conferirBloqueado(MOTIVO.empresa_inativa);
+    });
+
+    it('Compartilhar também fica desativado quando Copiar está', async () => {
+      fixture.destroy();
+      Object.defineProperty(navigator, 'share', { value: vi.fn(), configurable: true });
+      try {
+        fixture = TestBed.createComponent(PainelLinkColeta);
+        el = fixture.nativeElement as HTMLElement;
+        await montar('admin', { ...ABERTA, situacao: 'encerrada' });
+
+        expect(botao(/compartilhar/i)?.disabled).toBe(true);
+      } finally {
+        Reflect.deleteProperty(navigator, 'share');
+      }
+    });
+  });
+
+  describe('Ateliê: aviso "Quem tiver o link pode responder" só quando o link recebe respostas', () => {
+    const AVISO = 'Quem tiver o link pode responder; envie só aos participantes.';
+
+    for (const modo of ['admin', 'empresa'] as const) {
+      it.each(['fechada', 'encerrada', 'empresa_inativa'] as const)(
+        `${modo}: coleta %s esconde o aviso (contradiria o motivo do Copiar desativado)`,
+        async (situacao) => {
+          await montar(modo, { ...ABERTA, aberta: situacao !== 'fechada', situacao });
+
+          expect(texto()).not.toContain(AVISO);
+        },
+      );
+
+      it.each(['aberta', 'nao_iniciada'] as const)(
+        `${modo}: coleta %s mostra o aviso`,
+        async (situacao) => {
+          await montar(modo, { ...ABERTA, situacao });
+
+          expect(texto()).toContain(AVISO);
+        },
+      );
+    }
+
+    it('admin: projeto encerrado à mão esconde o aviso mesmo com a situação do link defasada', async () => {
+      fixture.componentRef.setInput('situacaoProjeto', 'encerrado');
+      fixture.componentRef.setInput('motivoEncerramento', 'equipe');
+      await montar('admin', { ...ABERTA, aberta: false, situacao: 'fechada' });
+
+      expect(texto()).not.toContain(AVISO);
     });
   });
 });

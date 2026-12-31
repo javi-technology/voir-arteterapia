@@ -14,9 +14,12 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 import type { Observable, Subscription } from 'rxjs';
 import { ColetaApi, erroDaColeta } from './coleta.api';
+import type { MotivoEncerramento, SituacaoProjeto } from '../sistema/empresas/empresas.api';
 import type { LinkColeta, SituacaoColeta } from './tipos';
 
 const SITUACAO: Record<SituacaoColeta, string> = {
@@ -29,10 +32,17 @@ const SITUACAO: Record<SituacaoColeta, string> = {
 };
 
 const ERRO_ACAO: Record<string, string> = {
-  projeto_encerrado: 'Não dá para abrir a coleta: o período do projeto já terminou.',
+  projeto_encerrado: 'Não dá para abrir a coleta: o projeto está encerrado.',
   empresa_inativa: 'Não dá para abrir a coleta: a empresa está inativa.',
   sem_link: 'Este projeto ainda não tem link de coleta.',
 };
+
+/** Por que o admin não pode gerar nem reabrir o link agora (texto alinhado com a #3). */
+interface MotivoSemAcoes {
+  /** Começa com o link "Reative a empresa" (para a página da empresa). */
+  reativar: boolean;
+  texto: string;
+}
 
 let proximoId = 0;
 
@@ -42,6 +52,7 @@ let proximoId = 0;
  */
 @Component({
   selector: 'app-painel-link-coleta',
+  imports: [NgTemplateOutlet, RouterLink],
   templateUrl: './painel-link.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -49,6 +60,10 @@ export class PainelLinkColeta {
   readonly modo = input.required<'admin' | 'empresa'>();
   readonly projetoId = input.required<string>();
   readonly empresaId = input('');
+  /** Contexto do projeto (#3): sem ele, o painel supõe empresa ativa e projeto aberto. */
+  readonly empresaAtiva = input(true);
+  readonly situacaoProjeto = input<SituacaoProjeto | null>(null);
+  readonly motivoEncerramento = input<MotivoEncerramento | null>(null);
 
   private readonly api = inject(ColetaApi);
   private readonly injector = inject(Injector);
@@ -70,15 +85,44 @@ export class PainelLinkColeta {
     const caminho = this.link()?.caminho;
     return caminho ? `${this.origem}${caminho}` : '';
   });
-  /** A empresa não copia um link que não recebe respostas (fechado, encerrado ou inativo). */
-  protected readonly copiaBloqueada = computed(() => {
-    const link = this.link();
-    return (
-      this.modo() === 'empresa' &&
-      !!link &&
-      ['fechada', 'encerrada', 'empresa_inativa'].includes(link.situacao)
-    );
+  /**
+   * Ninguém (admin ou empresa) copia um link que não recebe respostas: devolve o motivo em
+   * texto, ou null se pode copiar. O contexto do projeto vale mesmo antes de a situação do link
+   * refletir a mudança (projeto encerrado ou empresa inativa).
+   */
+  protected readonly motivoCopiaBloqueada = computed(() => {
+    const situacao = this.link()?.situacao;
+    if (situacao === 'encerrada' || this.situacaoProjeto() === 'encerrado') {
+      return 'A coleta está encerrada; o link não recebe respostas.';
+    }
+    if (
+      situacao === 'empresa_inativa' ||
+      !this.empresaAtiva() ||
+      this.situacaoProjeto() === 'pausado'
+    ) {
+      return 'A empresa está inativa; o link não recebe respostas.';
+    }
+    if (situacao === 'fechada') return 'A coleta está fechada; o link não recebe respostas.';
+    return null;
   });
+  protected readonly copiaBloqueada = computed(() => this.motivoCopiaBloqueada() !== null);
+  /** Empresa inativa ou projeto encerrado: a `api` recusaria gerar ou reabrir (409). */
+  protected readonly motivoSemAcoes = computed<MotivoSemAcoes | null>(() => {
+    const inativa = !this.empresaAtiva() || this.situacaoProjeto() === 'pausado';
+    if (this.situacaoProjeto() === 'encerrado') {
+      const passo =
+        this.motivoEncerramento() === 'prazo'
+          ? 'edite o período do projeto para gerar ou reabrir o link.'
+          : 'reabra o projeto para gerar ou reabrir o link.';
+      if (inativa) return { reativar: true, texto: ` e ${passo}` };
+      return this.motivoEncerramento() === 'prazo'
+        ? { reativar: false, texto: `O período de coleta terminou: ${passo}` }
+        : { reativar: false, texto: `Projeto encerrado: ${passo}` };
+    }
+    if (inativa) return { reativar: true, texto: ' para gerar ou reabrir o link de coleta.' };
+    return null;
+  });
+  protected readonly linkEmpresa = computed(() => `/sistema/admin/empresas/${this.empresaId()}`);
   protected readonly podeCompartilhar = typeof navigator.share === 'function';
   protected readonly situacao = computed(() => {
     const link = this.link();
@@ -181,10 +225,17 @@ export class PainelLinkColeta {
         const { codigo } = erroDaColeta(falha);
         this.ocupado.set(false);
         this.confirmando.set(false);
-        this.erro.set(ERRO_ACAO[codigo] ?? 'Não foi possível concluir. Tente de novo.');
+        this.erro.set(this.mensagemDeErro(codigo));
         if (foco) this.focar(foco.falha);
       },
     });
+  }
+
+  private mensagemDeErro(codigo: string): string {
+    if (codigo === 'projeto_encerrado' && this.motivoEncerramento() === 'prazo') {
+      return 'Não dá para abrir a coleta: o período do projeto já terminou.';
+    }
+    return ERRO_ACAO[codigo] ?? 'Não foi possível concluir. Tente de novo.';
   }
 
   private cancelarAcao(): void {
@@ -203,11 +254,17 @@ export class PainelLinkColeta {
     this.focar('encerrar');
   }
 
-  /** Foca um botão do painel (`<idCampo>-<sufixo>`) depois de a tela atualizar. */
+  /**
+   * Foca um elemento do painel (`<idCampo>-<sufixo>`) depois de a tela atualizar. Se ele não
+   * existir (ex.: Reabrir escondido com o projeto encerrado), vai para o motivo ou o título.
+   */
   private focar(sufixo: string): void {
     afterNextRender(
       () => {
-        this.documento.getElementById(`${this.idCampo}-${sufixo}`)?.focus();
+        const alvo = [sufixo, 'motivo', 'titulo']
+          .map((s) => this.documento.getElementById(`${this.idCampo}-${s}`))
+          .find((e) => e !== null);
+        alvo?.focus();
       },
       { injector: this.injector },
     );

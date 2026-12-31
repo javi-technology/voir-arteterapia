@@ -104,6 +104,66 @@ for (const largura of [1440, 360]) {
       expect(sobra).toBeLessThanOrEqual(0);
     });
 
+    test('admin: empresa inativa não oferece Gerar link e explica o motivo', async ({ page }) => {
+      const estado = await instalarApiFalsa(page);
+      estado.empresas = estado.empresas.map((e) => (e.id === 'emp-a' ? { ...e, ativa: false } : e));
+      await entrar(page, ADMIN, '/sistema/admin/empresas/emp-a/projetos/p-1');
+      const painel = page.getByRole('region', { name: 'Link de coleta' });
+
+      await expect(painel).toContainText(
+        'Reative a empresa para gerar ou reabrir o link de coleta.',
+      );
+      await expect(painel.getByRole('link', { name: 'Reative a empresa' })).toHaveAttribute(
+        'href',
+        '/sistema/admin/empresas/emp-a',
+      );
+      await expect(painel.getByRole('button', { name: /Gerar|Reabrir/ })).toHaveCount(0);
+      await print(page, 'coleta-admin-empresa-inativa-sem-link');
+
+      // Com o link já gerado, Copiar fica desativado com o motivo, como na visão da empresa.
+      estado.coletas = { 'p-1': { token: TOKEN, aberta: true } };
+      await page.goto('/sistema/admin/empresas/emp-a/projetos/p-1');
+      const copiar = painel.getByRole('button', { name: 'Copiar link' });
+      await expect(copiar).toBeDisabled();
+      await expect(copiar).toHaveAccessibleDescription(
+        'A empresa está inativa; o link não recebe respostas.',
+      );
+      // Ateliê: o aviso de quem tiver o link pode responder sumiria contra o motivo.
+      await expect(
+        painel.getByText('Quem tiver o link pode responder; envie só aos participantes.'),
+      ).toHaveCount(0);
+      await print(page, 'coleta-admin-empresa-inativa');
+    });
+
+    test('admin: projeto encerrado à mão pede para reabrir o projeto, sem Reabrir coleta', async ({
+      page,
+    }) => {
+      const estado = await instalarApiFalsa(page);
+      estado.projetos = estado.projetos.map((p) =>
+        p.id === 'p-1' ? { ...p, status: 'encerrado' as const } : p,
+      );
+      estado.coletas = { 'p-1': { token: TOKEN, aberta: false } };
+      await entrar(page, ADMIN, '/sistema/admin/empresas/emp-a/projetos/p-1');
+      const painel = page.getByRole('region', { name: 'Link de coleta' });
+
+      await expect(painel).toContainText('Coleta encerrada');
+      await expect(painel).toContainText(
+        'Projeto encerrado: reabra o projeto para gerar ou reabrir o link.',
+      );
+      await expect(painel.getByRole('button', { name: /Gerar|Reabrir/ })).toHaveCount(0);
+      // Ateliê: o admin não copia um link que não recebe respostas (como a empresa).
+      const copiar = painel.getByRole('button', { name: 'Copiar link' });
+      await expect(copiar).toBeDisabled();
+      await expect(copiar).toHaveAccessibleDescription(
+        'A coleta está encerrada; o link não recebe respostas.',
+      );
+      // Ateliê: o aviso de quem tiver o link pode responder sumiria contra o motivo.
+      await expect(
+        painel.getByText('Quem tiver o link pode responder; envie só aos participantes.'),
+      ).toHaveCount(0);
+      await print(page, 'coleta-admin-projeto-encerrado');
+    });
+
     test('empresa vê e copia o link, sem ações de gestão', async ({ page, context }) => {
       await context.grantPermissions(['clipboard-read', 'clipboard-write']);
       const estado = await instalarApiFalsa(page);
@@ -125,7 +185,7 @@ for (const largura of [1440, 360]) {
       [
         'encerrada',
         { token: TOKEN, aberta: false, situacao: 'fechada' },
-        'Copiar está desativado porque a coleta não está recebendo respostas agora.',
+        'A coleta está fechada; o link não recebe respostas.',
       ],
       [
         'fora-do-prazo',

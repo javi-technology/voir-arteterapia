@@ -367,6 +367,34 @@ describe('ProjetoDetalhe: link de coleta (issue #4)', () => {
   });
 });
 
+describe('ProjetoDetalhe: contexto do projeto no painel do link (Prumo r2, I1)', () => {
+  it('empresa inativa: o painel não oferece Gerar link e explica o motivo', async () => {
+    const { harness, http, el } = await abrirAdmin({
+      ...PROJETO,
+      situacao: 'pausado',
+      empresaAtiva: false,
+    });
+    http
+      .expectOne(`${URL_ADMIN}/coleta`)
+      .flush({ token: null, aberta: false, situacao: 'sem_link', caminho: null });
+    await harness.fixture.whenStable();
+
+    expect(botoes(el)).not.toContain('Gerar link de coleta');
+    expect(texto(el.querySelector('[data-motivo-acoes]'))).toMatch(/reative a empresa/i);
+  });
+
+  it('projeto encerrado à mão: o painel pede para reabrir o projeto', async () => {
+    const { harness, http, el } = await abrirAdmin(ENCERRADO_EQUIPE);
+    http
+      .expectOne(`${URL_ADMIN}/coleta`)
+      .flush({ token: null, aberta: false, situacao: 'sem_link', caminho: null });
+    await harness.fixture.whenStable();
+
+    expect(botoes(el)).not.toContain('Gerar link de coleta');
+    expect(texto(el.querySelector('[data-motivo-acoes]'))).toMatch(/reabra o projeto/i);
+  });
+});
+
 describe('ProjetoDetalhe: efeito de encerrar o projeto (issue #4, item 3)', () => {
   it('explica junto do botão e na confirmação que encerrar o projeto encerra também a coleta', async () => {
     const { harness, el } = await abrirAdmin();
