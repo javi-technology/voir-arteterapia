@@ -32,7 +32,11 @@ interface Job {
 
 describe('projeto Firebase (firebase.json e .firebaserc)', () => {
   const config = lerJson('firebase.json') as {
-    hosting: { site?: string; rewrites: unknown[]; headers?: { headers: { key: string }[] }[] };
+    hosting: {
+      site?: string;
+      rewrites: unknown[];
+      headers?: { source: string; headers: { key: string; value: string }[] }[];
+    };
     firestore: { rules: string; indexes: string };
     storage: { rules: string };
     functions: { source: string }[];
@@ -73,9 +77,26 @@ describe('projeto Firebase (firebase.json e .firebaserc)', () => {
     );
   });
 
+  it('o link de coleta (/responder/<token>) não vaza o token pelo Referer', () => {
+    const regras = config.hosting.headers ?? [];
+    const responder = regras.findIndex((h) => h.source === '/responder/**');
+    const geral = regras.findIndex((h) => h.source === '**');
+    // A regra mais específica vem depois da geral para prevalecer no mesmo cabeçalho.
+    expect(responder).toBeGreaterThan(geral);
+    expect(regras[responder]?.headers).toEqual([{ key: 'Referrer-Policy', value: 'no-referrer' }]);
+  });
+
   it('as consultas existentes não exigem índice composto', () => {
     // Único filtro: respostas por versaoQuestionario (igualdade em um campo, índice automático).
     expect(lerJson('firestore.indexes.json')).toEqual({ indexes: [], fieldOverrides: [] });
+  });
+
+  it('os emuladores servem o web em modo development (demo e emulador do Auth)', () => {
+    // O build de produção lê /__/firebase/init.json, que no emulador não aponta para o Auth local.
+    const pacote = lerJson('package.json') as { scripts: Record<string, string> };
+    expect(pacote.scripts['emulators']).toBe(
+      'npm run build -w functions && npm run build -w web -- --configuration development && firebase emulators:start --project demo-voirarteterapia',
+    );
   });
 
   it('todo comando de emulador nos scripts usa o projeto demo, nunca o real', () => {
@@ -117,13 +138,12 @@ describe('workflow de deploy (.github/workflows/deploy.yml)', () => {
     jobs: Record<string, Job>;
   }
   let workflow: Workflow;
-  let jobs: [string, Job][];
   let texto: string;
+  const deploy = (): Job => workflow.jobs['deploy'] ?? { steps: [] };
 
   beforeAll(() => {
     texto = ler('.github/workflows/deploy.yml');
     workflow = parse(texto) as Workflow;
-    jobs = Object.entries(workflow.jobs);
   });
 
   it('só dispara depois do CI concluído na main (nunca em PR, push direto ou manual)', () => {
@@ -132,75 +152,65 @@ describe('workflow de deploy (.github/workflows/deploy.yml)', () => {
     });
   });
 
-  it('cada job exige CI verde de push na main deste repositório e o deploy habilitado', () => {
-    for (const [, job] of jobs) {
-      const condicao = job.if ?? '';
-      expect(condicao).toContain("github.event.workflow_run.conclusion == 'success'");
-      expect(condicao).toContain("github.event.workflow_run.event == 'push'");
-      expect(condicao).toContain("github.event.workflow_run.head_branch == 'main'");
-      expect(condicao).toContain(
-        "github.event.workflow_run.head_repository.full_name == 'javi-technology/voir-arteterapia'",
-      );
-      expect(condicao).toContain("vars.DEPLOY_HABILITADO == 'true'");
-    }
+  it('tem um único job de deploy (uma só aprovação do ambiente)', () => {
+    expect(Object.keys(workflow.jobs)).toEqual(['deploy']);
   });
 
-  it('cada job roda no ambiente protegido producao', () => {
-    for (const [, job] of jobs) {
-      expect(job.environment).toBe('producao');
-    }
+  it('o job exige CI verde de push na main deste repositório e o deploy habilitado', () => {
+    const condicao = deploy().if ?? '';
+    expect(condicao).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(condicao).toContain("github.event.workflow_run.event == 'push'");
+    expect(condicao).toContain("github.event.workflow_run.head_branch == 'main'");
+    expect(condicao).toContain(
+      "github.event.workflow_run.head_repository.full_name == 'javi-technology/voir-arteterapia'",
+    );
+    expect(condicao).toContain("vars.DEPLOY_HABILITADO == 'true'");
+  });
+
+  it('roda no ambiente protegido producao', () => {
+    expect(deploy().environment).toBe('producao');
   });
 
   it('não acumula deploys concorrentes nem cancela um deploy em andamento', () => {
     expect(workflow.concurrency).toEqual({ group: 'deploy-producao', 'cancel-in-progress': false });
   });
 
-  it('permissões mínimas: leitura do código e token OIDC só nos jobs', () => {
+  it('permissões mínimas: leitura do código e token OIDC só no job', () => {
     expect(workflow.permissions).toEqual({});
-    for (const [, job] of jobs) {
-      expect(job.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
-    }
-  });
-
-  it('publica na ordem regras e índices, functions e hosting', () => {
-    expect(Object.keys(workflow.jobs)).toEqual(['regras', 'functions', 'hosting']);
-    expect(workflow.jobs['functions']?.needs).toBe('regras');
-    expect(workflow.jobs['hosting']?.needs).toBe('functions');
+    expect(deploy().permissions).toEqual({ contents: 'read', 'id-token': 'write' });
   });
 
   it('faz checkout exatamente do commit que passou no CI, sem guardar credenciais', () => {
-    for (const [, job] of jobs) {
-      const checkout = job.steps.find((p) => p.uses?.startsWith('actions/checkout@'));
-      expect(checkout?.with).toEqual({
-        ref: '${{ github.event.workflow_run.head_sha }}',
-        'persist-credentials': false,
-      });
-    }
+    const checkout = deploy().steps.find((p) => p.uses?.startsWith('actions/checkout@'));
+    expect(checkout?.with).toEqual({
+      ref: '${{ github.event.workflow_run.head_sha }}',
+      'persist-credentials': false,
+    });
   });
 
   it('autentica por Workload Identity Federation com valores só referenciados', () => {
-    for (const [, job] of jobs) {
-      const auth = job.steps.find((p) => p.uses?.startsWith('google-github-actions/auth@'));
-      expect(auth?.with).toEqual({
-        workload_identity_provider: '${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}',
-        service_account: '${{ vars.GCP_SERVICE_ACCOUNT }}',
-      });
-    }
+    const auth = deploy().steps.find((p) => p.uses?.startsWith('google-github-actions/auth@'));
+    expect(auth?.with).toEqual({
+      workload_identity_provider: '${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}',
+      service_account: '${{ vars.GCP_SERVICE_ACCOUNT }}',
+    });
     expect(texto).not.toMatch(
       /credentials_json|GOOGLE_APPLICATION_CREDENTIALS_JSON|FIREBASE_TOKEN/,
     );
   });
 
-  it('cada job publica só a própria parte, sempre no projeto real explícito', () => {
-    const deploys = jobs.map(([nome, job]) => [
-      nome,
-      job.steps.map((p) => p.run ?? '').filter((r) => r.includes('firebase deploy')),
-    ]);
+  it('instala e compila antes de autenticar, e só então publica regras, functions e hosting', () => {
     const base = `npx firebase deploy --project ${PROJETO} --non-interactive --only`;
-    expect(deploys).toEqual([
-      ['regras', [`${base} firestore:rules,firestore:indexes,storage`]],
-      ['functions', [`${base} functions`]],
-      ['hosting', [`${base} hosting`]],
+    const essencia = deploy().steps.map((p) => p.uses?.replace(/@.*$/, '') ?? p.run?.trim());
+    expect(essencia).toEqual([
+      'actions/checkout',
+      'actions/setup-node',
+      'npm ci',
+      'npm run build',
+      'google-github-actions/auth',
+      `${base} firestore:rules,firestore:indexes,storage`,
+      `${base} functions`,
+      `${base} hosting`,
     ]);
     expect(texto).not.toMatch(/--force/);
   });

@@ -224,7 +224,7 @@ npm run test:rules     # só os testes de regras (sobe Firestore e Storage no em
 npm run test:implantacao # configuração de implantação (firebase.json, workflows, ambiente)
 npm run test:integracao # repositórios e contas contra os emuladores (Firestore e Auth)
 npm run build          # build de produção do Angular (web/dist) e das functions (functions/lib)
-npm run emulators      # build + emuladores locais (Hosting, Functions, Firestore, Storage)
+npm run emulators      # build (web em development) + emuladores locais (Hosting, Functions, Firestore, Storage)
 npm start -w web       # servidor de desenvolvimento do Angular em http://localhost:4200
 ```
 
@@ -251,10 +251,10 @@ nem publica nada.
 ## Deploy
 
 O workflow `.github/workflows/deploy.yml` publica no projeto `voirarteterapia` (site
-`voir-arteterapia`, domínio `https://voir-arteterapia.web.app`), na ordem: regras e índices do
-Firestore e regras do Storage, a função `api` e o Hosting. Ele só dispara quando o CI termina com
-sucesso num push na `main` deste repositório (nunca em pull request, em outra branch ou à mão),
-e cada job ainda exige:
+`voir-arteterapia`, domínio `https://voir-arteterapia.web.app`) num único job: `npm ci`,
+`npm run build`, autenticação e, na ordem, regras e índices do Firestore e regras do Storage, a
+função `api` e o Hosting. Ele só dispara quando o CI termina com sucesso num push na `main` deste
+repositório (nunca em pull request, em outra branch ou à mão), e o job ainda exige:
 
 - a variável do repositório `DEPLOY_HABILITADO` igual a `true` (desligado por padrão);
 - aprovação no ambiente protegido `producao` do GitHub.
@@ -262,7 +262,7 @@ e cada job ainda exige:
 A autenticação é por Workload Identity Federation: o workflow pede um token OIDC e troca por
 credenciais temporárias da service account de deploy. Nenhuma chave fica no GitHub ou no
 repositório; o provedor e a conta vêm das variáveis `GCP_WORKLOAD_IDENTITY_PROVIDER` e
-`GCP_SERVICE_ACCOUNT`. Os testes em `tests/implantacao/` (`npm run test:implantacao`) travam
+`GCP_SERVICE_ACCOUNT` do ambiente `producao`. A autenticação só acontece depois do build. Os testes em `tests/implantacao/` (`npm run test:implantacao`) travam
 essas garantias.
 
 Regras e índices: o cliente não acessa o Firestore nem o Storage diretamente (tudo passa pela

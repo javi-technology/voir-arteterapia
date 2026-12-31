@@ -24,6 +24,15 @@
             "value": "camera=(), microphone=(), geolocation=(), payment=()"
           }
         ]
+      },
+      {
+        "source": "/responder/**",
+        "headers": [
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          }
+        ]
       }
     ],
     "rewrites": [
