@@ -2,9 +2,9 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TestBed } from '@angular/core/testing';
 import { SiteInstitucional } from './site/site-institucional';
-import { LINKS_SITE } from './site/links';
-import { TEXTO_HEROI } from './site/textos';
-import { CURVA_SUAVE } from './site/transicao';
+import { LINKS_SITE } from './site/compartilhados/links';
+import { TEXTO_HEROI } from './site/heroi/textos';
+import { CURVA_SUAVE } from './site/compartilhados/transicao';
 
 // jsdom não tem canvas: a capa da galeria simplesmente não é desenhada nos testes.
 beforeEach(() => {

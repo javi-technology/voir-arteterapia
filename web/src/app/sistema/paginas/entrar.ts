@@ -12,7 +12,7 @@ import { obrigatorio, VALIDADORES_EMAIL } from '../validacao';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthService, ErroEntrar } from '../auth/auth.service';
-import { LINKS_SITE } from '../../site/links';
+import { LINKS_SITE } from '../../site/compartilhados/links';
 import { focarPrimeiroInvalido } from '../foco-inicial';
 import { MarcaSistema } from '../layout/marca';
 

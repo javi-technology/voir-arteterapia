@@ -8,7 +8,7 @@ import {
   ProvedorAuthFalso,
   provideProvedorAuthFalso,
 } from '../auth/provedor-auth-falso';
-import { LINKS_SITE } from '../../site/links';
+import { LINKS_SITE } from '../../site/compartilhados/links';
 import { Entrar, retornoSeguro } from './entrar';
 
 async function abrir(url = '/sistema/entrar') {

@@ -8,7 +8,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { PlaceholderTag } from './placeholder-tag';
+import { PlaceholderTag } from '../compartilhados/placeholder-tag';
 import {
   Cobertura,
   LIMIAR_REVELADA,

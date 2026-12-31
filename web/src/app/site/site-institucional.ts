@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { Cabecalho } from './cabecalho';
-import { Caminhos } from './caminhos';
-import { Empresas } from './empresas';
-import { FaixaPalavras } from './faixa-palavras';
-import { Galeria } from './galeria';
-import { Heroi } from './heroi';
-import { Pessoas } from './pessoas';
-import { Rodape } from './rodape';
+import { Cabecalho } from './cabecalho/cabecalho';
+import { Caminhos } from './caminhos/caminhos';
+import { Empresas } from './empresas/empresas';
+import { FaixaPalavras } from './faixa-palavras/faixa-palavras';
+import { Galeria } from './galeria/galeria';
+import { Heroi } from './heroi/heroi';
+import { Pessoas } from './pessoas/pessoas';
+import { Rodape } from './rodape/rodape';
 
 /** Site institucional da Voir arteterapia (página única). */
 @Component({

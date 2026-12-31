@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { Espiral } from './espiral';
-import { Figuras } from './figuras';
+import { Espiral } from '../compartilhados/espiral';
+import { Figuras } from '../compartilhados/figuras';
 import { TEXTO_HEROI } from './textos';
-import { Transicao } from './transicao';
+import { Transicao } from '../compartilhados/transicao';
 
 @Component({
   selector: 'app-heroi',

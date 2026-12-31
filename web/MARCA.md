@@ -14,7 +14,7 @@ escala não uniforme, `border-radius`, `clip-path`, `mask` ou `overflow` que cor
   **não** é usado: não bate com o print de referência (texto em Avenir) e poria uma caixa branca
   no cabeçalho verde.
 - Para trocar as figuras pelo SVG oficial: adicione o arquivo, aponte o `src` em
-  `src/app/site/figuras.ts` para ele e ajuste `width`/`height` da `<img>` para a proporção do
+  `src/app/site/compartilhados/figuras.ts` para ele e ajuste `width`/`height` da `<img>` para a proporção do
   viewBox oficial. O recorte tem 463 px de largura; o maior uso exibe 150 px (3x, suficiente
   para telas retina).
 - `logo-voir-preto.svg`: cópia do `logo-voir.svg` oficial com só o fill trocado para `#000000`
