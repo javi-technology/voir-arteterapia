@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TestBed } from '@angular/core/testing';
-import { App } from './app';
+import { SiteInstitucional } from './site/site-institucional';
 import { LINKS_PROVISORIOS } from './site/links';
 import { TEXTO_HEROI } from './site/textos';
 import { CURVA_SUAVE } from './site/transicao';
@@ -16,8 +16,8 @@ afterEach(() => {
 });
 
 async function render(): Promise<HTMLElement> {
-  TestBed.configureTestingModule({ imports: [App] });
-  const fixture = TestBed.createComponent(App);
+  TestBed.configureTestingModule({ imports: [SiteInstitucional] });
+  const fixture = TestBed.createComponent(SiteInstitucional);
   await fixture.whenStable();
   return fixture.nativeElement as HTMLElement;
 }

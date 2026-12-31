@@ -218,6 +218,40 @@
   }
 }
 
+/* Campo de formulário do sistema: alvo de 48 px, borda com contraste e estado de erro. */
+@utility campo {
+  min-height: 48px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 2px solid var(--color-suave);
+  border-radius: 12px;
+  background-color: var(--color-branco);
+  color: var(--color-tinta);
+  font: inherit;
+
+  &[aria-invalid='true'] {
+    border-color: var(--color-vinho);
+  }
+}
+
+/* Botão de ação de risco (ex.: Desativar): contorno vinho, distinto do contorno verde. */
+@utility botao-risco {
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 2px solid var(--color-vinho);
+  border-radius: 9999px;
+  background-color: transparent;
+  color: var(--color-vinho);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background-color: var(--color-vinho);
+    color: var(--color-branco);
+  }
+}
+
 /* Sobretítulo das seções (a cor fica no text-* de cada uso). */
 @utility rotulo {
   display: block;
