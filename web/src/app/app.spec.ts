@@ -104,17 +104,17 @@ describe('site institucional: navegação', () => {
     expect(links(nav, nome).map((a) => a.getAttribute('href'))).toEqual([destino]);
   });
 
-  it('mostra o acesso ao sistema no menu e no rodapé', async () => {
+  it('mostra o acesso ao sistema no menu e no rodapé, no caminho /sistema do mesmo domínio', async () => {
     const el = await render();
     const nav = el.querySelector('header nav') as HTMLElement;
     const rodape = el.querySelector('footer') as HTMLElement;
 
-    expect(links(nav, 'Acessar o sistema')[0]?.getAttribute('href')).toBe(
-      LINKS_PROVISORIOS.sistema,
-    );
-    expect(links(rodape, 'Acessar o sistema')[0]?.getAttribute('href')).toBe(
-      LINKS_PROVISORIOS.sistema,
-    );
+    expect(links(nav, 'Acessar o sistema').map((a) => a.getAttribute('href'))).toEqual([
+      '/sistema',
+    ]);
+    expect(links(rodape, 'Acessar o sistema').map((a) => a.getAttribute('href'))).toEqual([
+      '/sistema',
+    ]);
   });
 
   it('toda âncora interna aponta para um elemento existente (salvo placeholders marcados)', async () => {
@@ -127,22 +127,24 @@ describe('site institucional: navegação', () => {
     expect(quebradas).toEqual([]);
   });
 
-  it('marca como placeholder todo link provisório', () => {
-    Object.values(LINKS_PROVISORIOS).forEach((href) => {
-      expect(href).toMatch(/placeholder/i);
-    });
+  it('marca como placeholder todo link ainda não definido (o do sistema já é definitivo)', () => {
+    Object.entries(LINKS_PROVISORIOS)
+      .filter(([nome]) => nome !== 'sistema')
+      .forEach(([, href]) => {
+        expect(href).toMatch(/placeholder/i);
+      });
   });
 
-  it('"Acessar o sistema" aponta para o subdomínio do sistema, marcado como placeholder', async () => {
+  it('"Acessar o sistema" leva ao /sistema do próprio site, sem host placeholder (issue #24)', async () => {
     const el = await render();
     const acessos = [...el.querySelectorAll('a')].filter((a) => texto(a) === 'Acessar o sistema');
 
-    // Domínio reservado .invalid: nunca resolve, até o Vinicius definir o endereço real.
-    expect(LINKS_PROVISORIOS.sistema).toMatch(/^https:\/\/sistema\.placeholder[\w.-]*\.invalid\/$/);
+    expect(LINKS_PROVISORIOS.sistema).toBe('/sistema');
+    expect(el.innerHTML).not.toMatch(/\.invalid/);
     expect(acessos).toHaveLength(2);
     acessos.forEach((a) => {
-      expect(a.getAttribute('href')).toBe(LINKS_PROVISORIOS.sistema);
-      expect(a.hasAttribute('data-placeholder')).toBe(true);
+      expect(a.getAttribute('href')).toBe('/sistema');
+      expect(a.hasAttribute('data-placeholder')).toBe(false);
     });
   });
 
