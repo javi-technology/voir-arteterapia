@@ -1,0 +1,135 @@
+name: Deploy
+
+# Publica no projeto real voirarteterapia (issue #7). Só roda depois que o workflow CI termina
+# com sucesso num push na main deste repositório: nunca em pull request, em outra branch ou
+# por disparo manual. Além disso, cada job exige a variável DEPLOY_HABILITADO = 'true' e passa
+# pelo ambiente protegido `producao` (aprovação do Vinicius).
+#
+# Autenticação por Workload Identity Federation: sem chave de service account no GitHub. O
+# provedor e a conta de serviço vêm de variáveis do repositório, só referenciadas aqui.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+# Jobs com token de produção não usam cache de dependências (evita reaproveitar artefato
+# gravado por outro workflow).
+
+concurrency:
+  group: deploy-producao
+  cancel-in-progress: false
+
+jobs:
+  regras:
+    name: Regras e índices (Firestore e Storage)
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == 'javi-technology/voir-arteterapia' &&
+      vars.DEPLOY_HABILITADO == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: producao
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Publicar regras e índices
+        run: npx firebase deploy --project voirarteterapia --non-interactive --only firestore:rules,firestore:indexes,storage
+
+  functions:
+    name: Cloud Functions (api)
+    needs: regras
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == 'javi-technology/voir-arteterapia' &&
+      vars.DEPLOY_HABILITADO == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: producao
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      # O predeploy do firebase.json compila functions/lib antes de enviar.
+      - name: Publicar a função api
+        run: npx firebase deploy --project voirarteterapia --non-interactive --only functions
+
+  hosting:
+    name: Frontend (Hosting)
+    needs: functions
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == 'javi-technology/voir-arteterapia' &&
+      vars.DEPLOY_HABILITADO == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: producao
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Build do frontend
+        run: npm run build -w web
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Publicar o site
+        run: npx firebase deploy --project voirarteterapia --non-interactive --only hosting

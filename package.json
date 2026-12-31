@@ -14,7 +14,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc -p tsconfig.json && npm run typecheck --workspaces --if-present",
-    "test": "npm test --workspaces --if-present && npm run test:rules && npm run test:integracao",
+    "test": "npm test --workspaces --if-present && npm run test:implantacao && npm run test:rules && npm run test:integracao",
+    "test:implantacao": "vitest run --config vitest.implantacao.config.ts",
     "test:rules": "firebase emulators:exec --only firestore,storage --project demo-voirarteterapia \"vitest run --config vitest.rules.config.ts && npm -w functions run test:emulador\"",
     "build": "npm run build --workspaces --if-present",
     "emulators": "npm run build && firebase emulators:start --project demo-voirarteterapia",
@@ -32,6 +33,7 @@
     "prettier": "^3.10.3",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.79.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   }
 }

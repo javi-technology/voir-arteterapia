@@ -17,6 +17,8 @@ firebase-export-*/
 .env
 .env.*
 !.env.example
+# Configuração pública da função api em produção (sem segredos; teste em tests/implantacao).
+!functions/.env.voirarteterapia
 *.pem
 sa.json
 service-account*.json
