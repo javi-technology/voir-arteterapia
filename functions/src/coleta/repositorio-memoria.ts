@@ -1,7 +1,7 @@
 import { idDocumentoValido } from '../dominio/validacao';
 import type { RepositorioColeta, ReferenciaColeta, RespostaAnonima } from './repositorio';
 import type { Semente } from './repositorio.contrato';
-import { aceitaResposta, motivoParaNaoAbrir, type EstadoColeta } from './situacao';
+import { aceitaResposta, motivoParaNaoAbrir } from './situacao';
 
 export interface RepositorioColetaMemoria extends RepositorioColeta {
   respostas(empresaId: string, projetoId: string): RespostaAnonima[];
@@ -44,9 +44,18 @@ export function criarRepositorioColetaMemoria(semente: Semente): RepositorioCole
     },
     encerrarColeta(e, p) {
       const atual = projeto(e, p);
-      if (!atual?.coleta) return Promise.resolve(null);
+      const daEmpresa = empresa(e);
+      if (!atual || !daEmpresa) {
+        return Promise.resolve({ ok: false, erro: 'projeto_nao_encontrado' });
+      }
+      if (!atual.coleta) return Promise.resolve({ ok: false, erro: 'sem_link' });
       atual.coleta = { ...atual.coleta, aberta: false };
-      return Promise.resolve<EstadoColeta>({ ...atual.coleta });
+      return Promise.resolve({
+        ok: true,
+        coleta: { ...atual.coleta },
+        projeto: structuredClone(atual),
+        empresaAtiva: daEmpresa.ativa,
+      });
     },
     registrarResposta({ empresaId: e, projetoId: p, token }, resposta, agora) {
       if (!aceitaResposta(projeto(e, p), empresa(e), token, agora)) return Promise.resolve(false);

@@ -85,15 +85,22 @@ export function criarRepositorioColetaFirestore(obterDb: () => Firestore): Repos
       });
     },
 
-    encerrarColeta(e, p) {
-      if (!validos(e, p)) return Promise.resolve(null);
+    async encerrarColeta(e, p) {
+      if (!validos(e, p)) return { ok: false, erro: 'projeto_nao_encontrado' };
       return obterDb().runTransaction(async (tx) => {
-        const snap = await tx.get(projetoRef(e, p));
-        const existente = snap.exists ? lerColeta(snap.data() ?? {}) : undefined;
-        if (!existente) return null;
-        const coleta: EstadoColeta = { ...existente, aberta: false };
+        const [projetoSnap, empresaSnap] = await tx.getAll(projetoRef(e, p), empresaRef(e));
+        const projeto = lerProjeto(projetoSnap?.data());
+        const empresa = lerEmpresa(empresaSnap?.data());
+        if (!projeto || !empresa) return { ok: false, erro: 'projeto_nao_encontrado' } as const;
+        if (!projeto.coleta) return { ok: false, erro: 'sem_link' } as const;
+        const coleta: EstadoColeta = { ...projeto.coleta, aberta: false };
         tx.update(projetoRef(e, p), { coleta });
-        return coleta;
+        return {
+          ok: true,
+          coleta,
+          projeto: { ...projeto, coleta },
+          empresaAtiva: empresa.ativa,
+        } as const;
       });
     },
 

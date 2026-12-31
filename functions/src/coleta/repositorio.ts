@@ -32,6 +32,10 @@ export type ErroAbrir = 'projeto_nao_encontrado' | 'empresa_inativa' | 'projeto_
 export type ResultadoAbrir =
   { ok: true; coleta: EstadoColeta; projeto: ProjetoColeta } | { ok: false; erro: ErroAbrir };
 
+export type ResultadoEncerrar =
+  | { ok: true; coleta: EstadoColeta; projeto: ProjetoColeta; empresaAtiva: boolean }
+  | { ok: false; erro: 'projeto_nao_encontrado' | 'sem_link' };
+
 /**
  * Acesso a dados da coleta. A `api` usa o Firestore (Admin SDK); os testes, a memória.
  * IDs fora do formato de segmento único (`idDocumentoValido`, da #3) contam como inexistentes.
@@ -50,8 +54,11 @@ export interface RepositorioColeta {
     tokenNovo: string,
     agora: Date,
   ): Promise<ResultadoAbrir>;
-  /** Fecha a coleta mantendo o token. Devolve null se o projeto ainda não tem link. */
-  encerrarColeta(empresaId: string, projetoId: string): Promise<EstadoColeta | null>;
+  /**
+   * Fecha a coleta mantendo o token. Lê projeto e empresa na mesma transação e os devolve, para
+   * a resposta refletir o estado em que o fechamento aconteceu.
+   */
+  encerrarColeta(empresaId: string, projetoId: string): Promise<ResultadoEncerrar>;
   /**
    * Grava a resposta só se, na mesma transação, a coleta ainda aceita respostas (link aberto
    * com este token, empresa ativa, projeto em coleta). Devolve se gravou.
