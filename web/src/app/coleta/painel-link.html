@@ -2,7 +2,13 @@
   class="rounded-folha bg-creme-claro p-5 tablet:p-8"
   [attr.aria-labelledby]="idCampo + '-titulo'"
 >
-  <h2 [id]="idCampo + '-titulo'" class="text-2xl text-verde-profundo">Link de coleta</h2>
+  <h2
+    [id]="idCampo + '-titulo'"
+    tabindex="-1"
+    class="text-2xl text-verde-profundo focus:outline-none"
+  >
+    Link de coleta
+  </h2>
 
   @if (carregando()) {
     <p class="mt-3 text-suave">Carregando…</p>
@@ -79,7 +85,24 @@
 
     @if (modo() === 'admin') {
       <div class="mt-6 flex flex-wrap items-center gap-3">
-        @if (!l.token) {
+        @if (motivoSemAcoes(); as motivo) {
+          @if (l.token && l.aberta && !confirmando()) {
+            <ng-container *ngTemplateOutlet="botaoEncerrar" />
+          }
+          <p
+            data-motivo-acoes
+            [id]="idCampo + '-motivo'"
+            tabindex="-1"
+            class="w-full text-suave focus:outline-none"
+          >
+            @if (motivo.reativar) {
+              <a class="text-verde-texto underline" [routerLink]="linkEmpresa()"
+                >Reative a empresa</a
+              >
+            }
+            {{ motivo.texto }}
+          </p>
+        } @else if (!l.token) {
           <button
             type="button"
             class="btn btn-primario"
@@ -94,16 +117,7 @@
             dentro do período de coleta.
           </p>
         } @else if (l.aberta && !confirmando()) {
-          <button
-            type="button"
-            class="btn btn-secundario text-vinho-escuro"
-            [id]="idCampo + '-encerrar'"
-            [disabled]="ocupado()"
-            [attr.aria-describedby]="idCampo + '-efeito'"
-            (click)="pedirConfirmacao()"
-          >
-            Encerrar coleta
-          </button>
+          <ng-container *ngTemplateOutlet="botaoEncerrar" />
         } @else if (!l.aberta) {
           <button
             type="button"
@@ -155,3 +169,16 @@
 
   <p role="status" class="mt-3 min-h-6 text-sm text-verde-texto">{{ aviso() }}</p>
 </section>
+
+<ng-template #botaoEncerrar>
+  <button
+    type="button"
+    class="btn btn-secundario text-vinho-escuro"
+    [id]="idCampo + '-encerrar'"
+    [disabled]="ocupado()"
+    [attr.aria-describedby]="idCampo + '-efeito'"
+    (click)="pedirConfirmacao()"
+  >
+    Encerrar coleta
+  </button>
+</ng-template>

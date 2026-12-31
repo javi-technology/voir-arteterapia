@@ -137,6 +137,9 @@ import { AvisoCarga, SeloSituacao } from './ui';
             [modo]="ehAdmin ? 'admin' : 'empresa'"
             [empresaId]="empresaId()"
             [projetoId]="projetoId()"
+            [empresaAtiva]="p.empresaAtiva"
+            [situacaoProjeto]="p.situacao"
+            [motivoEncerramento]="p.motivoEncerramento"
           />
         }
       } @else {
