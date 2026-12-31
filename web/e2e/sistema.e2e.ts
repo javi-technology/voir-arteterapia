@@ -48,3 +48,20 @@ test.describe('sistema sem sessão', () => {
     });
   }
 });
+
+/** Issue #24: o acesso ao sistema do site abre o login no mesmo domínio, sem host placeholder. */
+test.describe('acesso ao sistema pelo site institucional', () => {
+  for (const [onde, seletor] of [
+    ['cabeçalho', 'header nav'],
+    ['rodapé', 'footer'],
+  ] as const) {
+    test(`o "Acessar o sistema" do ${onde} abre /sistema/entrar`, async ({ page, baseURL }) => {
+      await page.goto('/');
+
+      await page.locator(seletor).getByRole('link', { name: 'Acessar o sistema' }).click();
+
+      await expect(page).toHaveURL(`${String(baseURL)}/sistema/entrar`);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Entrar no sistema');
+    });
+  }
+});

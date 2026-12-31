@@ -1,13 +1,13 @@
 /**
- * PLACEHOLDER: destinos ainda não definidos pelo Vinicius/cliente.
- * Todos contêm `placeholder` para ficarem fáceis de achar e trocar.
+ * Destinos dos links do site institucional. Os que ainda não foram definidos pelo
+ * Vinicius/cliente contêm `placeholder`, para ficarem fáceis de achar e trocar.
  */
-export const LINKS_PROVISORIOS = {
+export const LINKS_SITE = {
   /**
-   * Endereço do sistema, em subdomínio separado. O domínio real ainda não foi definido: o
-   * `.invalid` é reservado (RFC 2606) e nunca resolve, então o link não leva a lugar nenhum.
+   * Sistema no mesmo domínio do site. Sem sessão, `/sistema` leva a `/sistema/entrar`
+   * (`inicioSistemaGuard`); com sessão, ao painel do papel.
    */
-  sistema: 'https://sistema.placeholder-voirarteterapia.invalid/',
+  sistema: '/sistema',
   /** Link do WhatsApp (https://wa.me/<número>), número a definir. */
   whatsapp: '#placeholder-whatsapp',
   privacidade: '#placeholder-privacidade',

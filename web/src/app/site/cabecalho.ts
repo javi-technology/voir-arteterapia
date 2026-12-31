@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { LINKS_PROVISORIOS } from './links';
+import { LINKS_SITE } from './links';
 import { Logo } from './logo';
 
 @Component({
@@ -29,7 +29,6 @@ import { Logo } from './logo';
           >
           <a
             class="inline-flex min-h-11 items-center rounded-full border border-creme-claro/55 px-4 py-2.5 text-[1rem] text-creme-claro underline"
-            data-placeholder
             [href]="links.sistema"
             >Acessar o sistema</a
           >
@@ -40,5 +39,5 @@ import { Logo } from './logo';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Cabecalho {
-  protected readonly links = LINKS_PROVISORIOS;
+  protected readonly links = LINKS_SITE;
 }
