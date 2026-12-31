@@ -1,0 +1,70 @@
+name: Deploy
+
+# Publica no projeto real voirarteterapia (issue #7). Só roda depois que o workflow CI termina
+# com sucesso num push na main deste repositório: nunca em pull request, em outra branch ou
+# por disparo manual. Além disso, o job exige a variável do repositório DEPLOY_HABILITADO =
+# 'true' e passa pelo ambiente protegido `producao` (uma só aprovação do Vinicius).
+#
+# Autenticação por Workload Identity Federation: sem chave de service account no GitHub. O
+# provedor (GCP_WORKLOAD_IDENTITY_PROVIDER) e a conta de serviço (GCP_SERVICE_ACCOUNT) são
+# variáveis do ambiente `producao`, só referenciadas aqui. A autenticação acontece depois de
+# instalar e compilar, para que nenhum script de build rode com credencial de produção.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: deploy-producao
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Regras e índices, functions e hosting
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == 'javi-technology/voir-arteterapia' &&
+      vars.DEPLOY_HABILITADO == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: producao
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      # Sem cache de dependências: o job tem token de produção e não reaproveita artefato
+      # gravado por outro workflow.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Build (web de produção e functions)
+        run: npm run build
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Publicar regras e índices (Firestore e Storage)
+        run: npx firebase deploy --project voirarteterapia --non-interactive --only firestore:rules,firestore:indexes,storage
+
+      # O predeploy do firebase.json recompila functions/lib antes de enviar.
+      - name: Publicar a função api
+        run: npx firebase deploy --project voirarteterapia --non-interactive --only functions
+
+      - name: Publicar o site
+        run: npx firebase deploy --project voirarteterapia --non-interactive --only hosting

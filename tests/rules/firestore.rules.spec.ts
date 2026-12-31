@@ -1,6 +1,19 @@
 import { assertFails, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
+import {
+  addDoc,
+  collection,
+  collectionGroup,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
 import { createRulesTestEnvironment } from './env';
+import { CONTEXTOS } from './matriz';
 
 describe('regras do Firestore (fechadas por padrão)', () => {
   let env: RulesTestEnvironment;
@@ -131,6 +144,89 @@ describe('regras do Firestore (fechadas por padrão)', () => {
       const db = env.authenticatedContext('uid-a', EMPRESA_A).firestore();
       await assertFails(getDoc(doc(db, 'empresas/emp-b')));
       await assertFails(setDoc(doc(db, 'empresas/emp-b/projetos/p1'), { nome: 'X' }));
+    });
+  });
+
+  // Issue #7: matriz completa antes do primeiro deploy. Cada caminho que a `api` usa (auth,
+  // empresas, projetos, coleta e relatório) fica fechado para toda operação do cliente.
+  describe('matriz de produção (issue #7): nenhum caminho aberto ao cliente', () => {
+    const TOKEN = 'b'.repeat(43);
+    const DOCUMENTOS: Record<string, Record<string, unknown>> = {
+      'empresas/emp-a': { nomeFantasia: 'A', ativa: true },
+      'empresas/emp-a/projetos/p1': {
+        nome: 'P1',
+        situacao: 'em_coleta',
+        coleta: { token: TOKEN },
+      },
+      'empresas/emp-a/projetos/p1/respostas/r1': {
+        respostas: { 'ritmo-1': 1 },
+        dia: '2027-03-10',
+        versaoQuestionario: 'placeholder-1',
+      },
+      [`coletas/${TOKEN}`]: { empresaId: 'emp-a', projetoId: 'p1' },
+      // Caminhos que a api não usa também ficam fechados (padrão negado).
+      'usuarios/u-emp-a': { papel: 'admin' },
+      'relatorios/p1': { pdf: 'x' },
+    };
+    const COLECOES = [
+      'empresas',
+      'empresas/emp-a/projetos',
+      'empresas/emp-a/projetos/p1/respostas',
+      'coletas',
+      'usuarios',
+      'relatorios',
+    ];
+
+    beforeEach(async () => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        for (const [caminho, dados] of Object.entries(DOCUMENTOS)) {
+          await setDoc(doc(ctx.firestore(), caminho), dados);
+        }
+      });
+    });
+
+    describe.each(CONTEXTOS)('$nome', ({ criar }) => {
+      it.each(Object.keys(DOCUMENTOS))('nega ler, criar, alterar e apagar %s', async (caminho) => {
+        const db = criar(env).firestore();
+        const ref = doc(db, caminho);
+        await assertFails(getDoc(ref));
+        await assertFails(setDoc(ref, { invadido: true }));
+        await assertFails(setDoc(ref, { invadido: true }, { merge: true }));
+        await assertFails(updateDoc(ref, { invadido: true }));
+        await assertFails(deleteDoc(ref));
+      });
+
+      it.each(COLECOES)('nega listar e criar em %s', async (caminho) => {
+        const db = criar(env).firestore();
+        await assertFails(getDocs(collection(db, caminho)));
+        await assertFails(addDoc(collection(db, caminho), { invadido: true }));
+      });
+
+      it('nega consultas de grupo de coleções (respostas e projetos de todas as empresas)', async () => {
+        const db = criar(env).firestore();
+        await assertFails(getDocs(collectionGroup(db, 'respostas')));
+        await assertFails(getDocs(collectionGroup(db, 'projetos')));
+        await assertFails(
+          getDocs(
+            query(
+              collectionGroup(db, 'respostas'),
+              where('versaoQuestionario', '==', 'placeholder-1'),
+            ),
+          ),
+        );
+      });
+
+      it('nega a consulta do relatório (respostas por versão do questionário)', async () => {
+        const db = criar(env).firestore();
+        await assertFails(
+          getDocs(
+            query(
+              collection(db, 'empresas/emp-a/projetos/p1/respostas'),
+              where('versaoQuestionario', '==', 'placeholder-1'),
+            ),
+          ),
+        );
+      });
     });
   });
 });

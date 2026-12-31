@@ -1,7 +1,8 @@
 import type { UsuarioProvedor } from './provedor-auth';
 import { ProvedorAuthFirebase, type SdkCarregado } from './provedor-auth-firebase';
 
-const CONFIG = { apiKey: 'k', authDomain: 'd', projectId: 'demo' };
+const DADOS_CONFIG = { apiKey: 'k', authDomain: 'd', projectId: 'demo' };
+const CONFIG = () => Promise.resolve(DADOS_CONFIG);
 
 interface Pendente {
   resolver: (claims: Record<string, unknown>) => void;
@@ -143,5 +144,25 @@ describe('ProvedorAuthFirebase.observar', () => {
     await esperar();
 
     expect(recebidos).toEqual([]);
+  });
+
+  it('falha ao obter a configuração fecha a sessão (avisa null) e permite tentar de novo', async () => {
+    const falso = sdkFalso();
+    const obterConfig = vi
+      .fn<typeof CONFIG>()
+      .mockRejectedValueOnce(new Error('init.json indisponível'))
+      .mockResolvedValue(DADOS_CONFIG);
+    const carregar = vi.fn(() => Promise.resolve(falso.carregado));
+    const provedor = new ProvedorAuthFirebase(obterConfig, carregar);
+    const recebidos: (UsuarioProvedor | null)[] = [];
+
+    provedor.observar((u) => recebidos.push(u));
+    await esperar();
+    expect(recebidos).toEqual([null]);
+    expect(carregar).not.toHaveBeenCalled();
+
+    await provedor.sair();
+    expect(obterConfig).toHaveBeenCalledTimes(2);
+    expect(carregar).toHaveBeenCalledWith(DADOS_CONFIG);
   });
 });

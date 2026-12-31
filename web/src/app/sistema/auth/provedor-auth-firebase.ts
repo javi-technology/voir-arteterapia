@@ -1,4 +1,4 @@
-import type { ConfigFirebase } from '../config';
+import type { ConfigFirebase, ObterConfigFirebase } from '../config';
 import type { ProvedorAuth } from './provedor-auth';
 import { ErroProvedorAuth, type UsuarioProvedor } from './provedor-auth.tipos';
 
@@ -32,18 +32,23 @@ export class ProvedorAuthFirebase implements ProvedorAuth {
   private carregado: Promise<SdkCarregado> | undefined;
 
   constructor(
-    private readonly config: ConfigFirebase,
+    private readonly obterConfig: ObterConfigFirebase,
     private readonly carregarSdk: (
       config: ConfigFirebase,
     ) => Promise<SdkCarregado> = carregarSdkPadrao,
   ) {}
 
-  /** Uma carga por vez; se falhar, sai do cache para a próxima chamada tentar de novo. */
+  /**
+   * Uma carga por vez (configuração e SDK); se falhar, sai do cache para a próxima chamada
+   * tentar de novo.
+   */
   private carregar(): Promise<SdkCarregado> {
-    this.carregado ??= this.carregarSdk(this.config).catch((erro: unknown) => {
-      this.carregado = undefined;
-      throw erro;
-    });
+    this.carregado ??= this.obterConfig()
+      .then((config) => this.carregarSdk(config))
+      .catch((erro: unknown) => {
+        this.carregado = undefined;
+        throw erro;
+      });
     return this.carregado;
   }
 

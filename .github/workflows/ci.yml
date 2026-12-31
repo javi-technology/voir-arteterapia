@@ -1,7 +1,8 @@
 name: CI
 
 # Só verificação: formatação, lint, tipos, testes (incluindo regras no emulador) e build.
-# Sem deploy: a publicação fica para uma issue própria, com autorização do Vinicius.
+# Sem deploy nem credenciais: a publicação fica em deploy.yml, que só roda depois deste
+# workflow terminar com sucesso num push na main.
 on:
   pull_request:
   push:

@@ -34,11 +34,13 @@ clientes, projetos e relatórios COPSOQ. Projeto Firebase: `voirarteterapia`.
 │       ├── scripts/        # script do primeiro admin (fora do deploy)
 │       └── index.ts        # exporta somente a função `api`
 ├── tests/rules/            # testes das regras do Firestore e do Storage no emulador
+├── tests/implantacao/      # firebase.json, workflows e ambiente de produção (sem acesso real)
 ├── firestore.rules         # regras do Firestore (fechadas)
 ├── firestore.indexes.json  # índices do Firestore
 ├── storage.rules           # regras do Storage (fechadas)
 ├── firebase.json           # Hosting, Functions, Firestore, Storage e emuladores
-└── .github/workflows/ci.yml
+├── .github/workflows/ci.yml     # verificação em PR e na main (sem credenciais)
+└── .github/workflows/deploy.yml # deploy por WIF depois do CI verde na main
 ```
 
 ## Rotas da API
@@ -196,8 +198,13 @@ para o papel valer no próximo login. Contra o emulador, defina antes
 ### Pendências de definição
 
 - **PENDENTE**: envio do link de definição de senha por e-mail (hoje o admin copia e repassa).
-- **PENDENTE**: configuração web do Firebase do projeto real em `web/src/app/sistema/config.ts`
-  (hoje aponta para o projeto demo e o emulador do Auth) e o domínio de `URL_DEFINICAO_SENHA`.
+
+**Configuração web do Firebase** (`web/src/app/sistema/config.ts`): em desenvolvimento e nos
+testes o sistema usa o projeto demo e o emulador do Auth; no build de produção lê a configuração
+do próprio Hosting em `/__/firebase/init.json` (sem chave no repositório e sem emulador). A URL
+de volta depois de definir a senha em produção fica em `functions/.env.voirarteterapia`
+(`https://voir-arteterapia.web.app/sistema/entrar`), lida pelo `firebase deploy`; esse arquivo
+só aceita configuração pública (teste em `tests/implantacao/`).
 
 ## Pré-requisitos
 
@@ -216,9 +223,10 @@ npm run format:check   # Prettier (npm run format corrige)
 npm run typecheck      # checagem de tipos de web, functions e testes de regras
 npm test               # testes de web e functions + testes de regras no emulador
 npm run test:rules     # só os testes de regras (sobe Firestore e Storage no emulador)
+npm run test:implantacao # configuração de implantação (firebase.json, workflows, ambiente)
 npm run test:integracao # repositórios e contas contra os emuladores (Firestore e Auth)
 npm run build          # build de produção do Angular (web/dist) e das functions (functions/lib)
-npm run emulators      # build + emuladores locais (Hosting, Functions, Firestore, Storage)
+npm run emulators      # build (web em development) + emuladores locais (Hosting, Functions, Firestore, Storage)
 npm start -w web       # servidor de desenvolvimento do Angular em http://localhost:4200
 ```
 
@@ -239,11 +247,28 @@ responde `{"ok":true}`.
 ## CI
 
 O workflow `.github/workflows/ci.yml` roda em todo pull request e em push na `main`:
-formatação, lint, tipos, testes (incluindo as regras no emulador) e build. Não há deploy
-automatizado.
+formatação, lint, tipos, testes (incluindo as regras no emulador) e build. Não tem credenciais
+nem publica nada.
 
-## Deploy (fora do escopo atual)
+## Deploy
 
-O deploy ainda não está configurado e depende de autorização do Vinicius em issue própria. A
-ideia é um workflow manual que use uma conta de serviço guardada como segredo do GitHub (nunca
-no repositório) e rode `firebase deploy --project voirarteterapia`.
+O workflow `.github/workflows/deploy.yml` publica no projeto `voirarteterapia` (site
+`voir-arteterapia`, domínio `https://voir-arteterapia.web.app`) num único job: `npm ci`,
+`npm run build`, autenticação e, na ordem, regras e índices do Firestore e regras do Storage, a
+função `api` e o Hosting. Ele só dispara quando o CI termina com sucesso num push na `main` deste
+repositório (nunca em pull request, em outra branch ou à mão), e o job ainda exige:
+
+- a variável do repositório `DEPLOY_HABILITADO` igual a `true` (desligado por padrão);
+- aprovação no ambiente protegido `producao` do GitHub.
+
+A autenticação é por Workload Identity Federation: o workflow pede um token OIDC e troca por
+credenciais temporárias da service account de deploy. Nenhuma chave fica no GitHub ou no
+repositório; o provedor e a conta vêm das variáveis `GCP_WORKLOAD_IDENTITY_PROVIDER` e
+`GCP_SERVICE_ACCOUNT` do ambiente `producao`. A autenticação só acontece depois do build. Os testes em `tests/implantacao/` (`npm run test:implantacao`) travam
+essas garantias.
+
+Regras e índices: o cliente não acessa o Firestore nem o Storage diretamente (tudo passa pela
+`api`, com o Admin SDK), então as regras negam tudo; `tests/rules/` cobre cada caminho para
+respondente, usuário sem papel, empresa dona, outra empresa e admin. A única consulta com
+filtro (respostas por `versaoQuestionario`) usa o índice automático de campo único, por isso
+`firestore.indexes.json` não tem índices compostos.

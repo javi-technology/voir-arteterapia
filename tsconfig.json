@@ -3,5 +3,10 @@
   "compilerOptions": {
     "types": ["node", "vitest/globals"]
   },
-  "include": ["tests/rules/**/*.ts", "vitest.rules.config.ts"]
+  "include": [
+    "tests/rules/**/*.ts",
+    "tests/implantacao/**/*.ts",
+    "vitest.rules.config.mts",
+    "vitest.implantacao.config.mts"
+  ]
 }
