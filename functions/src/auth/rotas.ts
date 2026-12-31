@@ -25,7 +25,8 @@ function tratar(handler: Handler) {
         return;
       }
       if (erro instanceof ErroContas) {
-        const status = erro.codigo === 'email_em_uso' ? 409 : 404;
+        const status =
+          erro.codigo === 'email_em_uso' || erro.codigo === 'empresa_inativa' ? 409 : 404;
         res.status(status).json({ erro: erro.codigo });
         return;
       }
@@ -90,7 +91,19 @@ export function rotasAdminContas(deps: DependenciasApp): Router {
         res.status(409).json({ erro: 'empresa_inativa' });
         return;
       }
-      const criada = await deps.contas.criarContaEmpresa({ email: emailNormalizado, empresaId });
+      // Corrida com o encerramento da empresa: o serviço cria o usuário desativado e revalida antes
+      // das claims, do link e da ativação. Se a empresa ficou inativa no meio, a conta é apagada
+      // (409); se não der para apagar, fica desativada e sem claims e a resposta é 500. Encerrar
+      // depois disso não afeta a conta (decidido pelo Vinicius: encerrar não desativa contas).
+      const criada = await deps.contas.criarContaEmpresa(
+        { email: emailNormalizado, empresaId },
+        {
+          revalidarAntesDoLink: async () => {
+            const atual = await deps.repositorioEmpresas.obterEmpresa(empresaId);
+            if (!atual?.ativa) throw new ErroContas('empresa_inativa');
+          },
+        },
+      );
       res.status(201).json({ ...criada, ...VALIDADE });
     }),
   );

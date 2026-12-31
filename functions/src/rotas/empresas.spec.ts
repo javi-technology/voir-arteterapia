@@ -517,6 +517,82 @@ describe('rotas de empresas e projetos', () => {
       });
     });
 
+    it('empresa encerrada: projeto ativo vem como "pausado" no admin e na área da empresa', async () => {
+      const app15 = appEm('2027-03-15T12:00:00-03:00');
+      await repo.alterarEmpresa(empresaA, { ativa: false });
+
+      const respostas = await Promise.all([
+        request(app15).get(`/api/admin/empresas/${empresaA}/projetos`).set(comoAdmin),
+        request(app15).get(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`).set(comoAdmin),
+        request(app15).get('/api/empresa/projetos').set(comoA),
+        request(app15).get(`/api/empresa/projetos/${projetoA}`).set(comoA),
+      ]);
+      const situacoes = respostas.map((r) => {
+        const c = corpo(r);
+        return (c.projeto ?? c.projetos?.[0]) as unknown as { situacao: string };
+      });
+
+      expect(situacoes.map((p) => p.situacao)).toEqual([
+        'pausado',
+        'pausado',
+        'pausado',
+        'pausado',
+      ]);
+
+      const encerra = await request(app15)
+        .patch(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`)
+        .set(comoAdmin)
+        .send({ status: 'encerrado' });
+      expect(encerra.body).toMatchObject({
+        projeto: { situacao: 'encerrado', motivoEncerramento: 'equipe' },
+      });
+      // Empresa B segue ativa: nada muda para ela.
+      const b = await request(app15).get(`/api/admin/empresas/${empresaB}/projetos`).set(comoAdmin);
+      expect(corpo(b).projetos?.[0]).toMatchObject({ situacao: 'em-coleta' });
+    });
+
+    it('respostas de projeto dizem se a empresa está ativa (empresaAtiva, I1-R3)', async () => {
+      await repo.alterarEmpresa(empresaA, { ativa: false });
+
+      const respostas = await Promise.all([
+        request(app).get(`/api/admin/empresas/${empresaA}/projetos`).set(comoAdmin),
+        request(app).get(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`).set(comoAdmin),
+        request(app).get('/api/empresa/projetos').set(comoA),
+        request(app).get(`/api/empresa/projetos/${projetoA}`).set(comoA),
+        request(app)
+          .patch(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`)
+          .set(comoAdmin)
+          .send({ status: 'encerrado' }),
+        request(app).get(`/api/admin/empresas/${empresaB}/projetos/${projetoB}`).set(comoAdmin),
+      ]);
+      const ativa = respostas.map((r) => {
+        const c = r.body as {
+          projeto?: { empresaAtiva: boolean };
+          projetos?: { empresaAtiva: boolean }[];
+        };
+        return (c.projeto ?? c.projetos?.[0])?.empresaAtiva;
+      });
+
+      expect(ativa).toEqual([false, false, false, false, false, true]);
+    });
+
+    it('criar e alterar projeto não leem a empresa de novo depois da transação (S2-R3)', async () => {
+      const obter = vi.spyOn(repo, 'obterEmpresa');
+
+      const cria = await request(app)
+        .post(`/api/admin/empresas/${empresaA}/projetos`)
+        .set(comoAdmin)
+        .send(novoProjeto);
+      const altera = await request(app)
+        .patch(`/api/admin/empresas/${empresaA}/projetos/${projetoA}`)
+        .set(comoAdmin)
+        .send({ nome: 'Renomeado' });
+
+      expect(cria.body).toMatchObject({ projeto: { empresaAtiva: true } });
+      expect(altera.body).toMatchObject({ projeto: { nome: 'Renomeado', empresaAtiva: true } });
+      expect(obter).not.toHaveBeenCalled();
+    });
+
     it('criar e encerrar devolvem a situação já calculada', async () => {
       const criado = await request(app)
         .post(`/api/admin/empresas/${empresaA}/projetos`)

@@ -52,11 +52,13 @@ const ICONES_SITUACAO: Record<SituacaoProjeto, string> = {
   agendado: '◷',
   'em-coleta': '●',
   encerrado: '■',
+  pausado: '❚❚',
 };
 const CORES_SITUACAO: Record<SituacaoProjeto, string> = {
   agendado: 'bg-azul-claro text-tinta',
   'em-coleta': 'bg-verde-profundo text-creme-claro',
   encerrado: 'bg-veu text-tinta',
+  pausado: 'bg-caramelo-escuro text-creme-claro',
 };
 
 /** Selo da situação derivada do projeto: ícone e texto próprios (a cor só reforça). */

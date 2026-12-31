@@ -36,6 +36,16 @@ describe('ListaProjetos', () => {
     ]);
   });
 
+  it('empresa encerrada: cartão mostra "Pausado" e "Coleta pausada: empresa encerrada", também no nome acessível', async () => {
+    const el = await abrir([{ ...PROJETO, nome: 'Clima e bem-estar 2027', situacao: 'pausado' }]);
+
+    expect(nomeAcessivel(el.querySelector('li a'))).toBe(
+      'Clima e bem-estar 2027, coleta pausada: empresa encerrada',
+    );
+    expect(texto(el.querySelector('[data-situacao]'))).toContain('Pausado');
+    expect(texto(el.querySelector('li'))).toContain('Coleta pausada: empresa encerrada');
+  });
+
   it('a etiqueta de situação fica abaixo do título e o encerrado diz o motivo (5)', async () => {
     const el = await abrir([
       { ...PROJETO, situacao: 'encerrado', motivoEncerramento: 'prazo', status: 'ativo' },

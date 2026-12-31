@@ -117,7 +117,11 @@ export function contratoRepositorioEmpresas(
     expect((await repo.obterProjeto(a.id, p.id))?.status).toBe('ativo');
 
     const alterado = await repo.alterarProjeto(a.id, p.id, { status: 'encerrado' });
-    expect(alterado).toEqual({ ok: true, valor: { ...p, status: 'encerrado' } });
+    expect(alterado).toEqual({
+      ok: true,
+      valor: { ...p, status: 'encerrado' },
+      empresaAtiva: true,
+    });
   });
 
   describe('empresa inativa fica só leitura (decidido pelo Vinicius), checado na transação', () => {
@@ -177,6 +181,7 @@ export function contratoRepositorioEmpresas(
       expect(await repo.alterarProjeto(e.id, p.id, { status: 'encerrado' })).toEqual({
         ok: true,
         valor: { ...p, status: 'encerrado' },
+        empresaAtiva: false,
       });
       expect(await repo.alterarProjeto(e.id, p.id, { status: 'ativo' })).toEqual({
         ok: false,

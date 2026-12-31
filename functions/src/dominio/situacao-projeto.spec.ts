@@ -66,6 +66,35 @@ describe('situacaoProjeto', () => {
   });
 });
 
+describe('situacaoProjeto com a empresa encerrada (coleta pausada)', () => {
+  const inativa = { empresaAtiva: false };
+
+  it('ativo dentro do período ou ainda agendado fica "pausado"', () => {
+    expect(situacaoProjeto(projeto, sp('2027-03-15T12:00:00'), inativa)).toEqual({
+      situacao: 'pausado',
+      motivoEncerramento: null,
+    });
+    expect(situacaoProjeto(projeto, sp('2027-02-01T12:00:00'), inativa)).toEqual({
+      situacao: 'pausado',
+      motivoEncerramento: null,
+    });
+  });
+
+  it('encerrado (pela equipe ou por prazo) continua encerrado', () => {
+    expect(
+      situacaoProjeto({ ...projeto, status: 'encerrado' }, sp('2027-03-15T12:00:00'), inativa),
+    ).toEqual({ situacao: 'encerrado', motivoEncerramento: 'equipe' });
+    expect(situacaoProjeto(projeto, sp('2027-04-01T00:00:00'), inativa)).toEqual({
+      situacao: 'encerrado',
+      motivoEncerramento: 'prazo',
+    });
+  });
+
+  it('sem a informação da empresa, considera ativa (como antes)', () => {
+    expect(situacaoProjeto(projeto, sp('2027-03-15T12:00:00')).situacao).toBe('em-coleta');
+  });
+});
+
 describe('comSituacao', () => {
   it('acrescenta situacao e motivoEncerramento sem mudar os campos gravados', () => {
     const p = { ...projeto, id: 'p1', empresaId: 'e1', nome: 'P', criadoEm: 'x' };
@@ -74,6 +103,16 @@ describe('comSituacao', () => {
       ...p,
       situacao: 'em-coleta',
       motivoEncerramento: null,
+      empresaAtiva: true,
+    });
+  });
+
+  it('informa empresaAtiva, para a tela saber que o projeto só pode ser lido (I1-R3)', () => {
+    const p = { ...projeto, id: 'p1', empresaId: 'e1', nome: 'P', criadoEm: 'x' };
+
+    expect(comSituacao(p, sp('2027-03-10T10:00:00'), { empresaAtiva: false })).toMatchObject({
+      situacao: 'pausado',
+      empresaAtiva: false,
     });
   });
 });

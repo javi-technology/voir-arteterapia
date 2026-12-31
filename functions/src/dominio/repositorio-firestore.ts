@@ -156,10 +156,15 @@ export class RepositorioEmpresasFirestore implements RepositorioEmpresas {
       const [empresa, projeto] = await tx.getAll(empresaRef, ref);
       if (!empresa?.exists || !projeto?.exists) return { ok: false, erro: 'nao_encontrado' };
       const atual = dadosProjeto(projeto);
-      const recusa = recusaAlterarProjeto(dadosEmpresa(empresa), atual, alteracao);
+      const { ativa } = dadosEmpresa(empresa);
+      const recusa = recusaAlterarProjeto({ ativa }, atual, alteracao);
       if (recusa) return { ok: false, erro: recusa };
       tx.update(ref, alteracao as UpdateData<ProjetoDoc>);
-      return { ok: true, valor: paraProjeto(empresaId, ref.id, { ...atual, ...alteracao }) };
+      return {
+        ok: true,
+        valor: paraProjeto(empresaId, ref.id, { ...atual, ...alteracao }),
+        empresaAtiva: ativa,
+      };
     });
   }
 }

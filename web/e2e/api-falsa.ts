@@ -32,14 +32,21 @@ export function diaSP(dias = 0): string {
 }
 
 /** Mesma regra de functions/src/dominio/situacao-projeto.ts. */
-function comSituacao(p: Projeto) {
+function situacaoCom(empresas: Empresa[]) {
+  return (p: Projeto) => comSituacao(p, empresas.find((e) => e.id === p.empresaId)?.ativa ?? true);
+}
+
+function comSituacao(p: Projeto, empresaAtiva: boolean) {
+  return { ...p, ...situacao(p, empresaAtiva), empresaAtiva };
+}
+
+function situacao(p: Projeto, empresaAtiva: boolean) {
   const hoje = diaSP();
-  if (p.status === 'encerrado') {
-    return { ...p, situacao: 'encerrado', motivoEncerramento: 'equipe' };
-  }
-  if (hoje < p.inicioColeta) return { ...p, situacao: 'agendado', motivoEncerramento: null };
-  if (hoje > p.fimColeta) return { ...p, situacao: 'encerrado', motivoEncerramento: 'prazo' };
-  return { ...p, situacao: 'em-coleta', motivoEncerramento: null };
+  if (p.status === 'encerrado') return { situacao: 'encerrado', motivoEncerramento: 'equipe' };
+  if (hoje > p.fimColeta) return { situacao: 'encerrado', motivoEncerramento: 'prazo' };
+  if (!empresaAtiva) return { situacao: 'pausado', motivoEncerramento: null };
+  if (hoje < p.inicioColeta) return { situacao: 'agendado', motivoEncerramento: null };
+  return { situacao: 'em-coleta', motivoEncerramento: null };
 }
 
 export interface EstadoApiFalsa {
@@ -212,7 +219,9 @@ export async function instalarApiFalsa(
       if (!pId) {
         if (metodo === 'GET') {
           return json(200, {
-            projetos: estado.projetos.filter((p) => p.empresaId === eId).map(comSituacao),
+            projetos: estado.projetos
+              .filter((p) => p.empresaId === eId)
+              .map(situacaoCom(estado.empresas)),
           });
         }
         if (!empresa.ativa) return json(409, { erro: 'empresa_inativa' });
@@ -224,7 +233,7 @@ export async function instalarApiFalsa(
           criadoEm: new Date().toISOString(),
         };
         estado.projetos.push(novo);
-        return json(201, { projeto: comSituacao(novo) });
+        return json(201, { projeto: situacaoCom(estado.empresas)(novo) });
       }
       const projeto = estado.projetos.find((p) => p.id === pId && p.empresaId === eId);
       if (!projeto) return json(404, { erro: 'nao_encontrado' });
@@ -234,7 +243,7 @@ export async function instalarApiFalsa(
         if (!empresa.ativa && !soEncerra) return json(409, { erro: 'empresa_inativa' });
         Object.assign(projeto, corpo);
       }
-      return json(200, { projeto: comSituacao(projeto) });
+      return json(200, { projeto: situacaoCom(estado.empresas)(projeto) });
     }
 
     const emp = /^\/api\/empresa(?:\/projetos(?:\/([^/]+))?)?$/.exec(caminho);
@@ -245,10 +254,10 @@ export async function instalarApiFalsa(
       }
       const [, pId] = emp;
       const meus = estado.projetos.filter((p) => p.empresaId === empresaId);
-      if (!pId) return json(200, { projetos: meus.map(comSituacao) });
+      if (!pId) return json(200, { projetos: meus.map(situacaoCom(estado.empresas)) });
       const projeto = meus.find((p) => p.id === pId);
       return projeto
-        ? json(200, { projeto: comSituacao(projeto) })
+        ? json(200, { projeto: situacaoCom(estado.empresas)(projeto) })
         : json(404, { erro: 'nao_encontrado' });
     }
 

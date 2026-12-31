@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Projeto } from './empresas.api';
-import { dataBR, motivoEncerramentoTexto, rotuloSituacao } from './formatos';
+import { dataBR, descricaoSituacao, motivoEncerramentoTexto } from './formatos';
 import { SeloSituacao } from './ui';
 
 /** Lista de projetos (admin e empresa); `base` é o caminho onde fica `/:projetoId`. */
@@ -18,7 +18,7 @@ import { SeloSituacao } from './ui';
             <a
               class="text-lg font-bold text-verde-texto underline underline-offset-4"
               [routerLink]="[base(), p.id]"
-              [attr.aria-label]="p.nome + ', ' + situacaoMinuscula(p)"
+              [attr.aria-label]="p.nome + ', ' + descricao(p)"
               >{{ p.nome }}</a
             >
             <app-selo-situacao [situacao]="p.situacao" />
@@ -41,7 +41,5 @@ export class ListaProjetos {
   readonly textoVazio = input('Nenhum projeto ainda.');
   protected readonly dataBR = dataBR;
   protected readonly motivo = motivoEncerramentoTexto;
-  protected situacaoMinuscula(p: Projeto): string {
-    return rotuloSituacao(p.situacao).toLowerCase();
-  }
+  protected readonly descricao = descricaoSituacao;
 }

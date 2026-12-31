@@ -6,10 +6,10 @@ export type Resultado<T, E extends string> = { ok: true; valor: T } | { ok: fals
 
 export type ResultadoEmpresa = Resultado<Empresa, 'nao_encontrado' | 'empresa_inativa'>;
 export type ResultadoCriarProjeto = Resultado<Projeto, 'nao_encontrado' | 'empresa_inativa'>;
-export type ResultadoAlterarProjeto = Resultado<
-  Projeto,
-  'nao_encontrado' | 'empresa_inativa' | 'periodo_invalido'
->;
+/** Na alteração, o sucesso traz também se a empresa (lida na mesma transação) está ativa. */
+export type ResultadoAlterarProjeto =
+  | { ok: true; valor: Projeto; empresaAtiva: boolean }
+  | { ok: false; erro: 'nao_encontrado' | 'empresa_inativa' | 'periodo_invalido' };
 
 /** Limite defensivo das listagens (sem paginação nesta entrega). */
 export const LIMITE_LISTAGEM = 500;

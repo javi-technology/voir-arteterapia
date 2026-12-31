@@ -12,22 +12,25 @@ import { assincrono, exigirIdValido, naoEncontrado, param, semCache, validado } 
 export function rotasAdminEmpresas(deps: DependenciasApp): Router {
   const r = Router();
   const repo = () => deps.repositorioEmpresas;
-  const emSituacao = (projetos: Projeto[]) => {
+  const emSituacao = (projetos: Projeto[], empresaAtiva: boolean) => {
     const agora = deps.relogio();
-    return projetos.map((p) => comSituacao(p, agora));
+    return projetos.map((p) => comSituacao(p, agora, { empresaAtiva }));
   };
   r.use('/admin/empresas', semCache, exigirAutenticacao(deps.verificador), exigirPapel('admin'));
   r.param('empresaId', exigirIdValido);
   r.param('projetoId', exigirIdValido);
 
   /** Recusas do repositório (decididas na transação) viram o status HTTP do contrato. */
+  // A empresa ativa vem da própria transação: criar só passa com empresa ativa e alterar
+  // devolve o que leu. Nada de ler a empresa de novo depois da escrita.
   const responderProjeto = (
     res: Response,
     r: ResultadoCriarProjeto | ResultadoAlterarProjeto,
     status = 200,
   ) => {
     if (r.ok) {
-      res.status(status).json({ projeto: comSituacao(r.valor, deps.relogio()) });
+      const contexto = { empresaAtiva: 'empresaAtiva' in r ? r.empresaAtiva : true };
+      res.status(status).json({ projeto: comSituacao(r.valor, deps.relogio(), contexto) });
     } else if (r.erro === 'nao_encontrado') {
       naoEncontrado(res);
     } else if (r.erro === 'empresa_inativa') {
@@ -83,11 +86,12 @@ export function rotasAdminEmpresas(deps: DependenciasApp): Router {
     '/admin/empresas/:empresaId/projetos',
     assincrono(async (req, res) => {
       const empresaId = param(req, 'empresaId');
-      if (!(await repo().obterEmpresa(empresaId))) {
+      const empresa = await repo().obterEmpresa(empresaId);
+      if (!empresa) {
         naoEncontrado(res);
         return;
       }
-      res.json({ projetos: emSituacao(await repo().listarProjetos(empresaId)) });
+      res.json({ projetos: emSituacao(await repo().listarProjetos(empresaId), empresa.ativa) });
     }),
   );
 
@@ -104,12 +108,16 @@ export function rotasAdminEmpresas(deps: DependenciasApp): Router {
   r.get(
     '/admin/empresas/:empresaId/projetos/:projetoId',
     assincrono(async (req, res) => {
-      const projeto = await repo().obterProjeto(param(req, 'empresaId'), param(req, 'projetoId'));
-      if (!projeto) {
+      const empresaId = param(req, 'empresaId');
+      const [empresa, projeto] = await Promise.all([
+        repo().obterEmpresa(empresaId),
+        repo().obterProjeto(empresaId, param(req, 'projetoId')),
+      ]);
+      if (!empresa || !projeto) {
         naoEncontrado(res);
         return;
       }
-      res.json({ projeto: comSituacao(projeto, deps.relogio()) });
+      res.json({ projeto: comSituacao(projeto, deps.relogio(), { empresaAtiva: empresa.ativa }) });
     }),
   );
 

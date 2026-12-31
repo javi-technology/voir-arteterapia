@@ -91,18 +91,31 @@ const ROTULOS_SITUACAO: Record<SituacaoProjeto, string> = {
   agendado: 'Agendado',
   'em-coleta': 'Em coleta',
   encerrado: 'Encerrado',
+  pausado: 'Pausado',
 };
 
 export function rotuloSituacao(situacao: SituacaoProjeto): string {
   return ROTULOS_SITUACAO[situacao];
 }
 
-/** Motivo do encerramento em texto, ou null quando o projeto não está encerrado. */
+/**
+ * Motivo do encerramento (ou da pausa) em texto; null quando a coleta não está parada.
+ * `pausado`: a empresa está encerrada (só leitura), então a coleta fica parada até reativar.
+ */
 export function motivoEncerramentoTexto(p: {
   fimColeta: string;
   motivoEncerramento: MotivoEncerramento | null;
+  situacao?: SituacaoProjeto;
 }): string | null {
+  if (p.situacao === 'pausado') return 'Coleta pausada: empresa encerrada';
   if (p.motivoEncerramento === 'equipe') return 'Encerrado pela equipe';
   if (p.motivoEncerramento === 'prazo') return `Coleta terminou em ${dataBR(p.fimColeta)}`;
   return null;
+}
+
+/** Situação para o nome acessível do cartão; a pausa vem com o motivo. */
+export function descricaoSituacao(p: { situacao: SituacaoProjeto }): string {
+  return p.situacao === 'pausado'
+    ? 'coleta pausada: empresa encerrada'
+    : rotuloSituacao(p.situacao).toLowerCase();
 }

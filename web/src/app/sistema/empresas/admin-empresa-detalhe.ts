@@ -243,6 +243,8 @@ export class AdminEmpresaDetalhe {
           this.alterando.set(false);
           this.confirmando.set(false);
           this.carga.definir(empresa);
+          // A situação dos projetos depende da empresa (encerrada pausa a coleta).
+          this.projetos.carregar();
           this.aviso.set(ativa ? 'Empresa reativada.' : 'Empresa encerrada.');
           // O botão clicado some: o foco vai para a ação oposta, que toma o lugar dele.
           this.focarDepois(() => (ativa ? this.botaoEncerrar() : this.botaoReativar()));

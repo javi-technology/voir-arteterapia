@@ -65,7 +65,7 @@ async function semRolagemHorizontal(page: Page): Promise<void> {
 }
 
 /** Razão de contraste WCAG entre duas cores `rgb(...)` do getComputedStyle. */
-function contraste(a: string, b: string): number {
+function contraste(a: string, b: string, rotulo = 'Criar conta desativado'): number {
   const lum = (cor: string): number => {
     const canais = (cor.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map((v) => {
       const c = Number(v) / 255;
@@ -77,7 +77,7 @@ function contraste(a: string, b: string): number {
   const maior = Math.max(lum(a), lum(b));
   const menor = Math.min(lum(a), lum(b));
   const razao = (maior + 0.05) / (menor + 0.05);
-  console.log(`contraste Criar conta desativado: ${a} sobre ${b} = ${razao.toFixed(2)}:1`);
+  console.log(`contraste ${rotulo}: ${a} sobre ${b} = ${razao.toFixed(2)}:1`);
   return razao;
 }
 
@@ -203,8 +203,39 @@ for (const largura of [1440, 360]) {
       // B3: empresa inativa fica só leitura.
       await expect(page.getByRole('link', { name: 'Editar dados' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Reativar empresa' })).toBeFocused();
+      // Ateliê: projeto de empresa encerrada mostra a pausa no cartão e no nome do link.
+      const pausado = page.getByRole('link', {
+        name: 'Clima e bem-estar 2027, coleta pausada: empresa encerrada',
+      });
+      await expect(pausado).toBeVisible();
+      await expect(page.getByText('Coleta pausada: empresa encerrada')).toBeVisible();
       await semRolagemHorizontal(page);
       await print(page, '05b-admin-empresa-encerrada');
+
+      // I1-R3: no detalhe do projeto pausado, sem Editar; orienta reativar; Encerrar continua.
+      await pausado.click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Clima e bem-estar 2027');
+      const selo = page.locator('[data-situacao]');
+      await expect(selo).toContainText('Pausado');
+      await expect(page.getByText('Coleta pausada: empresa encerrada')).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Editar projeto' })).toHaveCount(0);
+      await expect(
+        page.getByText('Reative a empresa para editar o projeto ou retomar a coleta.'),
+      ).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Encerrar projeto' })).toBeVisible();
+      // Contraste medido no par que está na tela (texto e fundo da própria pílula).
+      const corSelo = await selo.evaluate((el) => ({
+        texto: getComputedStyle(el).color,
+        fundo: getComputedStyle(el).backgroundColor,
+      }));
+      expect(contraste(corSelo.texto, corSelo.fundo, 'etiqueta Pausado')).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      await semRolagemHorizontal(page);
+      await print(page, '05c-admin-projeto-pausado');
+      // Ateliê: "Reative a empresa" leva à página da empresa, onde fica o botão de reativar.
+      await page.getByRole('link', { name: 'Reative a empresa', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Reativar empresa' })).toBeVisible();
     });
 
     test('projeto encerrado por prazo não oferece Encerrar e orienta editar o período', async ({
