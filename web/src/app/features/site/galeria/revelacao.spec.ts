@@ -56,9 +56,26 @@ describe('gerarManchas', () => {
     expect(manchas).toEqual(gerarManchas());
     expect(manchas).toHaveLength(80);
     manchas.forEach((m) => {
-      expect(m.r).toBeGreaterThan(0);
+      expect(m.r).toBeGreaterThanOrEqual(0.08);
+      expect(m.r).toBeLessThanOrEqual(0.11);
       expect(m.x).toBeGreaterThan(-0.2);
       expect(m.x).toBeLessThan(1.2);
     });
+  });
+
+  it('avança em passos curtos, menores que o raio, para o traço não saltar', () => {
+    gerarManchas().reduce((a, b) => {
+      expect(Math.hypot(b.x - a.x, (b.y - a.y) / 1.6)).toBeLessThan(a.r);
+      return b;
+    });
+  });
+
+  it('sozinho, cobre o bastante para concluir a revelação', () => {
+    const cobertura = new Cobertura();
+    gerarManchas().forEach((m) => {
+      cobertura.marcar(m.x, m.y, m.r, 1.6);
+    });
+
+    expect(cobertura.fracao).toBeGreaterThan(LIMIAR_REVELADA);
   });
 });

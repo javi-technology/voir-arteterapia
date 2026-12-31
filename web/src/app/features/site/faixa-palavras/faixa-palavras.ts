@@ -1,30 +1,45 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 
-/** Faixa curva decorativa com as palavras "ver · sentir · criar". */
+/** Ondas de 1240 px emendadas sem quina; cobrem telas de até 6700 px de largura. */
+const ONDAS = 5;
+const CURVA = [
+  'M-20 87 C 200 7, 340 137, 560 72',
+  ...Array.from({ length: ONDAS }, (_, i) => {
+    const x = i * 1240;
+    return `S ${String(900 + x)} 12, ${String(1220 + x)} 77 S ${String(1580 + x)} 137, ${String(1800 + x)} 72`;
+  }),
+].join(' ');
+
+/**
+ * Faixa curva decorativa com as palavras "ver · sentir · criar". Sem viewBox: 1 unidade = 1 px
+ * em qualquer tela, então as letras nunca esticam. Telas largas mostram mais ondas. A altura
+ * contém a curva inteira mais a meia espessura do traço.
+ */
 @Component({
   selector: 'app-faixa-palavras',
   template: `
-    <div aria-hidden="true" class="relative my-2 h-[110px]">
-      <svg class="absolute inset-0 size-full" viewBox="0 0 1200 110" preserveAspectRatio="none">
+    <div aria-hidden="true" class="my-2">
+      <svg class="block h-[148px] w-full">
         <defs>
-          <path id="curva-palavras" d="M-20 70 C 200 -10, 340 120, 560 55 S 900 -5, 1220 60" />
+          <path id="curva-palavras" [attr.d]="curva" />
         </defs>
         <path
           class="stroke-verde-profundo"
-          d="M-20 70 C 200 -10, 340 120, 560 55 S 900 -5, 1220 60"
+          [attr.d]="curva"
           fill="none"
           stroke-width="44"
           stroke-linecap="round"
         />
         <text class="fill-creme-claro font-sans font-bold" font-size="22" letter-spacing="3">
-          <textPath href="#curva-palavras">
-            ver · sentir · criar · ver · sentir · criar · ver · sentir · criar · ver · sentir ·
-            criar · ver · sentir · criar ·
-          </textPath>
+          <textPath href="#curva-palavras">{{ palavras }}</textPath>
         </text>
       </svg>
     </div>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class FaixaPalavras {}
+export class FaixaPalavras {
+  protected readonly curva = CURVA;
+  /** Repetições de sobra: o que passa do fim da curva não é desenhado. */
+  protected readonly palavras = 'ver · sentir · criar · '.repeat(ONDAS * 6);
+}
