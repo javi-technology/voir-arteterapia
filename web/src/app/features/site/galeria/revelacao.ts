@@ -50,10 +50,18 @@ export class Cobertura {
   }
 }
 
+/** Rolagem que pinta a obra inteira, em fração da altura da janela. */
+const PERCURSO_ROLAGEM = 0.55;
+
 /** Progresso (0 a 1) da revelação pela rolagem, dado o topo da tela e a altura da janela. */
 export function progressoRolagem(topo: number, alturaJanela: number): number {
-  const p = (alturaJanela * 0.95 - topo) / (alturaJanela * 0.55);
+  const p = (alturaJanela * 0.95 - topo) / (alturaJanela * PERCURSO_ROLAGEM);
   return Math.min(1, Math.max(0, p));
+}
+
+/** Quanto a revelação avança com um deslocamento da página, em qualquer sentido. */
+export function avancoRolagem(deslocamento: number, alturaJanela: number): number {
+  return Math.abs(deslocamento) / (alturaJanela * PERCURSO_ROLAGEM);
 }
 
 /**

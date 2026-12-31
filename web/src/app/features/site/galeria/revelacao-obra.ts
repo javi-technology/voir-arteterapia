@@ -14,6 +14,7 @@ import {
   Cobertura,
   LIMIAR_REVELADA,
   type Mancha,
+  avancoRolagem,
   gerarManchas,
   progressoRolagem,
 } from './revelacao';
@@ -88,6 +89,8 @@ export class RevelacaoObra {
   private cobertura = new Cobertura();
   private desenhadas = 0;
   private progresso = 0;
+  /** Depois de "Recomeçar" no toque: último topo da obra, para pintar pela distância rolada. */
+  private topoAnterior?: number;
   private largura = 1;
   private altura = 1;
   private modoToque = false;
@@ -145,6 +148,9 @@ export class RevelacaoObra {
     this.traco.levantar();
     this.desenhadas = 0;
     this.progresso = 0;
+    this.topoAnterior = porAcaoDoUsuario
+      ? this.tela().nativeElement.getBoundingClientRect().top
+      : undefined;
     this.revelada.set(false);
     this.estado.set('');
     this.dica.set(this.modoToque ? DICA_TOQUE : DICA_MOUSE);
@@ -180,14 +186,19 @@ export class RevelacaoObra {
     const { top: topo, height: altura } = this.tela().nativeElement.getBoundingClientRect();
     if (!altura) return;
     const alturaJanela = window.innerHeight || 800;
-    if (topo < alturaJanela) {
+    const naTela = topo < alturaJanela && topo + altura > 0;
+    if (this.topoAnterior !== undefined) {
+      // Pela posição, a obra já alta na tela seria revelada de novo na hora.
+      if (naTela) this.progresso += avancoRolagem(topo - this.topoAnterior, alturaJanela);
+      this.topoAnterior = topo;
+    } else if (topo < alturaJanela) {
       this.progresso = Math.max(this.progresso, progressoRolagem(topo, alturaJanela));
     }
     this.pintarAte(this.progresso);
   }
 
   private pintarAte(fracao: number): void {
-    const alvo = Math.ceil(fracao * this.manchas.length);
+    const alvo = Math.ceil(Math.min(1, fracao) * this.manchas.length);
     while (this.desenhadas < alvo) {
       const mancha = this.manchas[this.desenhadas++];
       if (mancha) this.raspar(mancha);

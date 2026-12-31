@@ -1,4 +1,10 @@
-import { Cobertura, LIMIAR_REVELADA, gerarManchas, progressoRolagem } from './revelacao';
+import {
+  Cobertura,
+  LIMIAR_REVELADA,
+  avancoRolagem,
+  gerarManchas,
+  progressoRolagem,
+} from './revelacao';
 
 describe('Cobertura (quanto da capa já foi raspado)', () => {
   it('começa sem nada revelado', () => {
@@ -46,6 +52,16 @@ describe('progressoRolagem', () => {
     expect(meio).toBeGreaterThan(0);
     expect(meio).toBeLessThan(1);
     expect(progressoRolagem(-200, 800)).toBe(1);
+  });
+});
+
+describe('avancoRolagem (depois de recomeçar)', () => {
+  it('avança o mesmo rolando para baixo ou para cima, no ritmo da revelação pela posição', () => {
+    const porPosicao = progressoRolagem(400, 800) - progressoRolagem(500, 800);
+
+    expect(avancoRolagem(100, 800)).toBeCloseTo(porPosicao);
+    expect(avancoRolagem(-100, 800)).toBeCloseTo(porPosicao);
+    expect(avancoRolagem(0, 800)).toBe(0);
   });
 });
 

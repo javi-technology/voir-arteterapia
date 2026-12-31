@@ -172,4 +172,37 @@ test.describe('pincel no celular', () => {
     await expect(canvas).toHaveClass(/opacity-0/);
     await expect(page.locator('app-revelacao-obra output')).toHaveText('Pintura revelada.');
   });
+
+  for (const altura of [0.5, 0.3]) {
+    test(`"Recomeçar" cobre a obra a ${String(altura * 100)}% da tela e a rolagem volta a pintar`, async ({
+      page,
+    }) => {
+      await page.goto('/');
+      const canvas = page.locator('app-revelacao-obra canvas');
+      const status = page.locator('app-revelacao-obra output');
+      await canvas.evaluate((c, f) => {
+        window.scrollBy(0, c.getBoundingClientRect().top - window.innerHeight * f);
+      }, altura);
+      await expect(canvas).toHaveClass(/opacity-0/);
+
+      await page.getByRole('button', { name: 'Recomeçar' }).tap();
+      await expect(canvas).not.toHaveClass(/opacity-0/);
+      await expect(status).toHaveText('');
+      expect(await veu(page, [[0.03, 0.5]])).toEqual([1]);
+
+      // Um pouco de rolagem pinta só o começo.
+      await page.evaluate(() => {
+        window.scrollBy(0, 60);
+      });
+      await expect.poll(async () => (await veu(page, [[0.03, 0.5]]))[0]).toBeLessThan(0.2);
+      await expect(canvas).not.toHaveClass(/opacity-0/);
+
+      // Voltar também conta: a pintura termina sem a obra precisar sair da tela.
+      await page.evaluate(() => {
+        window.scrollBy(0, -200);
+      });
+      await expect(canvas).toHaveClass(/opacity-0/);
+      await expect(status).toHaveText('Pintura revelada.');
+    });
+  }
 });
