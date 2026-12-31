@@ -179,7 +179,7 @@ export function contratoRepositorioColeta(fixture: Fixture): void {
       expect(await repo.resolverToken(TOKEN_1)).toBeNull();
     });
 
-    it('empresa inativa: empresa_inativa, sem gerar link (PENDENTE)', async () => {
+    it('empresa inativa: empresa_inativa, sem gerar link (só leitura, decidido pelo Vinicius)', async () => {
       repo = await fixture.criar({
         ...SEMENTE,
         empresas: { ...SEMENTE.empresas, 'empresa-a': { nomeFantasia: 'Empresa A', ativa: false } },

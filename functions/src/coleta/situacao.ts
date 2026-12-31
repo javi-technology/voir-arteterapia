@@ -29,7 +29,9 @@ export { diaEmSaoPaulo };
 
 /**
  * Situação da coleta no instante dado. Só `aberta` aceita respostas.
- * PENDENTE: empresa inativa não recebe respostas (regra a confirmar com o Vinicius).
+ * Empresa inativa fica só leitura (decidido pelo Vinicius, #3): com o projeto agendado ou em
+ * coleta a situação da #3 é "pausado", e a coleta vira `empresa_inativa` (não recebe respostas;
+ * no público, o mesmo 410 neutro). Projeto encerrado vence: `encerrada`.
  */
 export function situacaoColeta(
   projeto: ProjetoColeta,
@@ -63,7 +65,7 @@ export function motivoParaNaoAbrir(
     case 'encerrado':
       return 'projeto_encerrado';
     case 'pausado':
-      // PENDENTE: empresa inativa não pode abrir coleta (regra a confirmar com o Vinicius).
+      // Empresa inativa fica só leitura (decidido pelo Vinicius, #3): não gera nem reabre link.
       return 'empresa_inativa';
     case 'agendado':
     case 'em-coleta':
