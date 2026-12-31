@@ -34,7 +34,7 @@ export async function montarRelatorio(
   const dados = await deps.fonteRelatorio.buscarProjeto(empresaId, projetoId);
   if (!dados) return null;
   const agora = deps.relogio();
-  const { situacao } = situacaoProjeto(dados.projeto, agora);
+  const { situacao } = situacaoProjeto(dados.projeto, agora, { empresaAtiva: dados.empresaAtiva });
   const questionario = deps.questionarioRelatorio;
   const respostas = await deps.fonteRelatorio.listarRespostas(
     empresaId,
@@ -51,7 +51,7 @@ export async function montarRelatorio(
     leitor === 'empresa' && situacao !== 'encerrado'
       ? {
           status: 'bloqueado',
-          motivo: 'coleta_em_andamento',
+          motivo: situacao === 'pausado' ? 'coleta_pausada' : 'coleta_em_andamento',
           totalRespondentes: calculado.totalRespondentes,
           limiarMinimo: deps.configuracaoRelatorio.limiarMinimoRespondentes,
         }

@@ -71,9 +71,10 @@ export interface ResultadoDimensao {
  * - `limiar`: menos respondentes que o limiar de anonimato;
  * - `coleta_em_andamento`: decidido pelo Vinicius, a empresa só vê o relatório com o projeto
  *   encerrado (à mão ou com o prazo vencido). Recalcular a cada nova resposta durante a coleta
- *   permitiria tirar as notas de uma pessoa pela diferença entre dois relatórios.
+ *   permitiria tirar as notas de uma pessoa pela diferença entre dois relatórios;
+ * - `coleta_pausada`: mesma regra, com o projeto "pausado" (empresa encerrada, #3).
  */
-export type MotivoBloqueio = 'limiar' | 'coleta_em_andamento';
+export type MotivoBloqueio = 'limiar' | 'coleta_em_andamento' | 'coleta_pausada';
 
 export interface RelatorioBloqueado {
   readonly status: 'bloqueado';

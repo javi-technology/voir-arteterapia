@@ -64,6 +64,16 @@ const FAIXAS: Record<
 
 const ORDEM_RESUMO: Faixa[] = ['favoravel', 'intermediario', 'risco'];
 
+const COLETA_PAUSADA = 'Coleta pausada: empresa encerrada';
+
+/** Etiqueta do cabeçalho por situação (Record exaustivo: nova situação não compila sem texto). */
+const ETIQUETAS_COLETA: Record<RelatorioDoProjeto['projeto']['situacao'], string> = {
+  agendado: 'Coleta agendada',
+  'em-coleta': 'Coleta em andamento',
+  encerrado: 'Coleta encerrada',
+  pausado: 'Coleta pausada',
+};
+
 const MENSAGEM_PDF_GENERICA = 'Não foi possível gerar o PDF. Tente de novo em instantes.';
 
 /** Mensagem da falha do PDF por status da api. */
@@ -201,7 +211,23 @@ function dataHora(iso: string): string {
                       <h2 id="titulo-bloqueado" class="text-[1.75rem] text-verde-texto">
                         Relatório ainda não disponível
                       </h2>
-                      @if (r.resultado.motivo === 'coleta_em_andamento') {
+                      @if (r.resultado.motivo === 'coleta_pausada') {
+                        <!-- Empresa encerrada: a empresa vê só a contagem, sem datas da coleta. -->
+                        <p class="mt-2 font-bold">{{ coletaPausada }}.</p>
+                        <p class="mt-2">
+                          Para proteger o anonimato de quem respondeu, o relatório só aparece com o
+                          projeto encerrado.
+                        </p>
+                        <p class="mt-5 text-lg font-bold">
+                          {{ r.resultado.totalRespondentes }}
+                          {{
+                            r.resultado.totalRespondentes === 1
+                              ? 'resposta recebida'
+                              : 'respostas recebidas'
+                          }}
+                          até agora
+                        </p>
+                      } @else if (r.resultado.motivo === 'coleta_em_andamento') {
                         <!-- Decidido pelo Vinicius: durante a coleta a empresa vê só a contagem. -->
                         @if (r.projeto.situacao === 'agendado') {
                           <p class="mt-2">A coleta começa em {{ data(r.projeto.inicioColeta) }}.</p>
@@ -551,6 +577,7 @@ export default class RelatorioPagina {
 
   protected readonly faixas = FAIXAS;
   protected readonly fraseFaixas = FRASE_FAIXAS;
+  protected readonly coletaPausada = COLETA_PAUSADA;
   protected readonly ordemResumo = ORDEM_RESUMO;
   protected readonly numero = numero;
   protected readonly data = data;
@@ -581,9 +608,8 @@ export default class RelatorioPagina {
   });
 
   protected readonly etiquetaColeta = computed(() => {
-    const situacao = this.relatorio()?.projeto.situacao;
-    if (situacao === 'encerrado') return 'Coleta encerrada';
-    return situacao === 'agendado' ? 'Coleta agendada' : 'Coleta em andamento';
+    const situacao = this.relatorio()?.projeto.situacao ?? 'em-coleta';
+    return ETIQUETAS_COLETA[situacao];
   });
 
   protected readonly periodo = computed(() => {
@@ -747,6 +773,9 @@ export default class RelatorioPagina {
   protected explicacaoLimiar(r: RelatorioDoProjeto): string {
     if (r.projeto.situacao === 'encerrado') {
       return 'A coleta foi encerrada com menos respostas que o mínimo, então os resultados não podem ser mostrados.';
+    }
+    if (r.projeto.situacao === 'pausado') {
+      return `${COLETA_PAUSADA}. A coleta volta se a empresa for reativada.`;
     }
     if (r.projeto.situacao === 'agendado') {
       return `A coleta começa em ${data(r.projeto.inicioColeta)} e vai até ${data(r.projeto.fimColeta)}.`;

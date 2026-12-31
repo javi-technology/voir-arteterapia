@@ -3,6 +3,8 @@ import type { RespostasIndividuais } from './tipos';
 /** Dados do projeto que aparecem no cabeçalho do relatório. */
 export interface ProjetoDoRelatorio {
   readonly empresa: { readonly id: string; readonly nomeFantasia: string };
+  /** Empresa ativa? Só alimenta a situação (inativa deixa o projeto "pausado"); não sai no JSON. */
+  readonly empresaAtiva: boolean;
   readonly projeto: {
     readonly id: string;
     readonly nome: string;

@@ -15,7 +15,7 @@ export type ResultadoRelatorio =
   | {
       status: 'bloqueado';
       /** `coleta_em_andamento`: decidido pelo Vinicius, a empresa só vê o relatório com o projeto encerrado. */
-      motivo: 'limiar' | 'coleta_em_andamento';
+      motivo: 'limiar' | 'coleta_em_andamento' | 'coleta_pausada';
       totalRespondentes: number;
       limiarMinimo: number;
     }
@@ -35,7 +35,7 @@ export interface RelatorioDoProjeto {
     fimColeta: string;
     status: 'ativo' | 'encerrado';
     /** Situação derivada pela api (regra da #3): é ela que decide a etiqueta da coleta. */
-    situacao: 'agendado' | 'em-coleta' | 'encerrado';
+    situacao: 'agendado' | 'em-coleta' | 'encerrado' | 'pausado';
   };
   questionario: { id: string; versao: string };
   configuracao: {

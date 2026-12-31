@@ -21,6 +21,7 @@ export function criarFonteRelatorioFirestore(
       if (!empresa || !projeto) return null;
       return {
         empresa: { id: empresa.id, nomeFantasia: empresa.nomeFantasia },
+        empresaAtiva: empresa.ativa,
         projeto: {
           id: projeto.id,
           nome: projeto.nome,
