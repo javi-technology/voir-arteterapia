@@ -185,4 +185,6 @@ test('a espiral do sistema é exibida com pelo menos 40 px (era 30)', async ({ p
   await page.locator('app-marca-sistema').waitFor();
   const [m] = await medir(page, 'app-marca-sistema app-espiral');
   expect(m?.largura).toBeGreaterThanOrEqual(40);
+  const link = await page.locator('app-marca-sistema a').boundingBox();
+  expect(link?.height, 'alvo de toque').toBeGreaterThanOrEqual(44);
 });

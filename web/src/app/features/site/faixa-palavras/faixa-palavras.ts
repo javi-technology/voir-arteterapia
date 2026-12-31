@@ -30,7 +30,8 @@ const CURVA = [
           stroke-width="44"
           stroke-linecap="round"
         />
-        <text class="fill-creme-claro font-sans font-bold" font-size="22" letter-spacing="3">
+        <!-- dy centra as letras na espessura do traço. -->
+        <text class="fill-creme-claro font-sans font-bold" font-size="22" letter-spacing="3" dy="7">
           <!-- A curva começa fora da tela: o texto entra depois da borda, com a palavra inteira. -->
           <textPath href="#curva-palavras" startOffset="40">{{ palavras }}</textPath>
         </text>

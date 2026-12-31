@@ -34,7 +34,17 @@ for (const largura of [320, 360, 768, 1440, 1920, 2560]) {
         Math.max(...letras.map((e) => e.y + e.height)) - y,
       );
       const s = svg.getBoundingClientRect();
+      // Distância da linha de base da 1ª letra ao meio da faixa.
+      const base = texto.getStartPositionOfChar(0);
+      const comprimento = faixa.getTotalLength();
+      const desvio = Math.min(
+        ...Array.from({ length: 400 }, (_, i) => {
+          const p = faixa.getPointAtLength(Math.min(i * 0.5, comprimento));
+          return Math.hypot(p.x - base.x, p.y - base.y);
+        }),
+      );
       return {
+        desvio,
         svg: { topo: s.top, base: s.bottom, esquerda: s.left, direita: s.right },
         faixa: naTela(faixa.getBBox(), parseFloat(getComputedStyle(faixa).strokeWidth) / 2),
         texto: naTela(caixaTexto, 0),
@@ -56,6 +66,9 @@ for (const largura of [320, 360, 768, 1440, 1920, 2560]) {
     expect(m.escala.x).toBeCloseTo(m.escala.y, 3);
     expect([m.escala.b, m.escala.c]).toEqual([0, 0]);
     expect(m.corpo).toBeGreaterThanOrEqual(18);
+    // Letras centradas na espessura: a linha de base desce cerca de um terço do corpo.
+    expect(m.desvio).toBeGreaterThan(m.corpo * 0.25);
+    expect(m.desvio).toBeLessThan(m.corpo * 0.4);
   });
 }
 

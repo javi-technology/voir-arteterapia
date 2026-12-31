@@ -280,6 +280,9 @@ describe('site institucional: placeholders e imagens', () => {
     el.querySelectorAll('img').forEach((img) => {
       expect(img.getAttribute('alt')).toBe('');
     });
+    el.querySelectorAll('app-figuras').forEach((figuras) => {
+      expect(figuras.getAttribute('aria-hidden')).toBe('true');
+    });
     el.querySelectorAll('svg').forEach((svg) => {
       expect(svg.closest('[aria-hidden="true"]')).not.toBeNull();
     });

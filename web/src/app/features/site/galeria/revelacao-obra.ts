@@ -46,6 +46,7 @@ const REVELADA = 'Pintura revelada.';
           #capa
           aria-hidden="true"
           class="absolute inset-0 size-full transition-opacity duration-800"
+          [class.cursor-crosshair]="!revelada()"
           [class.opacity-0]="revelada()"
           [class.pointer-events-none]="revelada()"
           (pointermove)="aoMoverPonteiro($event)"
@@ -153,7 +154,10 @@ export class RevelacaoObra {
       this.concluir(porAcaoDoUsuario);
       return;
     }
-    if (this.modoToque) this.revelarPelaRolagem();
+    if (this.modoToque) {
+      this.revelarPelaRolagem();
+      if (!porAcaoDoUsuario) this.estado.set('');
+    }
   }
 
   protected aoMoverPonteiro(evento: PointerEvent): void {
@@ -173,9 +177,10 @@ export class RevelacaoObra {
 
   private revelarPelaRolagem(): void {
     if (!this.modoToque || this.revelada()) return;
-    const topo = this.tela().nativeElement.getBoundingClientRect().top;
+    const { top: topo, height: altura } = this.tela().nativeElement.getBoundingClientRect();
+    if (!altura) return;
     const alturaJanela = window.innerHeight || 800;
-    if (topo < alturaJanela && window.scrollY > 0) {
+    if (topo < alturaJanela) {
       this.progresso = Math.max(this.progresso, progressoRolagem(topo, alturaJanela));
     }
     this.pintarAte(this.progresso);

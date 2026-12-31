@@ -159,6 +159,31 @@ describe('RevelacaoObra (obra do dia na galeria)', () => {
     expect(el.querySelector('output')?.textContent.trim()).toBe('Pintura revelada.');
   });
 
+  it('no toque, com a obra já visível ao abrir (sem rolagem), revela sem anunciar', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 340, 212),
+    );
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(340);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(212);
+
+    const el = await render({});
+    TestBed.tick();
+
+    expect(window.scrollY).toBe(0);
+    expect(el.querySelector('canvas')?.classList).toContain('opacity-0');
+    expect(el.querySelector('output')?.textContent.trim()).toBe('');
+  });
+
+  it('mostra o cursor de pintura só enquanto há véu para raspar', async () => {
+    const el = await render(MOUSE);
+    expect(el.querySelector('canvas')?.classList).toContain('cursor-crosshair');
+
+    botao(el, 'Revelar a pintura').click();
+    TestBed.tick();
+
+    expect(el.querySelector('canvas')?.classList).not.toContain('cursor-crosshair');
+  });
+
   it('os botões são acessíveis por teclado (button nativo, type="button")', async () => {
     const el = await render(MOUSE);
 

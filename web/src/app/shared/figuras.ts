@@ -39,7 +39,7 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
       />
     </div>
   `,
-  host: { class: 'block' },
+  host: { 'aria-hidden': 'true', class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Figuras {}
