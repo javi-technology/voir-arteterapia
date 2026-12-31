@@ -83,6 +83,7 @@ describe('FonteRelatorio no Firestore (emulador)', () => {
   it('lê empresa e projeto só com os campos do cabeçalho do relatório', async () => {
     await expect(fonte().buscarProjeto('emp-a', 'proj-a')).resolves.toEqual({
       empresa: { id: 'emp-a', nomeFantasia: 'Padaria Aurora' },
+      empresaAtiva: true,
       projeto: {
         id: 'proj-a',
         nome: 'Clima 2026',
@@ -99,6 +100,7 @@ describe('FonteRelatorio no Firestore (emulador)', () => {
     const dados = await fonte().buscarProjeto('emp-a', 'proj-a');
 
     expect(dados?.projeto.status).toBe('encerrado');
+    expect(dados?.empresaAtiva).toBe(false);
     await expect(fonte().listarRespostas('emp-a', 'proj-a', 'v2')).resolves.toHaveLength(2);
   });
 

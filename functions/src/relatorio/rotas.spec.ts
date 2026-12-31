@@ -38,9 +38,11 @@ function projeto(
   projetoId: string,
   nome: string,
   extra: Partial<ProjetoDoRelatorio['projeto']> = {},
+  empresaAtiva = true,
 ): ProjetoDoRelatorio {
   return {
     empresa: { id: empresaId, nomeFantasia: `Empresa ${empresaId}` },
+    empresaAtiva,
     projeto: {
       id: projetoId,
       nome,
@@ -68,6 +70,21 @@ function criarFonte(): FonteRelatorio & { chamadas: string[] } {
       status: 'ativo',
       fimColeta: '2026-04-30',
     }),
+    // Empresa encerrada (inativa): projeto que estaria em coleta fica "pausado" (#3).
+    'emp-a/proj-pausado': projeto(
+      'emp-a',
+      'proj-pausado',
+      'Pausado',
+      { status: 'ativo', fimColeta: '2026-04-30' },
+      false,
+    ),
+    'emp-a/proj-inativa-encerrado': projeto(
+      'emp-a',
+      'proj-inativa-encerrado',
+      'Inativa encerrado',
+      {},
+      false,
+    ),
     'emp-a/proj-agendado': projeto('emp-a', 'proj-agendado', 'Agendado', {
       status: 'ativo',
       inicioColeta: '2026-05-01',
@@ -82,6 +99,8 @@ function criarFonte(): FonteRelatorio & { chamadas: string[] } {
     'emp-a/proj-em-coleta/v2': cinco,
     'emp-a/proj-prazo/v2': cinco,
     'emp-a/proj-coleta-pequena/v2': [{ a1: 1 }, { a1: 2 }],
+    'emp-a/proj-pausado/v2': cinco,
+    'emp-a/proj-inativa-encerrado/v2': cinco,
   };
   const chamadas: string[] = [];
   return {
@@ -575,5 +594,57 @@ describe('rodada 1 do Prumo', () => {
       .set('Authorization', 'Bearer token-a');
 
     expect((res.body as { resultado: { motivo: string } }).resultado.motivo).toBe('limiar');
+  });
+});
+
+describe('projeto pausado (empresa encerrada, situação da #3)', () => {
+  const PAUSADO = '/api/empresa/projetos/proj-pausado/relatorio';
+
+  it('empresa vê o pausado bloqueado com motivo coleta_pausada, só com a contagem', async () => {
+    const { app } = montar();
+
+    const res = await request(app).get(PAUSADO).set('Authorization', 'Bearer token-a');
+
+    const corpo = res.body as { resultado: unknown; projeto: { situacao: string } };
+    expect(corpo.projeto.situacao).toBe('pausado');
+    expect(corpo.resultado).toEqual({
+      status: 'bloqueado',
+      motivo: 'coleta_pausada',
+      totalRespondentes: 6,
+      limiarMinimo: 5,
+    });
+  });
+
+  it('empresa não baixa o PDF do pausado (409)', async () => {
+    const { app } = montar();
+
+    const res = await request(app).get(`${PAUSADO}/pdf`).set('Authorization', 'Bearer token-a');
+
+    expect(res.status).toBe(409);
+  });
+
+  it('admin continua vendo o parcial do pausado', async () => {
+    const { app } = montar();
+
+    const res = await request(app)
+      .get('/api/admin/empresas/emp-a/projetos/proj-pausado/relatorio')
+      .set('Authorization', 'Bearer token-admin');
+
+    const corpo = res.body as { resultado: { status: string }; projeto: { situacao: string } };
+    expect(corpo.projeto.situacao).toBe('pausado');
+    expect(corpo.resultado.status).toBe('liberado');
+  });
+
+  it('empresa inativa com projeto encerrado continua lendo o relatório (só leitura)', async () => {
+    const { app } = montar();
+
+    const res = await request(app)
+      .get('/api/empresa/projetos/proj-inativa-encerrado/relatorio')
+      .set('Authorization', 'Bearer token-a');
+
+    const corpo = res.body as { resultado: { status: string }; projeto: { situacao: string } };
+    expect(corpo.projeto.situacao).toBe('encerrado');
+    expect(corpo.resultado.status).toBe('liberado');
+    expect(JSON.stringify(corpo)).not.toContain('empresaAtiva');
   });
 });

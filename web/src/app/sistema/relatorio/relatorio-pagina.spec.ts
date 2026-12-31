@@ -651,3 +651,44 @@ describe('RelatorioPagina: rodada 1 do Prumo', () => {
     expect(TestBed.inject(Title).getTitle()).toBe('Relatório do projeto | Voir arteterapia');
   });
 });
+
+describe('RelatorioPagina: projeto pausado (empresa encerrada)', () => {
+  const PAUSADO: RelatorioDoProjeto = {
+    ...LIBERADO,
+    projeto: { ...LIBERADO.projeto, status: 'ativo', situacao: 'pausado', fimColeta: '2026-04-30' },
+    resultado: {
+      status: 'bloqueado',
+      motivo: 'coleta_pausada',
+      totalRespondentes: 6,
+      limiarMinimo: 5,
+    },
+  };
+
+  it('empresa vê "Coleta pausada: empresa encerrada", sem datas de início ou fim da coleta', async () => {
+    const { el } = await liberado(PAUSADO);
+
+    expect(el.querySelectorAll('[aria-labelledby="titulo-bloqueado"]')).toHaveLength(1);
+    expect(texto(el)).toContain('Coleta pausada: empresa encerrada');
+    expect(texto(el)).toContain('6 respostas recebidas até agora');
+    expect(texto(el)).not.toMatch(/termina em|terminar, em|começa em|segue aberta/);
+    expect(el.querySelector('[data-dimensao]')).toBeNull();
+    expect(texto(el)).not.toContain('Baixar PDF');
+  });
+
+  it('a etiqueta do cabeçalho diz "Coleta pausada"', async () => {
+    const { el } = await liberado(PAUSADO);
+
+    expect(texto(el.querySelector('[aria-label="Dados do projeto"]'))).toContain('Coleta pausada');
+    expect(texto(el)).not.toContain('Coleta em andamento');
+  });
+
+  it('admin no pausado abaixo do limiar não lê "segue aberta"', async () => {
+    const { el } = await liberado({
+      ...PAUSADO,
+      resultado: { status: 'bloqueado', motivo: 'limiar', totalRespondentes: 2, limiarMinimo: 5 },
+    });
+
+    expect(texto(el)).toContain('Coleta pausada: empresa encerrada');
+    expect(texto(el)).not.toMatch(/segue aberta|começa em/);
+  });
+});

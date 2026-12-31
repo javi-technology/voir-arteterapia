@@ -32,6 +32,7 @@ const fonteRelatorio: FonteRelatorio = {
   buscarProjeto: () =>
     Promise.resolve({
       empresa: { id: 'emp-a', nomeFantasia: 'Empresa A' },
+      empresaAtiva: true,
       projeto: {
         id: 'proj-a',
         nome: 'Clima',
