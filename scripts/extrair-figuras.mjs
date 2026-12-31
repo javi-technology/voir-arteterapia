@@ -6,7 +6,7 @@
 // Uso (a referência fica fora do repositório):
 //   node scripts/extrair-figuras.mjs \
 //     $HOME/orca/voir-arteterapia-referencias/correcao-frontend-referencia-figuras-e-logo.png \
-//     web/public/marca/figuras-referencia.png
+//     web/src/assets/marca/figuras-referencia.png
 import { readFileSync, writeFileSync } from 'node:fs';
 import console from 'node:console';
 import process from 'node:process';

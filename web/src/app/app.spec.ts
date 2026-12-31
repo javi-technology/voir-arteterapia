@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TestBed } from '@angular/core/testing';
-import { SiteInstitucional } from './site/site-institucional';
-import { LINKS_SITE } from './site/compartilhados/links';
-import { TEXTO_HEROI } from './site/heroi/textos';
-import { CURVA_SUAVE } from './site/compartilhados/transicao';
+import { SiteInstitucional } from './features/site/site-institucional';
+import { LINKS_SITE } from './shared/links';
+import { TEXTO_HEROI } from './features/site/heroi/textos';
+import { CURVA_SUAVE } from './shared/transicao';
 
 // jsdom não tem canvas: a capa da galeria simplesmente não é desenhada nos testes.
 beforeEach(() => {
@@ -250,7 +250,7 @@ describe('site institucional: placeholders e imagens', () => {
     expect(el.querySelectorAll('app-espiral').length).toBeGreaterThan(0);
     expect(fontes).toContain('/marca/figuras-referencia.png');
     ['logo-voir.svg', 'figuras-referencia.png'].forEach((arquivo) => {
-      expect(existsSync(resolve(__dirname, '../../public/marca', arquivo))).toBe(true);
+      expect(existsSync(resolve(__dirname, '../assets/marca', arquivo))).toBe(true);
     });
   });
 

@@ -2,7 +2,7 @@ import type {
   Faixa,
   RelatorioDoProjeto,
   ResultadoDimensao,
-} from '../../src/app/sistema/relatorio/relatorio.tipos';
+} from '../../src/app/features/sistema/relatorio/relatorio.tipos';
 
 /** Relatório fictício (dados inventados) para os testes no navegador e os prints da QA. */
 const d = (
