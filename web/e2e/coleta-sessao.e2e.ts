@@ -118,6 +118,17 @@ for (const largura of [1440, 360]) {
         '/sistema/admin/empresas/emp-a',
       );
       await expect(painel.getByRole('button', { name: /Gerar|Reabrir/ })).toHaveCount(0);
+      await print(page, 'coleta-admin-empresa-inativa-sem-link');
+
+      // Com o link já gerado, Copiar fica desativado com o motivo, como na visão da empresa.
+      await page.goto('/sistema/admin/empresas/emp-a');
+      estado.coletas = { 'p-1': { token: TOKEN, aberta: true } };
+      await page.goto('/sistema/admin/empresas/emp-a/projetos/p-1');
+      const copiar = painel.getByRole('button', { name: 'Copiar link' });
+      await expect(copiar).toBeDisabled();
+      await expect(copiar).toHaveAccessibleDescription(
+        'A empresa está inativa; o link não recebe respostas.',
+      );
       await print(page, 'coleta-admin-empresa-inativa');
     });
 
@@ -137,6 +148,12 @@ for (const largura of [1440, 360]) {
         'Projeto encerrado: reabra o projeto para gerar ou reabrir o link.',
       );
       await expect(painel.getByRole('button', { name: /Gerar|Reabrir/ })).toHaveCount(0);
+      // Ateliê: o admin não copia um link que não recebe respostas (como a empresa).
+      const copiar = painel.getByRole('button', { name: 'Copiar link' });
+      await expect(copiar).toBeDisabled();
+      await expect(copiar).toHaveAccessibleDescription(
+        'A coleta está encerrada; o link não recebe respostas.',
+      );
       await print(page, 'coleta-admin-projeto-encerrado');
     });
 
@@ -161,7 +178,7 @@ for (const largura of [1440, 360]) {
       [
         'encerrada',
         { token: TOKEN, aberta: false, situacao: 'fechada' },
-        'Copiar está desativado porque a coleta não está recebendo respostas agora.',
+        'A coleta está fechada; o link não recebe respostas.',
       ],
       [
         'fora-do-prazo',

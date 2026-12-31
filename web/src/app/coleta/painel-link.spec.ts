@@ -209,7 +209,7 @@ describe('PainelLinkColeta', () => {
       const copiar = botao(/copiar link/i);
       expect(copiar?.hasAttribute('disabled')).toBe(true);
       const motivo = el.querySelector('#' + (copiar?.getAttribute('aria-describedby') ?? '_'));
-      expect(texto(motivo)).toMatch(/não está recebendo respostas/i);
+      expect(texto(motivo)).toMatch(/o link não recebe respostas/i);
     },
   );
 
@@ -518,6 +518,76 @@ describe('PainelLinkColeta', () => {
       expect(botao(/reabrir coleta/i)).toBeUndefined();
       expect(document.activeElement).toBe(motivo());
       expect(motivo()?.getAttribute('tabindex')).toBe('-1');
+    });
+  });
+
+  describe('Ateliê: Copiar desativado sempre que o link não recebe respostas, para admin e empresa', () => {
+    const MOTIVO = {
+      fechada: 'A coleta está fechada; o link não recebe respostas.',
+      encerrada: 'A coleta está encerrada; o link não recebe respostas.',
+      empresa_inativa: 'A empresa está inativa; o link não recebe respostas.',
+    } as const;
+
+    function conferirBloqueado(esperado: string): void {
+      const copiar = botao(/copiar link/i);
+      expect(copiar?.disabled).toBe(true);
+      expect(copiar?.classList).toContain('btn-desativado');
+      expect(copiar?.classList).not.toContain('btn-primario');
+      const motivo = el.querySelector('#' + (copiar?.getAttribute('aria-describedby') ?? '_'));
+      expect(texto(motivo)).toBe(esperado);
+    }
+
+    for (const modo of ['admin', 'empresa'] as const) {
+      it.each(['fechada', 'encerrada', 'empresa_inativa'] as const)(
+        `${modo}: coleta %s deixa Copiar desativado, tracejado e com o motivo`,
+        async (situacao) => {
+          await montar(modo, { ...ABERTA, aberta: situacao !== 'fechada', situacao });
+
+          conferirBloqueado(MOTIVO[situacao]);
+        },
+      );
+
+      it.each(['aberta', 'nao_iniciada'] as const)(
+        `${modo}: coleta %s mantém Copiar ativo, sem motivo`,
+        async (situacao) => {
+          await montar(modo, { ...ABERTA, situacao });
+
+          const copiar = botao(/copiar link/i);
+          expect(copiar?.disabled).toBe(false);
+          expect(copiar?.classList).toContain('btn-primario');
+          expect(copiar?.classList).not.toContain('btn-desativado');
+          expect(copiar?.hasAttribute('aria-describedby')).toBe(false);
+        },
+      );
+    }
+
+    it('admin: projeto encerrado à mão bloqueia Copiar mesmo se a situação do link ainda não mudou', async () => {
+      fixture.componentRef.setInput('situacaoProjeto', 'encerrado');
+      fixture.componentRef.setInput('motivoEncerramento', 'equipe');
+      await montar('admin', { ...ABERTA, aberta: false, situacao: 'fechada' });
+
+      conferirBloqueado(MOTIVO.encerrada);
+    });
+
+    it('admin: empresa inativa (pausado) bloqueia Copiar com o motivo da empresa', async () => {
+      fixture.componentRef.setInput('empresaAtiva', false);
+      fixture.componentRef.setInput('situacaoProjeto', 'pausado');
+      await montar('admin', { ...ABERTA, aberta: false, situacao: 'fechada' });
+
+      conferirBloqueado(MOTIVO.empresa_inativa);
+    });
+
+    it('Compartilhar também fica desativado quando Copiar está', async () => {
+      Object.defineProperty(navigator, 'share', { value: vi.fn(), configurable: true });
+      try {
+        fixture = TestBed.createComponent(PainelLinkColeta);
+        el = fixture.nativeElement as HTMLElement;
+        await montar('admin', { ...ABERTA, situacao: 'encerrada' });
+
+        expect(botao(/compartilhar/i)?.disabled).toBe(true);
+      } finally {
+        Reflect.deleteProperty(navigator, 'share');
+      }
     });
   });
 });
