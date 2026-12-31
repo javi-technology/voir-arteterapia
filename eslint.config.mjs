@@ -10,7 +10,7 @@ export default defineConfig(
     ignores: ['**/node_modules/', '**/dist/', '**/lib/', '**/coverage/', '**/.angular/'],
   },
   {
-    files: ['**/*.ts'],
+    files: ['**/*.ts', '**/*.mts'],
     extends: [eslint.configs.recommended, tseslint.configs.strictTypeChecked, prettier],
     languageOptions: {
       parserOptions: {

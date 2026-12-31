@@ -34,11 +34,13 @@ clientes, projetos e relatórios COPSOQ. Projeto Firebase: `voirarteterapia`.
 │       ├── scripts/        # script do primeiro admin (fora do deploy)
 │       └── index.ts        # exporta somente a função `api`
 ├── tests/rules/            # testes das regras do Firestore e do Storage no emulador
+├── tests/implantacao/      # firebase.json, workflows e ambiente de produção (sem acesso real)
 ├── firestore.rules         # regras do Firestore (fechadas)
 ├── firestore.indexes.json  # índices do Firestore
 ├── storage.rules           # regras do Storage (fechadas)
 ├── firebase.json           # Hosting, Functions, Firestore, Storage e emuladores
-└── .github/workflows/ci.yml
+├── .github/workflows/ci.yml     # verificação em PR e na main (sem credenciais)
+└── .github/workflows/deploy.yml # deploy por WIF depois do CI verde na main
 ```
 
 ## Rotas da API

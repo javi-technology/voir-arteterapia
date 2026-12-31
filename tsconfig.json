@@ -6,7 +6,7 @@
   "include": [
     "tests/rules/**/*.ts",
     "tests/implantacao/**/*.ts",
-    "vitest.rules.config.ts",
-    "vitest.implantacao.config.ts"
+    "vitest.rules.config.mts",
+    "vitest.implantacao.config.mts"
   ]
 }

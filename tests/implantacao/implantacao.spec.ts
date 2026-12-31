@@ -86,6 +86,20 @@ describe('projeto Firebase (firebase.json e .firebaserc)', () => {
     expect(regras[responder]?.headers).toEqual([{ key: 'Referrer-Policy', value: 'no-referrer' }]);
   });
 
+  it('HTML sempre revalidado e assets com hash e fontes em cache imutável', () => {
+    const regras = config.hosting.headers ?? [];
+    const cache = (source: string) =>
+      regras.find((h) => h.source === source)?.headers.find((c) => c.key === 'Cache-Control')
+        ?.value;
+    const posicao = (source: string) => regras.findIndex((h) => h.source === source);
+    // A regra geral (rotas da SPA e index.html) vem antes das específicas, que prevalecem.
+    expect(cache('**')).toBe('no-cache');
+    expect(cache('**/*.@(js|css)')).toBe('public, max-age=31536000, immutable');
+    expect(cache('/fontes/**')).toBe('public, max-age=31536000, immutable');
+    expect(posicao('**/*.@(js|css)')).toBeGreaterThan(posicao('**'));
+    expect(posicao('/fontes/**')).toBeGreaterThan(posicao('**'));
+  });
+
   it('as consultas existentes não exigem índice composto', () => {
     // Único filtro: respostas por versaoQuestionario (igualdade em um campo, índice automático).
     expect(lerJson('firestore.indexes.json')).toEqual({ indexes: [], fieldOverrides: [] });
