@@ -33,9 +33,12 @@
           Envie este link aos funcionários participantes. Ele não pede login e as respostas são
           anônimas.
         </p>
-        <p class="mt-1 text-sm font-bold text-vinho-escuro">
-          Quem tiver o link pode responder; envie só aos participantes.
-        </p>
+        <!-- Só quando o link recebe respostas: senão contradiria o motivo do Copiar desativado. -->
+        @if (!copiaBloqueada()) {
+          <p class="mt-1 text-sm font-bold text-vinho-escuro">
+            Quem tiver o link pode responder; envie só aos participantes.
+          </p>
+        }
         <div class="mt-2 flex flex-col gap-2 tablet:flex-row">
           <input
             #campo
