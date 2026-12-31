@@ -9,7 +9,10 @@ import { expect, test, type Page } from '@playwright/test';
 const PROPORCAO = {
   espiral: 328.93 / 296.28, // logo-voir.svg oficial
   'espiral-preta': 328.93 / 296.28, // logo-voir-preto.svg: mesma geometria, só o fill preto
-  figuras: 463 / 446, // figuras-referencia.png (recorte do PNG de referência; SVG oficial pendente)
+  'carinha-1': 89.47 / 87.39,
+  'carinha-2': 88.55 / 84.53,
+  'carinha-3': 87.55 / 85.11,
+  'carinha-4': 87.52 / 89.26,
 } as const;
 
 const LARGURAS = [320, 360, 768, 1440] as const;
@@ -22,8 +25,11 @@ const PONTOS = [
   ['app-heroi app-espiral', 'espiral', 1],
   ['app-rodape > footer > app-espiral', 'espiral', 1],
   ['app-pessoas app-espiral', 'espiral-preta', 1],
-  ['app-heroi app-figuras', 'figuras', 1],
-  ['app-caminhos app-figuras', 'figuras', 1],
+  ...(['app-heroi', 'app-caminhos'] as const).flatMap((area) =>
+    (['carinha-1', 'carinha-2', 'carinha-3', 'carinha-4'] as const).map(
+      (c) => [`${area} app-figuras img[src="/marca/${c}.svg"]`, c, 1] as const,
+    ),
+  ),
 ] as const;
 
 interface Medida {
@@ -122,13 +128,9 @@ for (const largura of LARGURAS) {
 
         expect(medidas.length).toBeGreaterThanOrEqual(minimo);
         for (const m of medidas) {
-          expect(m.src).toBe(
-            {
-              espiral: '/marca/logo-voir.svg',
-              'espiral-preta': '/marca/logo-voir-preto.svg',
-              figuras: '/marca/figuras-referencia.png',
-            }[tipo],
-          );
+          const arquivo =
+            { espiral: 'logo-voir', 'espiral-preta': 'logo-voir-preto' }[tipo as string] ?? tipo;
+          expect(m.src).toBe(`/marca/${arquivo}.svg`);
           expect(m.largura).toBeGreaterThan(0);
           expect(m.altura).toBeGreaterThan(0);
           const razao = m.largura / m.altura;
@@ -138,5 +140,51 @@ for (const largura of LARGURAS) {
         }
       });
     }
+
+    test('a espiral da logo é exibida com pelo menos 48 px (era 34)', async ({ page }) => {
+      for (const area of ['app-cabecalho', 'app-rodape']) {
+        const [m] = await medir(page, `${area} app-logo app-espiral`);
+        expect(m?.largura).toBeGreaterThanOrEqual(48);
+      }
+    });
+
+    test('as carinhas mantêm o arranjo 2 x 2 (2 e 1 em cima, 3 e 4 embaixo) dentro da caixa', async ({
+      page,
+    }) => {
+      for (const area of ['app-heroi', 'app-caminhos']) {
+        const caixa = await page.locator(`${area} app-figuras`).boundingBox();
+        if (!caixa) throw new Error('figuras não renderizadas');
+        const centros = await Promise.all(
+          [1, 2, 3, 4].map(async (n) => {
+            const c = await page
+              .locator(`${area} app-figuras img[src="/marca/carinha-${String(n)}.svg"]`)
+              .boundingBox();
+            if (!c) throw new Error(`carinha ${String(n)} não renderizada`);
+            expect(c.x).toBeGreaterThanOrEqual(caixa.x - 0.5);
+            expect(c.y).toBeGreaterThanOrEqual(caixa.y - 0.5);
+            expect(c.x + c.width).toBeLessThanOrEqual(caixa.x + caixa.width + 0.5);
+            expect(c.y + c.height).toBeLessThanOrEqual(caixa.y + caixa.height + 0.5);
+            const direita = c.x + c.width / 2 > caixa.x + caixa.width / 2;
+            const embaixo = c.y + c.height / 2 > caixa.y + caixa.height / 2;
+            return `${embaixo ? 'baixo' : 'cima'}-${direita ? 'direita' : 'esquerda'}`;
+          }),
+        );
+        expect(centros).toEqual([
+          'cima-direita',
+          'cima-esquerda',
+          'baixo-esquerda',
+          'baixo-direita',
+        ]);
+      }
+    });
   });
 }
+
+test('a espiral do sistema é exibida com pelo menos 40 px (era 30)', async ({ page }) => {
+  await page.goto('/sistema/entrar');
+  await page.locator('app-marca-sistema').waitFor();
+  const [m] = await medir(page, 'app-marca-sistema app-espiral');
+  expect(m?.largura).toBeGreaterThanOrEqual(40);
+  const link = await page.locator('app-marca-sistema a').boundingBox();
+  expect(link?.height, 'alvo de toque').toBeGreaterThanOrEqual(44);
+});

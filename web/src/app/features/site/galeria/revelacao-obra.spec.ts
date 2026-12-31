@@ -142,6 +142,48 @@ describe('RevelacaoObra (obra do dia na galeria)', () => {
     expect(botao(el, 'Revelar a pintura').getAttribute('aria-disabled')).toBe('false');
   });
 
+  it('revela pela cobertura quando o mouse varre a tela toda', async () => {
+    const el = await render(MOUSE);
+    const canvas = el.querySelector('canvas');
+    if (!canvas) throw new Error('canvas não encontrado');
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 640, 400));
+
+    for (let y = 30; y < 400; y += 60) {
+      for (const x of [0, 320, 640]) {
+        canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: y }));
+      }
+    }
+    TestBed.tick();
+
+    expect(canvas.classList).toContain('opacity-0');
+    expect(el.querySelector('output')?.textContent.trim()).toBe('Pintura revelada.');
+  });
+
+  it('no toque, com a obra já visível ao abrir (sem rolagem), revela sem anunciar', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 340, 212),
+    );
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(340);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(212);
+
+    const el = await render({});
+    TestBed.tick();
+
+    expect(window.scrollY).toBe(0);
+    expect(el.querySelector('canvas')?.classList).toContain('opacity-0');
+    expect(el.querySelector('output')?.textContent.trim()).toBe('');
+  });
+
+  it('mostra o cursor de pintura só enquanto há véu para raspar', async () => {
+    const el = await render(MOUSE);
+    expect(el.querySelector('canvas')?.classList).toContain('cursor-crosshair');
+
+    botao(el, 'Revelar a pintura').click();
+    TestBed.tick();
+
+    expect(el.querySelector('canvas')?.classList).not.toContain('cursor-crosshair');
+  });
+
   it('os botões são acessíveis por teclado (button nativo, type="button")', async () => {
     const el = await render(MOUSE);
 

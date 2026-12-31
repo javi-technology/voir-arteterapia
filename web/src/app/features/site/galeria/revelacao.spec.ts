@@ -1,4 +1,10 @@
-import { Cobertura, LIMIAR_REVELADA, gerarManchas, progressoRolagem } from './revelacao';
+import {
+  Cobertura,
+  LIMIAR_REVELADA,
+  avancoRolagem,
+  gerarManchas,
+  progressoRolagem,
+} from './revelacao';
 
 describe('Cobertura (quanto da capa já foi raspado)', () => {
   it('começa sem nada revelado', () => {
@@ -49,6 +55,16 @@ describe('progressoRolagem', () => {
   });
 });
 
+describe('avancoRolagem (depois de recomeçar)', () => {
+  it('avança o mesmo rolando para baixo ou para cima, no ritmo da revelação pela posição', () => {
+    const porPosicao = progressoRolagem(400, 800) - progressoRolagem(500, 800);
+
+    expect(avancoRolagem(100, 800)).toBeCloseTo(porPosicao);
+    expect(avancoRolagem(-100, 800)).toBeCloseTo(porPosicao);
+    expect(avancoRolagem(0, 800)).toBe(0);
+  });
+});
+
 describe('gerarManchas', () => {
   it('gera sempre o mesmo percurso, dentro da tela', () => {
     const manchas = gerarManchas();
@@ -56,9 +72,26 @@ describe('gerarManchas', () => {
     expect(manchas).toEqual(gerarManchas());
     expect(manchas).toHaveLength(80);
     manchas.forEach((m) => {
-      expect(m.r).toBeGreaterThan(0);
+      expect(m.r).toBeGreaterThanOrEqual(0.08);
+      expect(m.r).toBeLessThanOrEqual(0.11);
       expect(m.x).toBeGreaterThan(-0.2);
       expect(m.x).toBeLessThan(1.2);
     });
+  });
+
+  it('avança em passos curtos, menores que o raio, para o traço não saltar', () => {
+    gerarManchas().reduce((a, b) => {
+      expect(Math.hypot(b.x - a.x, (b.y - a.y) / 1.6)).toBeLessThan(a.r);
+      return b;
+    });
+  });
+
+  it('sozinho, cobre o bastante para concluir a revelação', () => {
+    const cobertura = new Cobertura();
+    gerarManchas().forEach((m) => {
+      cobertura.marcar(m.x, m.y, m.r, 1.6);
+    });
+
+    expect(cobertura.fracao).toBeGreaterThan(LIMIAR_REVELADA);
   });
 });

@@ -50,25 +50,31 @@ export class Cobertura {
   }
 }
 
+/** Rolagem que pinta a obra inteira, em fração da altura da janela. */
+const PERCURSO_ROLAGEM = 0.55;
+
 /** Progresso (0 a 1) da revelação pela rolagem, dado o topo da tela e a altura da janela. */
 export function progressoRolagem(topo: number, alturaJanela: number): number {
-  const p = (alturaJanela * 0.95 - topo) / (alturaJanela * 0.55);
+  const p = (alturaJanela * 0.95 - topo) / (alturaJanela * PERCURSO_ROLAGEM);
   return Math.min(1, Math.max(0, p));
 }
 
-/** Percurso fixo de manchas que "pinta" a tela da esquerda para a direita. */
-export function gerarManchas(quantidade = 80, semente = 42): Mancha[] {
-  let s = semente;
-  const aleatorio = (): number => {
-    s = (s * 16807) % 2147483647;
-    return (s - 1) / 2147483646;
-  };
+/** Quanto a revelação avança com um deslocamento da página, em qualquer sentido. */
+export function avancoRolagem(deslocamento: number, alturaJanela: number): number {
+  return Math.abs(deslocamento) / (alturaJanela * PERCURSO_ROLAGEM);
+}
+
+/**
+ * Percurso fixo de uma pincelada só, em vaivém, da esquerda para a direita. As variações de
+ * altura e raio são ondas lentas (e não sorteio), para o traço ficar orgânico sem tremer.
+ */
+export function gerarManchas(quantidade = 80): Mancha[] {
   return Array.from({ length: quantidade }, (_, i) => {
     const t = i / (quantidade - 1);
     return {
-      x: t * 0.95 + 0.03 + (aleatorio() - 0.5) * 0.18,
-      y: 0.5 + Math.sin(t * 9) * 0.32 + (aleatorio() - 0.5) * 0.2,
-      r: 0.07 + aleatorio() * 0.06,
+      x: 0.03 + t * 0.94 + Math.sin(t * 17) * 0.012,
+      y: 0.5 + Math.sin(t * 22) * (0.32 + Math.sin(t * 5) * 0.04),
+      r: 0.095 + Math.sin(t * 13 + 1) * 0.015,
     };
   });
 }

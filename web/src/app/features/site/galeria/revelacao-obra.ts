@@ -9,10 +9,12 @@ import {
   viewChild,
 } from '@angular/core';
 import { PlaceholderTag } from '../../../shared/placeholder-tag';
+import { Traco, carimbar } from './pincel';
 import {
   Cobertura,
   LIMIAR_REVELADA,
   type Mancha,
+  avancoRolagem,
   gerarManchas,
   progressoRolagem,
 } from './revelacao';
@@ -45,9 +47,11 @@ const REVELADA = 'Pintura revelada.';
           #capa
           aria-hidden="true"
           class="absolute inset-0 size-full transition-opacity duration-800"
+          [class.cursor-crosshair]="!revelada()"
           [class.opacity-0]="revelada()"
           [class.pointer-events-none]="revelada()"
           (pointermove)="aoMoverPonteiro($event)"
+          (pointerleave)="aoSairPonteiro()"
         ></canvas>
       </div>
       <figcaption class="mt-2.5 text-[0.95rem] text-suave">
@@ -81,9 +85,12 @@ export class RevelacaoObra {
   private readonly capa = viewChild.required<ElementRef<HTMLCanvasElement>>('capa');
 
   private readonly manchas: readonly Mancha[] = gerarManchas();
+  private readonly traco = new Traco();
   private cobertura = new Cobertura();
   private desenhadas = 0;
   private progresso = 0;
+  /** Depois de "Recomeçar" no toque: último topo da obra, para pintar pela distância rolada. */
+  private topoAnterior?: number;
   private largura = 1;
   private altura = 1;
   private modoToque = false;
@@ -120,6 +127,7 @@ export class RevelacaoObra {
   revelar(): void {
     // aria-disabled (e não disabled) para o foco do teclado continuar no botão.
     if (this.revelada()) return;
+    this.traco.levantar();
     this.pintarAte(1);
     this.concluir();
   }
@@ -137,8 +145,12 @@ export class RevelacaoObra {
     canvas.height = altura;
 
     this.cobertura = new Cobertura();
+    this.traco.levantar();
     this.desenhadas = 0;
     this.progresso = 0;
+    this.topoAnterior = porAcaoDoUsuario
+      ? this.tela().nativeElement.getBoundingClientRect().top
+      : undefined;
     this.revelada.set(false);
     this.estado.set('');
     this.dica.set(this.modoToque ? DICA_TOQUE : DICA_MOUSE);
@@ -148,7 +160,10 @@ export class RevelacaoObra {
       this.concluir(porAcaoDoUsuario);
       return;
     }
-    if (this.modoToque) this.revelarPelaRolagem();
+    if (this.modoToque) {
+      this.revelarPelaRolagem();
+      if (!porAcaoDoUsuario) this.estado.set('');
+    }
   }
 
   protected aoMoverPonteiro(evento: PointerEvent): void {
@@ -162,54 +177,51 @@ export class RevelacaoObra {
     });
   }
 
+  protected aoSairPonteiro(): void {
+    if (!this.modoToque) this.traco.levantar();
+  }
+
   private revelarPelaRolagem(): void {
     if (!this.modoToque || this.revelada()) return;
-    const topo = this.tela().nativeElement.getBoundingClientRect().top;
+    const { top: topo, height: altura } = this.tela().nativeElement.getBoundingClientRect();
+    if (!altura) return;
     const alturaJanela = window.innerHeight || 800;
-    if (topo < alturaJanela && window.scrollY > 0) {
+    const naTela = topo < alturaJanela && topo + altura > 0;
+    if (this.topoAnterior !== undefined) {
+      // Pela posição, a obra já alta na tela seria revelada de novo na hora.
+      if (naTela) this.progresso += avancoRolagem(topo - this.topoAnterior, alturaJanela);
+      this.topoAnterior = topo;
+    } else if (topo < alturaJanela) {
       this.progresso = Math.max(this.progresso, progressoRolagem(topo, alturaJanela));
     }
     this.pintarAte(this.progresso);
   }
 
   private pintarAte(fracao: number): void {
-    const alvo = Math.ceil(fracao * this.manchas.length);
+    const alvo = Math.ceil(Math.min(1, fracao) * this.manchas.length);
     while (this.desenhadas < alvo) {
       const mancha = this.manchas[this.desenhadas++];
       if (mancha) this.raspar(mancha);
     }
   }
 
+  /** Leva o pincel até a mancha, revelando também o caminho desde o ponto anterior. */
   private raspar(m: Mancha): void {
     const ctx = this.contexto();
-    if (ctx) {
-      const x = m.x * this.largura;
-      const y = m.y * this.altura;
-      const raio = m.r * this.largura;
-      ctx.globalCompositeOperation = 'destination-out';
-      for (let i = 0; i < 9; i++) {
-        const a = i * 0.7;
-        ctx.beginPath();
-        ctx.arc(
-          x + Math.cos(a) * raio * 0.35,
-          y + Math.sin(a) * raio * 0.35,
-          raio * (0.55 + ((i * 37) % 10) / 22),
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-      }
-      ctx.lineWidth = 2;
-      for (let j = 0; j < 14; j++) {
-        const b = j * 0.45;
-        const comprimento = raio * (1.1 + ((j * 53) % 7) / 9);
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + Math.cos(b) * comprimento, y + Math.sin(b) * comprimento);
-        ctx.stroke();
-      }
+    const carimbos = this.traco.avancar({
+      x: m.x * this.largura,
+      y: m.y * this.altura,
+      raio: m.r * this.largura,
+    });
+    for (const c of carimbos) {
+      if (ctx) carimbar(ctx, c);
+      this.cobertura.marcar(
+        c.x / this.largura,
+        c.y / this.altura,
+        c.raio / this.largura,
+        this.largura / this.altura,
+      );
     }
-    this.cobertura.marcar(m.x, m.y, m.r, this.largura / this.altura);
     if (this.cobertura.fracao > LIMIAR_REVELADA) this.concluir();
   }
 
