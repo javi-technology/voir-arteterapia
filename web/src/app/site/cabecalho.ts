@@ -29,7 +29,6 @@ import { Logo } from './logo';
           >
           <a
             class="inline-flex min-h-11 items-center rounded-full border border-creme-claro/55 px-4 py-2.5 text-[1rem] text-creme-claro underline"
-            data-placeholder
             [href]="links.sistema"
             >Acessar o sistema</a
           >

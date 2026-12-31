@@ -29,10 +29,9 @@ import { Transicao } from './transicao';
             <a class="text-creme-claro underline" [href]="links.privacidade"
               >Política de privacidade</a
             ><br />
-            <a class="text-creme-claro underline" data-placeholder [href]="links.sistema"
+            <a class="text-creme-claro underline" [href]="links.sistema"
               >Acessar o sistema</a
             >
-            <small class="text-[0.9rem] text-creme-claro/80"> (subdomínio separado)</small>
           </p>
           <p class="mt-4">
             <small class="text-[0.9rem] text-creme-claro/80">
