@@ -39,6 +39,35 @@ export function validarUrlContinuacao(
   return limpo;
 }
 
+type EstadoClaimsRollback = 'removidas' | 'falhou' | 'nao_aplicadas';
+
+/**
+ * Mensagem do erro interno quando o deleteUser falha no rollback: só afirma o que a
+ * neutralização confirmou. Leva o uid (para achar a conta) e nunca o e-mail.
+ */
+export function mensagemFalhaRollback(
+  uid: string,
+  neutralizacao: { desativada: boolean; claims: EstadoClaimsRollback },
+): string {
+  const { desativada, claims } = neutralizacao;
+  const inicio = `Conta ${uid} não pôde ser removida`;
+  if (claims === 'nao_aplicadas') {
+    return desativada
+      ? `${inicio} no rollback; foi desativada (não havia claims aplicadas).`
+      : `${inicio} nem desativada no rollback (não havia claims aplicadas); verifique manualmente.`;
+  }
+  if (desativada && claims === 'removidas') {
+    return `${inicio} no rollback; foi desativada e as claims foram removidas.`;
+  }
+  if (desativada) {
+    return `${inicio} no rollback; foi desativada, mas a remoção das claims falhou.`;
+  }
+  if (claims === 'removidas') {
+    return `${inicio} no rollback; as claims foram removidas, mas a desativação falhou.`;
+  }
+  return `${inicio} nem neutralizada no rollback; pode estar ativa com claims, verifique manualmente.`;
+}
+
 type AuthContas = Pick<
   Auth,
   | 'createUser'
@@ -105,26 +134,32 @@ export function criarServicoContasFirebase(
 
   /**
    * Desfaz uma conta criada pela metade. Com o deleteUser, o erro original segue (ex.: 409).
-   * Se o deleteUser falhar, a conta fica neutralizada (desativada, sem claims), em best-effort,
-   * e o erro vira interno (500): a api não diz que a conta foi removida quando não foi.
+   * Se o deleteUser falhar, a conta é neutralizada (desativada, sem claims), em best-effort,
+   * e o erro vira interno (500), com uma mensagem que só afirma o que foi confirmado.
    */
   async function desfazer(uid: string, claimsAplicadas: boolean): Promise<void> {
     try {
       await obter().deleteUser(uid);
       return;
     } catch (erroRemocao) {
-      await obter()
+      const desativada = await obter()
         .updateUser(uid, { disabled: true })
-        .catch(() => undefined);
+        .then(
+          () => true,
+          () => false,
+        );
+      let claims: EstadoClaimsRollback = 'nao_aplicadas';
       if (claimsAplicadas) {
-        await obter()
+        claims = await obter()
           .setCustomUserClaims(uid, null)
-          .catch(() => undefined);
+          .then(
+            () => 'removidas' as const,
+            () => 'falhou' as const,
+          );
       }
-      throw new Error(
-        `Conta ${uid} não pôde ser removida no rollback; ficou desativada e sem claims.`,
-        { cause: erroRemocao },
-      );
+      throw new Error(mensagemFalhaRollback(uid, { desativada, claims }), {
+        cause: erroRemocao,
+      });
     }
   }
 
